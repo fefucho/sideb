@@ -16,19 +16,23 @@ struct SearchView: View {
     @State private var lastPagePreviewQuery: String?
     @State private var previewOwner = UUID()
     @State private var scrollingHeaderHeight: CGFloat = 220
+    /// Alto de la barra de navegación flotante: forma parte de la cabecera desplazable (FIX-361).
+    let topContentInset: CGFloat
     
     init(
         initialQuery: String,
         rustCore: SideBCore,
         playerViewModel: PlayerViewModel,
         router: NavigationRouter,
-        searchViewModel: SearchViewModel
+        searchViewModel: SearchViewModel,
+        topContentInset: CGFloat = 0
     ) {
         self.initialQuery = initialQuery
         self.rustCore = rustCore
         self.playerViewModel = playerViewModel
         self.router = router
         self.searchViewModel = searchViewModel
+        self.topContentInset = topContentInset
     }
     
     var body: some View {
@@ -100,6 +104,12 @@ struct SearchView: View {
             || (searchViewModel.selectedFilter == .videos && searchViewModel.isVideosLoading && searchViewModel.committedVideos.isEmpty)
     }
 
+    /// Margen lateral de la cabecera. El viewport del proveedor ocupa todo el ancho y deja el margen a cada fila
+    /// (FIX-362), así que la cabecera lo aplica igual; las categorías lo anulan para llegar a los bordes.
+    private var pageHorizontalMargin: CGFloat {
+        usesProviderViewport ? ProviderSearchViewport.sideMargin : (trackErrorBlock == nil ? 38.4 : 14.4)
+    }
+
     private var pageHeader: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.text("search.title"))
@@ -116,8 +126,8 @@ struct SearchView: View {
                 searchErrorBanner(message, retry: { searchViewModel.retryBlock(block, core: rustCore) })
             }
         }
-        .padding(.horizontal, usesProviderViewport ? 0 : (trackErrorBlock == nil ? 38.4 : 14.4))
-        .padding(.top, 16)
+        .padding(.horizontal, pageHorizontalMargin)
+        .padding(.top, 16 + topContentInset)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -317,7 +327,7 @@ struct SearchView: View {
     private var filterChipsBar: some View {
         SearchFilterChips(chips: searchViewModel.providerPage?.chips ?? [],
             gestureRegionActive: !playerViewModel.isFullscreenPresented,
-            leadingBleed: usesProviderViewport ? 0 : (trackErrorBlock == nil ? 38.4 : 14.4),
+            edgeBleed: pageHorizontalMargin,
             onSelect: { searchViewModel.selectProviderChip($0, core: rustCore) })
     }
 
@@ -609,9 +619,10 @@ struct SearchView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                .padding(.leading, 38.4)
+                .padding(.horizontal, 38.4)
             }
-            .leadingBleed(38.4)
+            // Llega a ambos bordes del área de páginas y se corta ahí (FIX-362).
+            .horizontalBleed(38.4)
             .windowGestureRegion(.horizontalContent, active: !playerViewModel.isFullscreenPresented)
         }
     }

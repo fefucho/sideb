@@ -348,6 +348,12 @@ struct NativeTrackTableView: NSViewRepresentable {
         )
 
         tableView.reloadData()
+        if contentInsets.top > 0, (scrollOffset?.wrappedValue ?? 0) <= 0 {
+            // Con margen superior (barra flotante, FIX-361) el reposo es -top: la primera fila empieza debajo de la barra
+            // y al desplazar pasa por detrás; las filas de grupo flotantes se fijan bajo el margen, no detrás.
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: -contentInsets.top))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
         if let offset = scrollOffset?.wrappedValue, offset > 0 {
             DispatchQueue.main.async { [weak scrollView] in
                 guard let scrollView else { return }
@@ -395,7 +401,13 @@ struct NativeTrackTableView: NSViewRepresentable {
         } else {
             context.coordinator.update(parent: self)
         }
+        let oldTopInset = nsView.contentInsets.top
+        let wasAtTop = abs(nsView.contentView.bounds.minY + oldTopInset) < 0.5
         nsView.contentInsets = contentInsets
+        if oldTopInset != contentInsets.top, wasAtTop {
+            nsView.contentView.scroll(to: NSPoint(x: 0, y: -contentInsets.top))
+            nsView.reflectScrolledClipView(nsView.contentView)
+        }
 
         if let tableView = nsView.documentView as? NativeTrackTableViewInternal {
             context.coordinator.updateScrollingBackground(refreshContent: true)

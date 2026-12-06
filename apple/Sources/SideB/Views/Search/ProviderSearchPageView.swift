@@ -231,7 +231,11 @@ struct ProviderSearchPageView: View {
             HStack(spacing: 8) { ForEach(Array(section.actions.enumerated()), id: \.offset) { _, action in
                 Button(action.title) { activate(action, section: section) }.buttonStyle(SideBControlStyle())
             } }
-        }.frame(height: 40)
+            .padding(.horizontal, ProviderSearchViewport.sideMargin)
+        }
+        // Anula el margen de la fila: la tira llega a ambos bordes y se corta ahí (FIX-362).
+        .horizontalBleed(ProviderSearchViewport.sideMargin)
+        .frame(height: 40)
     }
 
     /// Apple-Music-style song grid: always `gridRows` rows, filled column by column; only the number
@@ -266,7 +270,10 @@ struct ProviderSearchPageView: View {
                         .frame(width: 160)
                 }
             }.padding(.vertical, 6)
+            .padding(.horizontal, ProviderSearchViewport.sideMargin)
         }
+        // Anula el margen de la fila: el carrusel llega a ambos bordes y se corta ahí (FIX-362).
+        .horizontalBleed(ProviderSearchViewport.sideMargin)
     }
 
     @ViewBuilder private func row(_ card: BrowseCardRecord, index: Int, section: ProviderSearchPreparedSection) -> some View {

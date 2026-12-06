@@ -10,6 +10,8 @@ struct ArtistCatalogView: View {
     let rustCore: SideBCore
     @Bindable var playerViewModel: PlayerViewModel
     var router: NavigationRouter?
+    /// Alto de la barra de navegación flotante: va dentro del scroll para que el contenido pase por detrás (FIX-361).
+    var topContentInset: CGFloat = 0
 
     @State private var cards: [BrowseCardRecord] = []
     @State private var isLoading = true
@@ -52,7 +54,7 @@ struct ArtistCatalogView: View {
                 }
             }
             .padding(.horizontal, 32)
-            .padding(.top, 28)
+            .padding(.top, 28 + topContentInset)
             .padding(.bottom, 120)
         }
         .task(id: "\(browseId)|\(params ?? "")") { await load() }

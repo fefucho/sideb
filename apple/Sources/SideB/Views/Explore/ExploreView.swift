@@ -9,6 +9,8 @@ struct ExploreView: View {
     let router: NavigationRouter
     let sessionRevision: Int
     var isObscured = false
+    /// Alto de la barra de navegación flotante: va dentro del scroll para que el contenido pase por detrás (FIX-361).
+    var topContentInset: CGFloat = 0
     @Environment(\.sideBPageIsActive) private var pageIsActive
     @State private var refreshRevision = 0
     @State private var previousRequest: RequestIdentity?
@@ -27,7 +29,8 @@ struct ExploreView: View {
             if route == .releases || isCategoryRoute {
                 nativeCatalog(cards: model.cards, header: AnyView(catalogHeader),
                     headerIdentity: .init(route: route, session: sessionRevision, loading: model.isLoading,
-                                          error: model.errorMessage, empty: model.cards.isEmpty))
+                                          error: model.errorMessage, empty: model.cards.isEmpty,
+                                          topInset: topContentInset))
             } else {
                 scrollContent
             }
@@ -49,9 +52,9 @@ struct ExploreView: View {
     private var scrollContent: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                ExplorePageContent(bottomPadding: 140) {
+                ExplorePageContent(bottomPadding: 140, topInset: topContentInset) {
                     VStack(alignment: .leading, spacing: 30) {
-                        header.id("explore-top")
+                        header
                         tabs
                         switch route {
                         case .discover:
@@ -70,13 +73,15 @@ struct ExploreView: View {
                         }
                     }
                 }
+                // El ancla cubre el margen superior: volver arriba deja la cabecera debajo de la barra, no detrás.
+                .id("explore-top")
             }
             .onChange(of: route) { _, _ in scroll.scrollTo("explore-top", anchor: .top) }
         }
     }
 
     private var catalogHeader: some View {
-        ExplorePageContent(bottomPadding: 16) {
+        ExplorePageContent(bottomPadding: 16, topInset: topContentInset) {
             VStack(alignment: .leading, spacing: 30) {
                 header
                 tabs
@@ -103,9 +108,11 @@ struct ExploreView: View {
                     .accessibilityAddTraits(route.selectedTab == tab ? .isSelected : [])
                 }
             }.padding(.vertical, 4)
-            .padding(.leading, 28)
+            .padding(.horizontal, 28)
         }
-        .leadingBleed(28) // la página aporta 28 pt de margen: pasa al contenido del scroll para que las pestañas se corten contra la sidebar
+        // La página aporta 28 pt de margen a cada lado: pasa al contenido del scroll para que las pestañas lleguen a
+        // ambos bordes y se corten ahí (FIX-362).
+        .horizontalBleed(28)
         .windowGestureRegion(.horizontalContent, active: !playerViewModel.isFullscreenPresented)
     }
 
@@ -234,8 +241,9 @@ struct ExploreView: View {
             musicHeader(title: title, preview: preview)
             musicStatus
             if !model.cards.isEmpty {
-                nativeCatalog(cards: Array(model.cards.prefix(12)), axis: .horizontal)
+                nativeCatalog(cards: Array(model.cards.prefix(12)), axis: .horizontal, edgeInset: 28)
                     .frame(height: 164 + HomeItemView.largeCardTextHeight + 6)
+                    .horizontalBleed(28)
             }
         }
     }
@@ -267,9 +275,10 @@ struct ExploreView: View {
     }
 
     private func nativeCatalog(cards: [BrowseCardRecord], axis: ExploreCatalogGridView.Axis = .vertical,
+                               edgeInset: CGFloat = 0,
                                header: AnyView? = nil, headerIdentity: ExploreCatalogHeaderIdentity? = nil) -> some View {
         ExploreCatalogGridView(cards: cards, route: route, sessionRevision: sessionRevision, axis: axis,
-            header: header, headerIdentity: headerIdentity, isObscured: isObscured || !pageIsActive,
+            edgeInset: edgeInset, header: header, headerIdentity: headerIdentity, isObscured: isObscured || !pageIsActive,
             queueContext: playerViewModel.queueManager.context, isPlaying: playerViewModel.isPlaying,
             loadingAlbumID: playerViewModel.loadingRecommendedAlbumID,
             loadingPlaylistID: playerViewModel.loadingRecommendedPlaylistID,
@@ -336,12 +345,14 @@ struct ExploreView: View {
 /// A centered maximum width here would narrow Explore on wide windows.
 struct ExplorePageContent<Content: View>: View {
     let bottomPadding: CGFloat
+    /// Espacio de la barra de navegación flotante, dentro del documento desplazable (FIX-361).
+    var topInset: CGFloat = 0
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(.horizontal, 28)
-            .padding(.top, 24)
+            .padding(.top, 24 + topInset)
             .padding(.bottom, bottomPadding)
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }

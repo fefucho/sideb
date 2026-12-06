@@ -197,7 +197,9 @@ extension View {
     @ViewBuilder
     func compatScrollEdgesHidden() -> some View {
         if #available(macOS 26.0, *) {
-            self.scrollEdgeEffectHidden(true, for: .top)
+            // Arriba la barra flotante ya no deja franja (FIX-361); a los costados los scrolls horizontales llegan al
+            // borde y se cortan en seco, sin el oscurecimiento del efecto de borde del sistema (FIX-362).
+            self.scrollEdgeEffectHidden(true, for: [.top, .leading, .trailing])
         } else {
             self
         }

@@ -6,11 +6,8 @@ enum ShellLayout {
     static let sidebarInset: CGFloat = 6
     static let sidebarWidth = SidebarMetrics.size(230)
     static let sidebarCornerRadius: CGFloat = 10
-    /// The page area is a third panel next to the floating sidebars: same radius and outer inset.
-    static let contentCornerRadius: CGFloat = sidebarCornerRadius
+    /// Margen superior e inferior del área de páginas. A los costados no hay margen (FIX-362).
     static let contentFrameInset: CGFloat = sidebarInset
-    /// Alpha fade (pt) on the left/right edges of the page area.
-    static let contentEdgeFade: CGFloat = 28
     static let navigationTopInset: CGFloat = 18
     static let navigationBottomInset: CGFloat = 18
     static let navigationContentSpacing: CGFloat = 8

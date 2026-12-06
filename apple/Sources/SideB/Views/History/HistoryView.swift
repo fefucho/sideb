@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import SideBCore
 
 struct HistoryView: View {
@@ -6,6 +7,9 @@ struct HistoryView: View {
     @Bindable var playerViewModel: PlayerViewModel
     @Bindable var libraryViewModel: LibraryViewModel
     var router: NavigationRouter? = nil
+    /// Alto de la barra de navegación flotante: el contenido empieza debajo y al desplazar pasa por detrás (FIX-361).
+    var topContentInset: CGFloat = 0
+    @State private var headerHeight: CGFloat = 130
 
     private var historySections: [TrackTableSection] {
         libraryViewModel.historyGroups.map { group in
@@ -62,10 +66,9 @@ struct HistoryView: View {
         return result
     }
 
-    var body: some View {
-        let _ = L10n.revision
+    /// Título y separador. Con historial, la tabla los lleva como cabecera desplazable; en carga/vacío/error van fijos.
+    private var historyHeader: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header
             VStack(alignment: .leading, spacing: 4) {
                 Text(L10n.text("library.eyebrow").uppercased())
                     .font(.system(size: 11, weight: .bold))
@@ -88,31 +91,54 @@ struct HistoryView: View {
                 .opacity(0.2)
                 .padding(.horizontal, 32)
                 .padding(.bottom, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
+    /// Estados sin tabla: la cabecera queda fija debajo de la barra flotante y el estado ocupa el resto.
+    private func statusPage<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            historyHeader
+                .padding(.top, topContentInset)
+            content()
+        }
+    }
+
+    var body: some View {
+        let _ = L10n.revision
+        Group {
             if (libraryViewModel.isLoading || libraryViewModel.isHistoryLoading) && libraryViewModel.historyGroups.isEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            } else if let error = libraryViewModel.historyErrorMessage, allHistoryTracks.isEmpty {
-                DetailErrorStateView(
-                    title: L10n.text("history.error.load"),
-                    message: error,
-                    onRetry: {
-                        Task {
-                            await libraryViewModel.loadHistory(core: rustCore)
-                        }
-                    }
-                )
-            } else if allHistoryTracks.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "clock")
-                        .font(.system(size: 40))
-                        .foregroundStyle(.tertiary)
-                    Text(L10n.text("history.empty"))
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
+                statusPage {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let error = libraryViewModel.historyErrorMessage, allHistoryTracks.isEmpty {
+                statusPage {
+                    DetailErrorStateView(
+                        title: L10n.text("history.error.load"),
+                        message: error,
+                        onRetry: {
+                            Task {
+                                await libraryViewModel.loadHistory(core: rustCore)
+                            }
+                        }
+                    )
+                }
+            } else if allHistoryTracks.isEmpty {
+                statusPage {
+                    VStack(spacing: 10) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 40))
+                            .foregroundStyle(.tertiary)
+                        Text(L10n.text("history.empty"))
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else {
+                // La cabecera se desplaza con las pistas (como Biblioteca). El margen de la barra flotante va como
+                // contentInsets de la tabla y no dentro de la cabecera: así las fechas fijas quedan debajo de la barra.
                 NativeTrackTableView(
                     sections: historySections,
                     currentTrackVideoId: playerViewModel.currentTrack?.videoId,
@@ -140,7 +166,14 @@ struct HistoryView: View {
                     },
                     onDislikeTrack: { track in
                         playerViewModel.dislikeTrack(track)
-                    }
+                    },
+                    contentInsets: NSEdgeInsets(top: topContentInset, left: 0, bottom: 120, right: 0),
+                    scrollingHeader: AnyView(historyHeader
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            if height > 0, abs(headerHeight - height) > 0.5 { headerHeight = ceil(height) }
+                        }),
+                    scrollingHeaderHeight: headerHeight
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

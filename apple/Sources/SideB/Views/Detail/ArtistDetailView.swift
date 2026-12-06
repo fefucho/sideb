@@ -7,6 +7,8 @@ struct ArtistDetailView: View {
     let rustCore: SideBCore
     @Bindable var playerViewModel: PlayerViewModel
     var router: NavigationRouter? = nil
+    /// Alto de la barra de navegación flotante: va dentro del scroll para que el contenido pase por detrás (FIX-361).
+    var topContentInset: CGFloat = 0
 
     @State private var viewModel = ArtistDetailViewModel()
     @State private var showDescriptionModal = false
@@ -25,17 +27,18 @@ struct ArtistDetailView: View {
                                 .padding(.top, 40)
                         }
                         .padding(.horizontal, 32)
-                        .padding(.top, 36)
+                        .padding(.top, 36 + topContentInset)
                     }
                 } else if let artist = viewModel.artist {
                     ArtistProfileViewport(
                         artist: ArtistProfileViewport.resolvedArtist(artist),
                         isObscured: playerViewModel.isFullscreenPresented,
+                        headerTopInset: topContentInset,
                         header: AnyView(ArtistProfileHostedContent {
                             AnyView(VStack(alignment: .leading, spacing: 32) {
                                 headerView(artist: artist)
                                     .padding(.horizontal, 32)
-                                    .padding(.top, 28)
+                                    .padding(.top, 28 + topContentInset)
                                 Divider().opacity(0.2).padding(.horizontal, 32)
                                 if !artist.topSongs.isEmpty {
                                     topSongsSection(artist: artist).padding(.horizontal, 32)
@@ -67,7 +70,7 @@ struct ArtistDetailView: View {
                         .buttonStyle(SideBControlStyle(prominent: true))
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 60)
+                    .padding(.top, 60 + topContentInset)
                 }
             }
             .task(id: browseId) {

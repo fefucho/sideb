@@ -22,7 +22,11 @@ struct ProviderSearchViewportEntry: Identifiable, Hashable {
 
 /// A single native scroll viewport with variable-height, recycled SwiftUI rows.
 /// The optional header is one persistent host in the same scrolling document.
+/// Tabla y cabecera ocupan todo el ancho (FIX-362): el margen lateral de 28 pt vive dentro de cada fila, de modo que
+/// los carruseles y tiras horizontales pueden anularlo y llegar hasta los bordes del área de páginas.
 struct ProviderSearchViewport: NSViewRepresentable {
+    /// Margen lateral del contenido de cada fila y de la cabecera.
+    static let sideMargin: CGFloat = 28
     let entries: [ProviderSearchViewportEntry]
     let resetIdentity: AnyHashable
     let snapshotRevision: AnyHashable
@@ -120,7 +124,7 @@ struct ProviderSearchViewport: NSViewRepresentable {
             self.parent = parent
             guard let table else { return }
             let identityChanged = old.resetIdentity != parent.resetIdentity
-            let expectedWidth = max(1, (scroll?.contentView.bounds.width ?? 0) - 56)
+            let expectedWidth = max(1, (scroll?.contentView.bounds.width ?? 0) - 2 * ProviderSearchViewport.sideMargin)
             let widthChanged = abs(expectedWidth - viewportWidth) > 0.5
             let entriesChanged = old.entries != parent.entries
             let snapshotChanged = old.snapshotRevision != parent.snapshotRevision
@@ -201,7 +205,8 @@ struct ProviderSearchViewport: NSViewRepresentable {
             let requestIdentity = parent.resetIdentity
             let measurementRevision = entry.measurementRevision
             let width = viewportWidth
-            view.configure(key: key, width: max(1, width), content: parent.rowContent(entry, width)) { [weak self] measured in
+            view.configure(key: key, width: max(1, width), margin: ProviderSearchViewport.sideMargin,
+                           content: parent.rowContent(entry, width)) { [weak self] measured in
                 Task { @MainActor [weak self] in
                     guard let self, self.parent.resetIdentity == requestIdentity,
                           self.parent.entries.indices.contains(row),
@@ -288,19 +293,19 @@ struct ProviderSearchViewport: NSViewRepresentable {
             guard fullWidth > 1 else { return }
             updatingGeometry = true
             defer { updatingGeometry = false }
-            let width = max(1, fullWidth - 56)
+            // `width` es el ancho útil del contenido (sin los márgenes); tabla y cabecera ocupan todo el ancho.
+            let width = max(1, fullWidth - 2 * ProviderSearchViewport.sideMargin)
             let widthChanged = abs(width - viewportWidth) > 0.5
             if widthChanged {
                 viewportWidth = width
                 measuredHeights = measuredHeights.filter { $0.key.width == Int(width.rounded()) }
                 recomputeRowsHeight(width: width)
             }
-            let left = (fullWidth - width) / 2
             let totalHeight = max(scroll.contentView.bounds.height, headerHeight + rowsHeight)
             document.frame = NSRect(x: 0, y: 0, width: fullWidth, height: totalHeight)
-            table.frame = NSRect(x: left, y: headerHeight, width: width, height: max(1, totalHeight - headerHeight))
-            table.tableColumns.first?.width = width
-            headerView?.frame = NSRect(x: left, y: 0, width: width, height: headerHeight)
+            table.frame = NSRect(x: 0, y: headerHeight, width: fullWidth, height: max(1, totalHeight - headerHeight))
+            table.tableColumns.first?.width = fullWidth
+            headerView?.frame = NSRect(x: 0, y: 0, width: fullWidth, height: headerHeight)
             if widthChanged {
                 let visible = table.rows(in: table.visibleRect)
                 if visible.location != NSNotFound {
@@ -381,13 +386,15 @@ private struct ProviderSearchMeasurementIdentity: Hashable {
     required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
     override func layout() { super.layout(); host.frame = bounds }
 
-    func configure(key: ProviderSearchRowKey, width: CGFloat, content: AnyView, onMeasured: @escaping (CGFloat) -> Void) {
+    func configure(key: ProviderSearchRowKey, width: CGFloat, margin: CGFloat = 0, content: AnyView,
+                   onMeasured: @escaping (CGFloat) -> Void) {
         self.key = key
         var transaction = Transaction(); transaction.disablesAnimations = true
         withTransaction(transaction) {
             host.rootView = AnyView(content
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: width, alignment: .topLeading)
+                .padding(.horizontal, margin)
                 .background(GeometryReader { geometry in
                     Color.clear.preference(key: ProviderSearchRowHeightPreference.self, value: geometry.size.height)
                 })

@@ -8,6 +8,8 @@ struct ExploreCatalogHeaderIdentity: Equatable {
     let loading: Bool
     let error: String?
     let empty: Bool
+    /// El margen de la barra flotante forma parte de la cabecera: si cambia, la cabecera se vuelve a medir.
+    var topInset: CGFloat = 0
 }
 
 /// One native viewport, with flat item identities and the same recycled controls
@@ -21,6 +23,9 @@ struct ExploreCatalogGridView: NSViewRepresentable {
     let route: ExploreRoute
     let sessionRevision: Int
     var axis: Axis = .vertical
+    /// Fila horizontal: margen de la página que el viewport anula para llegar a los bordes (FIX-362); se repone
+    /// dentro del contenido, así la primera tarjeta queda alineada con la página en reposo.
+    var edgeInset: CGFloat = 0
     var header: AnyView? = nil
     var headerIdentity: ExploreCatalogHeaderIdentity? = nil
     var isObscured = false
@@ -308,7 +313,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
                 layout.headerReferenceSize = parent.header == nil ? .zero : NSSize(width: width, height: headerHeight)
                 collection.frame.size.width = width
             } else {
-                layout.sectionInset = NSEdgeInsets(top: 3, left: 3, bottom: 3, right: 3)
+                let side = 3 + parent.edgeInset
+                layout.sectionInset = NSEdgeInsets(top: 3, left: side, bottom: 3, right: side)
                 layout.itemSize = NSSize(width: 164, height: 164 + HomeItemView.largeCardTextHeight)
                 collection.frame.size.height = 164 + HomeItemView.largeCardTextHeight + 6
             }

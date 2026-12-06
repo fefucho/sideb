@@ -95,7 +95,8 @@ import XCTest
                                  "AppKit kept no realized rows outside the viewport at \(width); the test proves nothing")
             for row in realized {
                 let seen = renderedWidth["entry-\(row)"] ?? 0
-                XCTAssertEqual(seen, table.bounds.width, accuracy: 0.5,
+                // La tabla ocupa todo el ancho; el contenido se pide al ancho útil sin los dos márgenes (FIX-362).
+                XCTAssertEqual(seen, table.bounds.width - 2 * ProviderSearchViewport.sideMargin, accuracy: 0.5,
                                "row \(row) kept width \(seen) after resize to \(width)")
             }
             window.setContentSize(NSSize(width: width, height: 3000)) // realize many rows again
@@ -104,6 +105,8 @@ import XCTest
         }
     }
 
+    /// FIX-362: tabla y cabecera ocupan todo el ancho para que los carruseles lleguen a los bordes; el margen de 28 pt
+    /// lo aplica cada fila por dentro (lo comprueba la prueba de controles finales con su borde derecho a 28 pt).
     func testFullWidthHeaderAndRowsKeepTwentyEightPointMarginsAcrossSidebarSizes() async throws {
         let coordinator = viewport(entries(40), header: true).makeCoordinator()
         let scroll = coordinator.makeScrollView()
@@ -121,8 +124,8 @@ import XCTest
                 await Task.yield()
                 let table = try XCTUnwrap(coordinator.tableForTesting)
                 let header = try XCTUnwrap(coordinator.headerForTesting)
-                XCTAssertEqual(table.frame.minX, 28, accuracy: 0.5)
-                XCTAssertEqual(table.frame.maxX, scroll.contentView.bounds.width - 28, accuracy: 0.5)
+                XCTAssertEqual(table.frame.minX, 0, accuracy: 0.5)
+                XCTAssertEqual(table.frame.maxX, scroll.contentView.bounds.width, accuracy: 0.5)
                 XCTAssertEqual(header.frame.minX, table.frame.minX, accuracy: 0.5)
                 XCTAssertEqual(header.frame.width, table.frame.width, accuracy: 0.5)
                 XCTAssertEqual(table.tableColumns.first?.width ?? 0, table.frame.width, accuracy: 0.5)
@@ -283,7 +286,7 @@ import XCTest
             let expectedWidth = scroll.contentView.bounds.width - 56
             XCTAssertTrue(renderedWidths.contains { abs($0 - expectedWidth) < 2 },
                 "style=\(scrollerStyle), clip=\(scroll.contentView.bounds.width), rendered=\(renderedWidths)")
-            XCTAssertEqual(table.bounds.width, expectedWidth, accuracy: 1)
+            XCTAssertEqual(table.bounds.width, scroll.contentView.bounds.width, accuracy: 1)
             XCTAssertEqual(renderedIDs.last, principal.id)
 
             expanded = true

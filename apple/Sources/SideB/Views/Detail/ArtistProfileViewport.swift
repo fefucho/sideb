@@ -19,6 +19,8 @@ extension ArtistDetailRecord {
 struct ArtistProfileViewport: NSViewRepresentable {
     let artist: ArtistDetailRecord
     var isObscured = false
+    /// Margen de la barra flotante que la cabecera ya incluye; si cambia, la cabecera se vuelve a medir (FIX-361).
+    var headerTopInset: CGFloat = 0
     let header: AnyView
     let makeCard: (BrowseCardRecord) -> AnyView
     let onMore: (ArtistCarouselRecord) -> Void
@@ -121,6 +123,7 @@ struct ArtistProfileViewport: NSViewRepresentable {
         scroll.setAccessibilityHidden(isObscured)
         let reset = old.artist.channelId != artist.channelId
         let changed = old.artist != artist || old.localizationRevision != localizationRevision
+            || old.headerTopInset != headerTopInset
         let newSections = ArtistProfileViewport.resolvedSections(for: artist).filter { !$0.items.isEmpty }
         if reset || coordinator.sections.map({ [$0.title, $0.moreBrowseId ?? "", $0.moreParams ?? ""] }) !=
             newSections.map({ [$0.title, $0.moreBrowseId ?? "", $0.moreParams ?? ""] }) {

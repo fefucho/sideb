@@ -71,18 +71,18 @@ final class HomeCollectionRowTests: XCTestCase {
         }
     }
 
-    func testMarginsLiveInsideTheContentAndSideEdgesAreClipped() throws {
+    func testMarginsLiveInsideTheContentAndCardsReachBothEdges() throws {
         let (view, _) = mounted()
-        // Con margen a ambos lados se recortan 5 pt de cada uno; el margen interno es 28 − 5.
-        XCTAssertEqual(view.scrollFrameForTesting, NSRect(x: 5, y: 0, width: 890, height: view.bounds.height))
-        XCTAssertEqual(view.collectionGeometryForTesting.insets.left, 23)
-        XCTAssertEqual(view.collectionGeometryForTesting.insets.right, 23)
+        // FIX-362: sin recorte lateral; el viewport ocupa todo el carril y el margen de 28 pt vive en el contenido.
+        XCTAssertEqual(view.scrollFrameForTesting, NSRect(x: 0, y: 0, width: 900, height: view.bounds.height))
+        XCTAssertEqual(view.collectionGeometryForTesting.insets.left, 28)
+        XCTAssertEqual(view.collectionGeometryForTesting.insets.right, 28)
         XCTAssertEqual(try originX(view, 0), 28, accuracy: 0.001, "En reposo la primera tarjeta arranca a 28 pt")
         let row = HomeCollectionRowLayout(width: 900)
         XCTAssertEqual(try originX(view, 1), 28 + row.stride, accuracy: 0.001)
-        // Con el reproductor lateral abierto no se recorta ni se reserva el lado derecho.
+        // Con el reproductor lateral abierto no se reserva el lado derecho.
         resize(view, width: 900, trailing: 0, records: (0..<20).map { album("a\($0)") })
-        XCTAssertEqual(view.scrollFrameForTesting, NSRect(x: 5, y: 0, width: 895, height: view.bounds.height))
+        XCTAssertEqual(view.scrollFrameForTesting, NSRect(x: 0, y: 0, width: 900, height: view.bounds.height))
         XCTAssertEqual(view.collectionGeometryForTesting.insets.right, 0)
         view.stop()
     }

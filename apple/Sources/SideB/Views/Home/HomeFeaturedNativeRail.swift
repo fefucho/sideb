@@ -34,10 +34,6 @@ struct HomeFeaturedNativeRail: NSViewRepresentable {
 }
 
 final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate {
-    /// Recorte lateral de la fila de colecciones (`clip-path: inset(0 5px)` de Windows): como la separación (24)
-    /// es menor que el margen (28), en reposo asomarían 4 pt de la tarjeta vecina.
-    static let edgeClip: CGFloat = 5
-
     let collection = HomeNativeCollectionView()
     private let scroll = HomeFeaturedScrollView()
     private let flow = NSCollectionViewFlowLayout()
@@ -246,14 +242,13 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         let leading = max(0, model.leadingInset), trailing = max(0, model.trailingInset)
         let row = HomeCollectionRowLayout(width: bounds.width, leadingInset: leading, trailingInset: trailing)
         guard row.cardWidth > 0 else { return }
-        // Sidebar nativa: sin recorte a la izquierda; el margen de reposo vive en el inset del contenido y las tarjetas se cortan contra el borde.
-        let clipLeading: CGFloat = 0
-        let clipTrailing = trailing > 0 ? Self.edgeClip : 0
-        let frame = NSRect(x: clipLeading, y: 0, width: bounds.width - clipLeading - clipTrailing, height: bounds.height)
+        // Sin recorte lateral (FIX-362): el viewport ocupa todo el carril y las tarjetas llegan al borde del área de
+        // páginas y pasan por debajo; en reposo puede asomar la tarjeta vecina. El margen de reposo vive en el inset.
+        let frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
         let size = NSSize(width: row.cardWidth, height: HomeCollectionCardMetrics.cardHeight(cardWidth: row.cardWidth))
         // Los márgenes van dentro del contenido: la tarjeta `i` queda con desplazamiento `i · paso`.
-        let insets = NSEdgeInsets(top: HomeCollectionCardMetrics.airTop, left: leading - clipLeading,
-                                  bottom: HomeCollectionCardMetrics.airBottom, right: trailing - clipTrailing)
+        let insets = NSEdgeInsets(top: HomeCollectionCardMetrics.airTop, left: leading,
+                                  bottom: HomeCollectionCardMetrics.airBottom, right: trailing)
         let geometryChanged = scroll.frame != frame || flow.itemSize != size || !NSEdgeInsetsEqual(flow.sectionInset, insets)
         isApplying = true
         defer { isApplying = false }

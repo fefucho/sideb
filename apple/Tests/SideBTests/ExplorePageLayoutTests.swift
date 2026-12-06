@@ -42,6 +42,21 @@ final class ExplorePageLayoutTests: XCTestCase {
         }
     }
 
+    /// FIX-361: el alto de la barra flotante va dentro del documento desplazable, encima del margen de 24 pt.
+    func testBarInsetIsPartOfTheScrollingDocument() throws {
+        let inset: CGFloat = 60
+        let host = NSHostingView(rootView: ExplorePageContent(bottomPadding: 16, topInset: inset) {
+            ExplorePageHeading(route: .discover)
+                .background(ExploreLayoutProbe(identifier: "inset-heading"))
+        }.frame(maxHeight: .infinity, alignment: .top))
+        host.sizingOptions = []
+        host.frame = NSRect(x: 0, y: 0, width: 1100, height: 700)
+        host.layoutSubtreeIfNeeded()
+        let heading = try probeFrame("inset-heading", in: host)
+        XCTAssertEqual(heading.minY, 24 + inset, accuracy: 0.5)
+        XCTAssertEqual(heading.minX, 28, accuracy: 0.5)
+    }
+
     func testLocalizedHeadingUsesHomesNativeTextMetricsAndKeepsSubrouteTitles() {
         let previousLanguage = L10n.language
         defer { AppLanguageStore.shared.setLanguage(previousLanguage) }

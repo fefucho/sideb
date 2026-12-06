@@ -206,13 +206,6 @@ struct WindowRootView: View {
         }
     }
 
-    private var pageTopInset: CGFloat {
-        switch router.currentPage {
-        case .home, .album, .playlist: return 0
-        default: return navigationContentTopInset
-        }
-    }
-
     private var navigationContentTopInset: CGFloat {
         titlebarHeight + ShellLayout.navigationContentSpacing
     }
@@ -434,12 +427,6 @@ struct WindowRootView: View {
                                              windowWidth: playbackAvailableWindowWidth, leftReserve: 0)
     }
 
-    private var playbackContentReserve: CGFloat {
-        PlaybackSidebarLayout.contentReserve(windowWidth: playbackAvailableWindowWidth,
-            leftReserve: 0, // la sidebar nativa es columna hermana: el detalle ya no reserva ancho
-            presented: playerViewModel.isPlaybackSidebarPresented, panelWidth: playbackPanelWidth)
-    }
-
     private func resizePlaybackPanel(to width: CGFloat, commit: Bool) {
         let value = PlaybackSidebarLayout.clampWidth(width)
         // Sin animacion: el ancho sigue al cursor en vivo.
@@ -537,10 +524,12 @@ struct WindowRootView: View {
                             }, explore: { route in
                                 ExploreView(route: route, rustCore: rustCore, model: exploreViewModel,
                                     playerViewModel: playerViewModel, router: router, sessionRevision: homeSessionRevision,
-                                    isObscured: playerViewModel.isFullscreenPresented || isSpotlightPresented)
+                                    isObscured: playerViewModel.isFullscreenPresented || isSpotlightPresented,
+                                    topContentInset: navigationContentTopInset)
                             }, library: {
                                 LibraryView(rustCore: rustCore, playerViewModel: playerViewModel,
-                                    libraryViewModel: libraryViewModel, accountViewModel: accountViewModel, router: router)
+                                    libraryViewModel: libraryViewModel, accountViewModel: accountViewModel, router: router,
+                                    topContentInset: navigationContentTopInset)
                             }) {
                             switch router.currentPage {
                             case .home, .explore, .library:
@@ -568,7 +557,8 @@ struct WindowRootView: View {
                                     browseId: id,
                                     rustCore: rustCore,
                                     playerViewModel: playerViewModel,
-                                    router: router
+                                    router: router,
+                                    topContentInset: navigationContentTopInset
                                 )
                                 .id(id)
                             case .catalog(let id, let params, let title):
@@ -578,7 +568,8 @@ struct WindowRootView: View {
                                     title: title,
                                     rustCore: rustCore,
                                     playerViewModel: playerViewModel,
-                                    router: router
+                                    router: router,
+                                    topContentInset: navigationContentTopInset
                                 )
                                 .id("\(id)|\(params ?? "")")
                             case .history:
@@ -586,7 +577,8 @@ struct WindowRootView: View {
                                     rustCore: rustCore,
                                     playerViewModel: playerViewModel,
                                     libraryViewModel: libraryViewModel,
-                                    router: router
+                                    router: router,
+                                    topContentInset: navigationContentTopInset
                                 )
                             case .search(let query):
                                 SearchView(
@@ -594,13 +586,15 @@ struct WindowRootView: View {
                                     rustCore: rustCore,
                                     playerViewModel: playerViewModel,
                                     router: router,
-                                    searchViewModel: searchViewModel
+                                    searchViewModel: searchViewModel,
+                                    topContentInset: navigationContentTopInset
                                 )
                                 .id(query ?? "empty_search")
                             }
                         }
                         .id(homeSessionRevision)
-                        .padding(.top, pageTopInset)
+                        // Sin margen externo: cada página lleva el alto de la barra flotante dentro de su scroll y el
+                        // contenido pasa por detrás de la barra en vez de cortarse contra una franja vacía (FIX-117, FIX-361).
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     }
@@ -611,10 +605,8 @@ struct WindowRootView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-                // Sibling panel of the floating sidebars; the panels already provide the 6 pt gutter when present.
-                // Sidebar nativa: el borde izquierdo ya no linda con un panel flotante propio; se conserva el inset solo si esta colapsada.
-                .contentEdgeFrame(leadingInset: isSidebarExpanded ? 0 : ShellLayout.contentFrameInset,
-                                  trailingInset: playbackContentReserve > 0 ? 0 : ShellLayout.contentFrameInset)
+                // Sin margen ni desvanecimiento a los costados: lo horizontal llega al borde y se corta ahí (FIX-362).
+                .contentEdgeFrame()
             }
             .modifier(PlaybackPageReserve(model: panelResize, storedWidth: storedPlaybackPanelWidth,
                 windowWidth: playbackAvailableWindowWidth, presented: playerViewModel.isPlaybackSidebarPresented))

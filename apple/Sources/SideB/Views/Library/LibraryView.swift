@@ -8,6 +8,8 @@ struct LibraryView: View {
     @Bindable var libraryViewModel: LibraryViewModel
     @Bindable var accountViewModel: AccountViewModel
     @Bindable var router: NavigationRouter
+    /// Alto de la barra de navegación flotante: forma parte de la cabecera desplazable (FIX-361).
+    var topContentInset: CGFloat = 0
 
     @Environment(\.sideBMenuContext) private var menuContext
     @State private var collectionPosition = ScrollPosition(y: 0)
@@ -369,7 +371,7 @@ private extension LibraryView {
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 38.4)
-            .padding(.top, 28)
+            .padding(.top, 28 + topContentInset)
             .padding(.bottom, 22)
     }
 
@@ -388,8 +390,11 @@ private extension LibraryView {
                 }
                 .padding(.vertical, 4)
                 .padding(.leading, 38.4)
+                // Sin acciones a la derecha (sin sesión) las pestañas también llegan al borde derecho (FIX-362).
+                .padding(.trailing, accountViewModel.isLoggedIn ? 0 : 38.4)
             }
             .leadingBleed(38.4)
+            .padding(.trailing, accountViewModel.isLoggedIn ? 0 : -38.4)
             .scrollIndicators(.hidden)
             .windowGestureRegion(.horizontalContent, active: pageIsActive && !playerViewModel.isFullscreenPresented)
             .frame(height: SideBControlMetrics.categoryHeight + 8)
@@ -596,9 +601,10 @@ private extension LibraryView {
                     }
                 }
                 .padding(.vertical, 4)
-                .padding(.leading, 38.4)
+                .padding(.horizontal, 38.4)
             }
-            .leadingBleed(38.4)
+            // Llega a ambos bordes del área de páginas y se corta ahí (FIX-362).
+            .horizontalBleed(38.4)
             .scrollIndicators(.hidden)
             .windowGestureRegion(.horizontalContent, active: pageIsActive && !playerViewModel.isFullscreenPresented)
         }

@@ -64,7 +64,7 @@ final class PlaybackSidebarResizeBenchmarkTests: XCTestCase {
         func shell(reserve: CGFloat) -> some View {
             HomeView(playerViewModel: player, homeViewModel: home, sessionRevision: 0, accountName: "bench")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentEdgeFrame(leadingInset: 0, trailingInset: 0)
+                .contentEdgeFrame()
                 .padding(.trailing, reserve)
         }
         let host = NSHostingView(rootView: shell(reserve: 392))
