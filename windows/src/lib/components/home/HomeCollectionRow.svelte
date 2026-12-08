@@ -73,9 +73,8 @@
 <style>
   /* El padding vertical da sitio a la elevación y la sombra del hover; el margen negativo superior mantiene la separación visual. */
   .collection-row { box-sizing:border-box; display:flex; align-items:stretch; gap:24px; width:100%; margin-top:-8px; padding:8px var(--featured-trailing,28px) 48px 28px; overflow-x:auto; overflow-y:hidden;
-    scroll-snap-type:x proximity; scroll-padding-inline:28px; scrollbar-width:none;
-    /* La separación (24) es menor que el margen (28): sin este recorte asomarían 4px de la tarjeta siguiente. */
-    clip-path:inset(0 5px); }
+    scroll-snap-type:x proximity; scroll-padding-inline:28px; scrollbar-width:none; }
+  /* Sin recorte lateral: las tarjetas llegan al borde de la ventana; en reposo puede asomar la vecina (FIX-362). */
   .collection-row::-webkit-scrollbar { display:none; width:0; height:0; }
   .collection-row:focus-visible { outline:2px solid var(--sideb-highlight); outline-offset:-8px; }
   .item { flex:none; min-width:0; scroll-snap-align:start; }

@@ -42,6 +42,7 @@
 <style>
   .retained-page { box-sizing:border-box; width:100%; height:100%; min-width:0; min-height:0; overflow:hidden; }
   .retained-page[hidden] { display:none; }
-  .scrollable { overflow:auto; overflow-anchor:none; }
+  /* The top inset lives inside the scroller: the page starts under the floating top bar and passes behind it (PAR-066). */
+  .scrollable { overflow:auto; overflow-anchor:none; padding-top:var(--titlebar-height, 0px); scroll-padding-top:var(--titlebar-height, 0px); }
   .retained-page[inert] :global(*) { animation-play-state:paused !important; }
 </style>

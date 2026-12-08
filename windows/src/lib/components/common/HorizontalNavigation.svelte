@@ -12,6 +12,9 @@
     small?: boolean;
     fill?: boolean;
     center?: string;
+    /** Page margin the scroller cancels on each side and puts back inside its content, so it reaches the edge (FIX-362). */
+    bleed?: string;
+    bleedEnd?: string;
     stride?: number;
     items?: string;
     revision?: unknown;
@@ -23,7 +26,7 @@
     nextLabel?: string;
   }
   let { children, label, active = true, enabled = true, small = false, fill = false, center = '50%',
-    stride, items, revision, previous, next, canPrevious = false, canNext = false, previousLabel, nextLabel }: Props = $props();
+    bleed, bleedEnd = bleed, stride, items, revision, previous, next, canPrevious = false, canNext = false, previousLabel, nextLabel }: Props = $props();
   let host: HTMLDivElement;
   let mounted = $state(false), leading = $state(false), trailing = $state(false);
   let focused = $state<-1 | 1 | null>(null);
@@ -125,7 +128,9 @@
 </script>
 
 <div class="horizontal-navigation" class:bypass={!enabled} class:fill class:small class:leading={hasPrevious} class:trailing={hasNext}
-  bind:this={host} style:--horizontal-center={center} data-horizontal-navigation={label}>
+  class:bleed={enabled && Boolean(bleed)} bind:this={host} style:--horizontal-center={center}
+  style:--horizontal-bleed-start={enabled ? bleed : undefined} style:--horizontal-bleed-end={enabled ? bleedEnd ?? bleed : undefined}
+  data-horizontal-navigation={label}>
   {@render children()}
   {#if enabled}
     <ControlButton iconOnly class={`horizontal-arrow previous ${!active || (!hasPrevious && focused !== -1) ? 'hidden' : ''}`} data-horizontal-arrow="previous"
@@ -146,6 +151,10 @@
 <style>
   .horizontal-navigation { position:relative; width:100%; min-width:0; flex:1 1 auto; isolation:isolate; }
   .bypass { display:contents; }.fill { height:100%; min-height:0; }
+  /* Bleed: the row cancels the page margin and its scroller puts it back as padding, so cards pass under the window edge
+     instead of stopping at the margin. Callers leave the scroller's inline padding to this rule. */
+  .bleed { width:calc(100% + var(--horizontal-bleed-start) + var(--horizontal-bleed-end)); margin-inline:calc(-1 * var(--horizontal-bleed-start)) calc(-1 * var(--horizontal-bleed-end)); }
+  .bleed > :global([data-horizontal-scroll]) { box-sizing:border-box; padding-inline:var(--horizontal-bleed-start) var(--horizontal-bleed-end); scroll-padding-inline:var(--horizontal-bleed-start) var(--horizontal-bleed-end); }
   .horizontal-navigation :global(.horizontal-arrow.sideb-control) { position:absolute; z-index:3; top:var(--horizontal-center); transform:translateY(-50%); width:40px; height:40px; padding:0; border:0; border-radius:50%; background:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; color:var(--control-foreground,#fff); }
   .horizontal-navigation :global(.horizontal-arrow::before) { content:''; position:absolute; inset:0; border:1px solid var(--control-border,#ffffff30); border-radius:50%; background:var(--sideb-surface-raised,#343438); box-shadow:0 3px 12px #0005; }
   .horizontal-navigation :global(.horizontal-arrow .sideb-control-content) { position:relative; }

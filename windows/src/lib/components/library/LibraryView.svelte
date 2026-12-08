@@ -98,7 +98,7 @@
 
   </header>
   <div class="category-toolbar">
-    <HorizontalNavigation {active} small label={$t('windows.ui.librarySections')}><nav class="tabs" data-horizontal-scroll aria-label={$t('windows.ui.librarySections')}>
+    <HorizontalNavigation {active} small bleed="var(--library-toolbar-gutter)" bleedEnd={loggedIn?'0px':'var(--library-toolbar-gutter)'} label={$t('windows.ui.librarySections')}><nav class="tabs" data-horizontal-scroll aria-label={$t('windows.ui.librarySections')}>
     {#each tabs as item (item.id)}<ControlFilter type="button" selected={tab===item.id} onclick={()=>selectTab(item.id)}><svg viewBox="0 0 24 24" aria-hidden="true">{#if item.id==='all'}<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>{:else if item.id==='songs'}<path d="M10 17V5l10-2v12M10 8l10-2"/><ellipse cx="6.5" cy="17.5" rx="3.5" ry="2.5"/><ellipse cx="16.5" cy="15.5" rx="3.5" ry="2.5"/>{:else if item.id==='playlists'}<path d="M4 5h15M4 10h15M4 15h8M17 14v7M13.5 17.5h7"/>{:else if item.id==='albums'}<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>{:else if item.id==='artists'}<circle cx="12" cy="7.5" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>{/if}</svg>{item.label}</ControlFilter>{/each}
   </nav></HorizontalNavigation>
     {#if loggedIn}<div class="heading-actions">
@@ -139,9 +139,9 @@
     {:else}<AccountTrackTable {active} items={visibleSongs.map(item=>item.song)} {currentTrackId} {isPlaying} onPlay={index=>onPlay(index,visibleSongs.map(item=>item.song),!query.trim()&&prefs.order==='original')} {likedIds} {pendingIds} {onToggleLike} {onToggleSaved} {onOpenArtist} {onOpenAlbum} />{/if}
   {:else if loading&&allCards.length===0}<section class="state" role="status"><span class="spinner"></span><p>{$t('common.loading')}</p></section>
   {:else if tab==='all'}
-    {#if pins.length}<section class="collection-section"><h2>{$t('library.pinned')}</h2><HorizontalNavigation {active} enabled={prefs.layout!=='list'} label={$t('library.pinned')} center="90px"><div data-horizontal-scroll class:listing={prefs.layout==='list'} class="overview-grid">{#each pins as card (libraryKey(card))}{@render collection(card,true)}{/each}</div></HorizontalNavigation></section>{/if}
+    {#if pins.length}<section class="collection-section"><h2>{$t('library.pinned')}</h2><HorizontalNavigation {active} enabled={prefs.layout!=='list'} bleed="var(--library-gutter)" label={$t('library.pinned')} center="90px"><div data-horizontal-scroll class:listing={prefs.layout==='list'} class="overview-grid">{#each pins as card (libraryKey(card))}{@render collection(card,true)}{/each}</div></HorizontalNavigation></section>{/if}
     {#each sections as section (section.id)}{@const matching=orderedLibraryCards(section.cards,query,effectiveOrder)}
-      {#if matching.length}<section class="collection-section"><div class="section-title"><h2>{section.label}</h2><ControlButton emphasis="quiet" size="utility"  type="button" onclick={()=>selectTab(section.id)}>{$t('library.see_all')} →</ControlButton></div><HorizontalNavigation {active} enabled={prefs.layout!=='list'} label={section.label} center="90px"><div data-horizontal-scroll class:listing={prefs.layout==='list'} class="overview-grid">{#each matching.slice(0,6) as card (libraryKey(card))}{@render collection(card)}{/each}</div></HorizontalNavigation></section>{/if}
+      {#if matching.length}<section class="collection-section"><div class="section-title"><h2>{section.label}</h2><ControlButton emphasis="quiet" size="utility"  type="button" onclick={()=>selectTab(section.id)}>{$t('library.see_all')} →</ControlButton></div><HorizontalNavigation {active} enabled={prefs.layout!=='list'} bleed="var(--library-gutter)" label={section.label} center="90px"><div data-horizontal-scroll class:listing={prefs.layout==='list'} class="overview-grid">{#each matching.slice(0,6) as card (libraryKey(card))}{@render collection(card)}{/each}</div></HorizontalNavigation></section>{/if}
     {/each}
     {#if !allCards.length&&!loading&&!error}<section class="state"><h2>{$t('library.empty.all')}</h2></section>{:else if query&&!pins.length&&!allCards.some(c=>libraryMatches(query,c.title,c.subtitle))}<section class="state"><h2>{$t('library.search.empty')}</h2></section>{/if}
   {:else if error&&cards.length===0&&!query}<section class="state" role="alert"><h2>{$t('library.error.load')}</h2><p>{resolveMessage(error,$language)}</p><ControlButton emphasis="prominent" type="button" onclick={onRefresh}>{$t('sidebar.retry')}</ControlButton></section>
@@ -161,7 +161,7 @@
   </div>
 {/snippet}
 <style>
-  .library { position: relative; box-sizing: border-box; min-width: 0; min-height: 100%; color: #f7f7f8; background: var(--sideb-background, #1b1b1e); }
+  .library { --library-gutter:32px; --library-toolbar-gutter:28px; position: relative; box-sizing: border-box; min-width: 0; min-height: 100%; color: #f7f7f8; background: var(--sideb-background, #1b1b1e); }
   .heading { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:28px 28px 10px; }
   h1 { min-width:0; margin:0; font-size:38px; font-weight:700; line-height:1.12; overflow-wrap:anywhere; }
   .heading-actions { display:flex; align-items:center; gap:8px; }
@@ -185,10 +185,10 @@
   .sort select { min-width:0; max-width:220px; padding:0 2px; border:0; color:inherit; background:transparent; font:inherit; font-size:var(--control-action-font); cursor:pointer; } .sort option { color:#f3f3f6; background:var(--sideb-background); }
 
 
-  .category-toolbar { display:flex; align-items:center; gap:16px; padding:0 28px; min-width:0; }
-  .category-toolbar .tabs { flex:1; min-width:0; padding:4px 0; }
+  .category-toolbar { display:flex; align-items:center; gap:16px; padding:0 var(--library-toolbar-gutter); min-width:0; }
+  .category-toolbar .tabs { flex:1; min-width:0; padding-block:4px; }
   .category-toolbar .heading-actions { flex:none; }
-  @media(max-width:760px){.category-toolbar{flex-wrap:wrap;gap:8px;padding-inline:20px}.category-toolbar .tabs{flex-basis:100%}.category-toolbar .heading-actions{margin-left:auto}}
+  @media(max-width:760px){.library{--library-toolbar-gutter:20px}.category-toolbar{flex-wrap:wrap;gap:8px}.category-toolbar .tabs{flex-basis:100%}.category-toolbar .heading-actions{margin-left:auto}}
   .divider { height:1px; margin:0 32px 8px; background:rgb(255 255 255 / 9%); }
   @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
     .glass { background:var(--sideb-acrylic-surface); backdrop-filter:var(--sideb-acrylic-blur); -webkit-backdrop-filter:var(--sideb-acrylic-blur); }
@@ -210,13 +210,14 @@
 
   .coverage { display:flex;gap:12px;align-items:center;margin:0;padding:0 32px 14px;font-size:12px;color:#b6b6bf; }
   .collection-section { padding:16px 32px; }.collection-section h2 { margin:0 0 16px;font-size:19px; }.section-title { display:flex;justify-content:space-between;align-items:baseline;gap:15px; }
-  .overview-grid { display:grid;grid-auto-flow:column;grid-auto-columns:180px;gap:18px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin; }.overview-grid.listing,.listing { display:flex;flex-direction:column;gap:8px; }
+  .overview-grid { display:grid;grid-auto-flow:column;grid-auto-columns:180px;gap:18px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin; }
+  .collection-section { padding-inline:var(--library-gutter); }.overview-grid.listing,.listing { display:flex;flex-direction:column;gap:8px; }
   .collection-item { position:relative;min-width:0; }.pin-actions { display:flex;gap:3px;justify-content:flex-end;height:24px;margin-top:4px; }.pin-actions button { border:0;border-radius:5px;background:var(--sideb-surface);color:#b6b6bf;cursor:pointer;font-size:14px;padding:0 7px; }.pin-actions button.pinned { color:var(--sideb-highlight); }.pin-actions svg { width:14px;height:14px; }.pin-actions button:disabled { opacity:.3;cursor:default; }
   .collection-item:not(.has-pin) .pin-actions { opacity:0; pointer-events:none; }
   .collection-item:not(.has-pin):hover .pin-actions,.collection-item:not(.has-pin):focus-within .pin-actions { opacity:1; pointer-events:auto; }
   @media(hover:none){.collection-item:not(.has-pin) .pin-actions { opacity:1; pointer-events:auto; }}
   @media(max-width:760px){.heading { align-items:flex-start; flex-wrap:wrap; }.overview-grid{grid-auto-columns:160px}}
-  @media(max-width:640px){.heading { padding:28px 20px 10px; }.toolbar { padding-inline:20px; }.collection-section { padding-inline:20px; }.coverage { padding-inline:20px; }.tabs { scroll-padding-inline:20px; }.heading-actions { flex-wrap:wrap; }.view-tools { margin-left:0; }}
+  @media(max-width:640px){.library{--library-gutter:20px}.heading { padding:28px 20px 10px; }.toolbar { padding-inline:20px; }.coverage { padding-inline:20px; }.tabs { scroll-padding-inline:20px; }.heading-actions { flex-wrap:wrap; }.view-tools { margin-left:0; }}
   @media(prefers-reduced-transparency:reduce){.glass{background:var(--sideb-acrylic-fallback);backdrop-filter:none;-webkit-backdrop-filter:none;}}
   @media(forced-colors:active){.glass { color:ButtonText; background:ButtonFace; border-color:ButtonText; backdrop-filter:none; -webkit-backdrop-filter:none; }}
 

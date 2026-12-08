@@ -1508,8 +1508,13 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   .content-column.playback-reserved { scrollbar-width: none; }
   .content-column.playback-reserved::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-  .content-column.retained-content { overflow:hidden; }
+  /* Retained pages scroll inside their own container, so the column's top inset would stay fixed above them as an
+     empty strip that cut the content off. Each page carries the inset inside its scroller instead (RetainedPage,
+     Explore, Search) and the content passes behind the floating top navigation, like macOS (FIX-361, PAR-066). */
+  .content-column.retained-content { overflow:hidden; padding-top:0; }
   .shell.retained-shell { height:100%; min-height:0; }
+  .shell.retained-shell > .backend-notice:first-child { margin-top:var(--titlebar-height); }
+  .shell.retained-shell > .account-action-error:first-child { margin-top:calc(var(--titlebar-height) + 10px); }
 
   .shell {
     max-width: 900px;

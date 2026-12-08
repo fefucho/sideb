@@ -33,14 +33,14 @@
   <div class="categories">{#each items as item (item.id)}<button type="button" style={`--hue:${item.hue*360}`} onclick={()=>onNavigate(`category:${item.id}`)}><strong>{$t(`explore.category.${item.id}.title`)}</strong><span>{$t(`explore.category.${item.id}.subtitle`)}</span></button>{/each}</div>
 {/snippet}
 {#snippet cards(items:BrowseCardDto[],horizontal=false)}
-  <VirtualCatalog {items} {horizontal} {active}>
+  <VirtualCatalog {items} {horizontal} {active} bleed="28px">
     {#snippet children(card)}<MediaCard {card} onOpen={()=>open(card)} onPlay={()=>open(card)} onOpenArtist={id=>open({kind:'artist',id,title:'',subtitle:null,thumbnail:null,duration:null})} onOpenAlbum={id=>open({kind:'album',id,title:'',subtitle:null,thumbnail:null,duration:null})}/>{/snippet}
   </VirtualCatalog>
 {/snippet}
 <div class="explore-page" inert={!active}>
   <div class="explore-scroll" bind:this={scroll} onscroll={()=>{if(active)onScrollTop?.(scroll.scrollTop);}}>
     <header><h1>{data.route==='discover'?$t('navigation.explore'):title}</h1></header>
-    <div class="explore-tabs"><HorizontalNavigation {active} small label={$t('explore.eyebrow')}><nav data-horizontal-scroll aria-label={$t('explore.eyebrow')}>{#each tabs as item (item)}<ControlFilter selected={tab===item} onclick={()=>onNavigate(item)}>{$t(`explore.route.${item}`)}</ControlFilter>{/each}</nav></HorizontalNavigation><ControlButton iconOnly type="button" disabled={data.isLoading} onclick={onRefresh} aria-label={$t('explore.refresh')}><MenuIcon name="refresh" /></ControlButton></div>
+    <div class="explore-tabs"><HorizontalNavigation {active} small bleed="28px" bleedEnd="0px" label={$t('explore.eyebrow')}><nav data-horizontal-scroll aria-label={$t('explore.eyebrow')}>{#each tabs as item (item)}<ControlFilter selected={tab===item} onclick={()=>onNavigate(item)}>{$t(`explore.route.${item}`)}</ControlFilter>{/each}</nav></HorizontalNavigation><ControlButton iconOnly type="button" disabled={data.isLoading} onclick={onRefresh} aria-label={$t('explore.refresh')}><MenuIcon name="refresh" /></ControlButton></div>
     {#if tab==='charts'}
       <label>{$t('explore.region.selector')} <select class="sideb-control-field" value={data.route} onchange={event=>onNavigate(event.currentTarget.value as ExploreRoute)}><option value="charts">{$t('explore.region.global_and_yours')}</option><option value="country:ZZ">{$t('explore.region.global')}</option>{#each data.countries.filter(c=>c.code!=='ZZ') as country (country.code)}<option value={`country:${country.code}`}>{countryName(country.code,$language)}</option>{/each}</select></label>
       {#if data.detectedCountry}<p class="hint">{$t('explore.region.detected',[countryName(data.detectedCountry,$language)])}</p>{/if}
@@ -72,10 +72,10 @@
 </div>
 <style>
   .explore-page{height:100%;min-height:0;min-width:0;color:var(--text-primary,#eee);container-type:inline-size;}
-  .explore-scroll{height:100%;min-height:0;min-width:0;overflow:auto;box-sizing:border-box;padding:24px 28px 140px;}
+  .explore-scroll{height:100%;min-height:0;min-width:0;overflow:auto;box-sizing:border-box;padding:calc(24px + var(--titlebar-height, 0px)) 28px 140px;scroll-padding-top:var(--titlebar-height, 0px);}
   header h1{margin:0;min-height:52px;font-size:40px;line-height:52px;font-weight:700;overflow-wrap:anywhere;}
   .explore-tabs{display:flex;align-items:center;gap:8px;min-width:0;margin-top:30px;}
-  nav{display:flex;align-items:center;gap:var(--control-category-gap);padding:4px 2px;overflow-x:auto;scrollbar-width:none;}
+  nav{display:flex;align-items:center;gap:var(--control-category-gap);padding-block:4px;overflow-x:auto;scrollbar-width:none;}
   nav :global(button){flex:none;}
   .categories button,.shortcuts button{font:inherit;color:inherit;border:1px solid #ffffff12;border-radius:14px;background:var(--sideb-surface);cursor:pointer;}
   .categories button:hover,.shortcuts button:hover{filter:brightness(1.1);}

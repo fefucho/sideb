@@ -229,7 +229,7 @@
         {:else if entry.kind==='actions'}
           <div class="search-actions">{#each entry.section.actions as action,index (`${action.title}:${index}`)}<ControlButton type="button" onclick={()=>onAction(action,entry.section)}>{action.title}</ControlButton>{/each}</div>
         {:else if entry.kind==='carousel'}
-          <HorizontalNavigation {active} label={entry.section.title || $t('search.title')} revision={documentKey} center="80px">
+          <HorizontalNavigation {active} bleed="28px" label={entry.section.title || $t('search.title')} revision={documentKey} center="80px">
           <div class="card-shelf" data-horizontal-scroll>{#each entry.rows as row,itemIndex (`${row.itemIndex??'song'}:${row.songIndex??itemIndex}`)}
             {#if row.song}{@const song=row.song}<SearchSongRow {song} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} onPlay={onPlaySong} {onOpenArtist} onOpenAlbum={id=>openAlbumForSong(song,id)}/>
             {:else if row.card}{@const card=row.card}<SearchResultCard {card} size={card.kind==='artist'?'artist':card.kind==='playlist'?'playlist':'album'} onActivate={()=>openCard(card)}/>{/if}
@@ -252,7 +252,8 @@
 
 <style>
   .search-page { --search-bg: var(--sideb-background, #1b1b1e); --search-surface: var(--sideb-sidebar, #24242a); display:flex; width:100%; min-height:0; height:100%; flex:1; flex-direction:column; margin:0; color:#f2f2f4; }
-  .search-header { position:sticky; z-index:30; top:0; flex:none; padding:18px calc(28px + var(--search-scrollbar-gutter, 0px)) 12px 28px; border-bottom:1px solid rgb(255 255 255 / 7%); background:rgb(27 27 30 / 88%); backdrop-filter:blur(18px) saturate(1.2); }
+  /* The header reaches the top of the window under the floating top bar instead of leaving an empty strip above it (PAR-066). */
+  .search-header { position:sticky; z-index:30; top:0; flex:none; padding:calc(18px + var(--titlebar-height, 0px)) calc(28px + var(--search-scrollbar-gutter, 0px)) 12px 28px; border-bottom:1px solid rgb(255 255 255 / 7%); background:rgb(27 27 30 / 88%); backdrop-filter:blur(18px) saturate(1.2); }
   .search-header-inner { min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:12px; }
   .search-header h1{margin:0;font-size:40px;font-weight:700;line-height:1.2;letter-spacing:-1px;}
   .search-form { position:relative; z-index:31; width:100%; margin:0; }
@@ -280,7 +281,7 @@
   .correction{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:16px;color:#b6b6bf;font-size:13px;}
   .correction button{padding:0;border:0;background:transparent;color:#eee;font:inherit;cursor:pointer;}
   .correction button:hover{filter:brightness(1.2);}
-  .card-shelf { display:flex; gap:16px; overflow-x:auto; padding:2px 2px 8px; scrollbar-width:thin; scrollbar-color:rgb(255 255 255 / 20%) transparent; }
+  .card-shelf { display:flex; gap:16px; overflow-x:auto; padding-block:2px 8px; scrollbar-width:thin; scrollbar-color:rgb(255 255 255 / 20%) transparent; }
   .state { display:flex; min-height:220px; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:rgb(255 255 255 / 62%); text-align:center; }
   .state strong { color:rgb(255 255 255 / 86%); font-size:15px; font-weight:600; }
   .state span { font-size:12px; }

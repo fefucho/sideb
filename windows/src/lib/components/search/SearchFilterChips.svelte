@@ -6,7 +6,7 @@
  let {chips,disabled=false,active=true,onSelect}: {chips:SearchChipDto[];disabled?:boolean;active?:boolean;onSelect:(params:string|null)=>void}=$props();
 </script>
 {#if chips.length}
- <HorizontalNavigation {active} small label={$t('search.title')} items=".chip-strip > button">
+ <HorizontalNavigation {active} small bleed="28px" bleedEnd="calc(28px + var(--search-scrollbar-gutter, 0px))" label={$t('search.title')} items=".chip-strip > button">
  <nav class="mode-tabs" data-horizontal-scroll aria-label={$t('search.title')}>
   <div class="chip-strip">
    {#each chips as chip,index (`${chip.id}:${index}`)}

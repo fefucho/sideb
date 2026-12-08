@@ -3,8 +3,8 @@
   import type {BrowseCardDto} from '$lib/types';
   import HorizontalNavigation from '../common/HorizontalNavigation.svelte';
   import {t} from '$lib/i18n';
-  interface Props {items:BrowseCardDto[];children:Snippet<[BrowseCardDto]>;horizontal?:boolean;active?:boolean;scrollSelector?:string;rowExtra?:number}
-  let {items,children,horizontal=false,active=true,scrollSelector='.explore-scroll',rowExtra=78}:Props=$props();
+  interface Props {items:BrowseCardDto[];children:Snippet<[BrowseCardDto]>;horizontal?:boolean;active?:boolean;scrollSelector?:string;rowExtra?:number;bleed?:string}
+  let {items,children,horizontal=false,active=true,scrollSelector='.explore-scroll',rowExtra=78,bleed}:Props=$props();
   let host:HTMLDivElement; let width=$state(800);let top=$state(0);let viewport=$state(600);let left=$state(0); let measure=()=>{};
   const gap=18; const columns=$derived(Math.max(1,Math.floor((width+gap)/178)));
   const cellWidth=$derived(horizontal?162:(width-gap*(columns-1))/columns);
@@ -27,7 +27,7 @@
     return()=>{measure=()=>{};observer.disconnect();root?.removeEventListener('scroll',sync);element.removeEventListener('scroll',sync);window.removeEventListener('resize',sync);};
   });
 </script>
-<HorizontalNavigation enabled={horizontal} {active} label={$t('explore.section.new_albums_singles')} stride={180} center="81px">
+<HorizontalNavigation enabled={horizontal} {active} {bleed} label={$t('explore.section.new_albums_singles')} stride={180} center="81px">
 <div class="viewport" data-horizontal-scroll={horizontal?true:undefined} class:horizontal class:suspended={!active} bind:this={host} inert={!active}>
   <div class="canvas" style:height={`${horizontal?240:count*rowHeight}px`} style:width={horizontal?`${count*180}px`:'100%'}>
     {#each visible as item,index (`${item.kind}:${item.id}`)}
