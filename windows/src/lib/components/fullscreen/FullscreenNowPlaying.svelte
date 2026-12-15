@@ -272,7 +272,10 @@
     padding: 52px var(--inset) 112px;
     overflow: hidden;
   }
-  .art-column { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+  /* `clip` + margin instead of `hidden`: the cover's box-shadow and drop-shadow reach ~56 px sideways and the cover takes 90 %
+     of the column (≈5 % free per side, almost nothing above when height-bound), so `hidden` cut the shadow in a hard
+     rectangle around it. Content still clips, the shadow fades out inside the layout's own padding (FIX-366). */
+  .art-column { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: clip; overflow-clip-margin: 72px; }
   .art-column.jam-live { overflow: visible; }
   .jam-marker { position: absolute; right: 0; bottom: 100%; left: 0; display: flex; justify-content: center; height: 32px; margin-bottom: 10px; pointer-events: none; }
   .jam-marker :global(.badge) { pointer-events: auto; }

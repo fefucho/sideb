@@ -4,9 +4,20 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-366**. Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-367**. Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-366"></a>
+### [FIX-366] [Windows] - Pantalla completa: la sombra de la portada se cortaba en un rectángulo duro
+
+- Fecha: 2026-12-11 (America/Montevideo).
+- Componente / estado: `FullscreenNowPlaying` (`.art-column`); implementado y verificado con un render en Edge headless (mismo motor que WebView2) del CSS aislado; sin validar en la app.
+- Problema / causa: el usuario reportó (con captura) que detrás de la portada en pantalla completa «el blur se ve todo marcado, como con un corte». Medido en la captura: la sombra se oscurece de forma gradual hacia la portada y salta de nivel de golpe a ~34 px a los costados y a ~8 px por encima. La portada tiene dos sombras (`box-shadow: 0 10px 30px` en `.artwork` y `drop-shadow(0 10px 22px)` en `.artwork-flip`), que juntas se extienden ~56 px. Pero `.art-column` tenía `overflow: hidden` y `.art-block` ocupa el 90 % de su ancho (≈5 % libre por lado). Cuando la portada está limitada por la altura, casi no queda espacio arriba. Todo lo que excedía la columna se recortaba en seco. Era así desde septiembre (`overflow: hidden` original); con un Jam activo la columna ya usaba `overflow: visible` y no se veía.
+- Cambio / motivo: `.art-column` pasa a `overflow: clip; overflow-clip-margin: 72px`. El contenido sigue recortado a la columna (y `clip` no crea un contenedor desplazable), pero la sombra tiene 72 px para desvanecerse. Afuera queda el padding propio de `.layout` (52 px arriba, `--inset` 24–48 px a los lados más el 5 % de la columna), que es más que la extensión real de la sombra.
+- Archivos: `windows/src/lib/components/fullscreen/FullscreenNowPlaying.svelte`.
+- Pruebas / límites: render antes/después en Edge headless con la misma estructura y CSS (`layout` → `art-column` → `art-block` 90 % → `artwork-flip` con perspectiva y `drop-shadow` → `artwork` con `box-shadow`): antes aparece el rectángulo, después la sombra se desvanece sin corte. `pnpm check` 0 errores/0 advertencias, `pnpm test` 745/0 fallos, `pnpm build` aprobado. Sin prueba automática del aspecto (es visual) y sin revisar en la app real ni con ventanas muy chicas.
+- Paridad: exclusivo de Windows. La causa es el `overflow` de CSS de la columna. En Mac (`FullscreenNowPlayingView.swift`) la portada tiene una sola `.shadow(radius: 22, y: 10)` y el único `.clipped()` de la escena está en el viewport completo, no en la columna de la portada (revisado en el código, no en la app). Sin fila en PARIDAD.
 
 <a id="fix-365"></a>
 ### [FIX-365] [Apple] - Buscador rápido: la búsqueda completa ya no reemplaza el «Mejor resultado» que mostraron las sugerencias (port de FIX-364)
