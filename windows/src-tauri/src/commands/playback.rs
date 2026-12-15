@@ -43,12 +43,15 @@ fn can_automix_queue(playback: &PlaybackManager) -> bool {
     if playback.queue.items.is_empty() {
         return false;
     }
-    if playback
+    let source_kind = playback
         .queue
         .source
         .as_ref()
-        .is_some_and(|source| source.kind == "jam")
-    {
+        .map(|source| source.kind.as_str());
+    if source_kind == Some("jam") {
+        return false;
+    }
+    if !playback.runtime.autoplay && !matches!(source_kind, Some("radio" | "search-radio")) {
         return false;
     }
     !playback
@@ -746,7 +749,7 @@ pub(crate) async fn play_song(
                 ));
             }
             invalidate_queue_owner(&mut pb);
-            pb.is_shuffle = shuffle.unwrap_or(false);
+            pb.is_shuffle = shuffle.unwrap_or_else(|| pb.runtime.sticky_shuffle && pb.is_shuffle);
             if pb.is_shuffle {
                 pb.queue.shuffle_on_start();
             }
@@ -797,7 +800,9 @@ pub(crate) async fn play_song(
                 },
             );
             invalidate_queue_owner(&mut pb);
-            pb.is_shuffle = false;
+            if !pb.runtime.sticky_shuffle {
+                pb.is_shuffle = false;
+            }
         }
         let active_entry = pb.queue.current().ok_or_else(|| {
             CommandError::new("INVALID_QUEUE", "No hay una pista activa en la cola.")
@@ -1043,12 +1048,13 @@ pub(crate) async fn play_song(
         })?;
     }
     let track_gain = stream_info.loudness_db.filter(|gain| gain.is_finite());
-    let previous_gain = crate::volume::combined_gain(pb.volume, pb.runtime.exponential_volume, pb.runtime.track_gain);
+    let applied_gain = if pb.runtime.normalize_volume { track_gain } else { None };
+    let previous_gain = crate::volume::combined_gain(pb.volume, pb.runtime.exponential_volume, pb.runtime.effective_track_gain());
     if player
         .load(
             &stream_info.stream_url,
             &stream_info.headers,
-            crate::volume::combined_gain(pb.volume, pb.runtime.exponential_volume, track_gain),
+            crate::volume::combined_gain(pb.volume, pb.runtime.exponential_volume, applied_gain),
         )
         .is_err()
     {
@@ -1268,14 +1274,25 @@ pub(crate) fn enqueue_tracks(
             .playback
             .lock()
             .map_err(|_| CommandError::new("LOCK_ERROR", "No se pudo actualizar la cola."))?;
-        let items = items
+        let mut items: Vec<QueueEntryDto> = items
             .into_iter()
             .map(|mut item| {
                 item.video_id = item.video_id.trim().to_owned();
                 item
             })
             .collect();
-        playback.queue.enqueue(items, at_next);
+        if playback.runtime.prevent_duplicates {
+            let mut seen: std::collections::HashSet<String> = playback
+                .queue
+                .items
+                .iter()
+                .map(|entry| entry.video_id.clone())
+                .collect();
+            items.retain(|entry| seen.insert(entry.video_id.clone()));
+        }
+        if !items.is_empty() {
+            playback.queue.enqueue(items, at_next);
+        }
         playback.to_dto()
     };
     let _ = app.emit("playback-state-changed", &snapshot);
@@ -2247,8 +2264,9 @@ fn apply_volume_preferences(
     volume: f64,
     exponential: bool,
 ) -> Result<PlaybackStateDto, CommandError> {
-    let previous_gain = crate::volume::combined_gain(pb.volume, pb.runtime.exponential_volume, pb.runtime.track_gain);
-    let next_gain = crate::volume::combined_gain(volume, exponential, pb.runtime.track_gain);
+    let track_gain = pb.runtime.effective_track_gain();
+    let previous_gain = crate::volume::combined_gain(pb.volume, pb.runtime.exponential_volume, track_gain);
+    let next_gain = crate::volume::combined_gain(volume, exponential, track_gain);
     // Mute first: removing attenuation before reaching zero could briefly raise the sound.
     // Standard volume changes need no filter rewrite when the gain remains unchanged.
     let set_gain = || if next_gain != previous_gain { player.set_gain(next_gain) } else { Ok(()) };
@@ -2989,6 +3007,39 @@ mod dismissal_tests {
 
         pb.queue.source.as_mut().unwrap().kind = "jam".into();
         assert!(!can_automix_queue(&pb));
+    }
+
+    #[test]
+    fn autoplay_disabled_blocks_collection_automix_but_keeps_explicit_radio() {
+        let mut pb = PlaybackManager::new();
+        pb.runtime.autoplay = false;
+        for kind in ["song", "album", "playlist", "artist"] {
+            pb.queue.replace(
+                vec![QueueEntryDto::new("track-1".into(), "Track 1".into(), "".into(), None, None)],
+                0,
+                QueueSourceDto { kind: kind.into(), id: Some("src-1".into()), title: None },
+            );
+            assert!(!can_automix_queue(&pb), "autoplay=false must block {kind}");
+        }
+        for kind in ["radio", "search-radio"] {
+            pb.queue.replace(
+                vec![QueueEntryDto::new("track-1".into(), "Track 1".into(), "".into(), None, None)],
+                0,
+                QueueSourceDto { kind: kind.into(), id: Some("src-1".into()), title: None },
+            );
+            assert!(can_automix_queue(&pb), "explicit {kind} should still continue");
+        }
+    }
+
+    #[test]
+    fn normalize_volume_toggle_controls_effective_track_gain() {
+        let mut pb = PlaybackManager::new();
+        pb.runtime.track_gain = Some(-5.5);
+        assert_eq!(pb.runtime.effective_track_gain(), Some(-5.5));
+        pb.runtime.normalize_volume = false;
+        assert_eq!(pb.runtime.effective_track_gain(), None);
+        pb.runtime.normalize_volume = true;
+        assert_eq!(pb.runtime.effective_track_gain(), Some(-5.5));
     }
 
     #[test]

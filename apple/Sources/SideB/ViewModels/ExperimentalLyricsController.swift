@@ -13,6 +13,11 @@ struct ExperimentalLyricsRequest: Equatable, Sendable {
     let album: String?
     var source: String = "auto"
     let durationSeconds: UInt64?
+    /// A user-submitted title/artist search for this track. Nil fields use the track metadata.
+    var customTitle: String? = nil
+    var customArtist: String? = nil
+
+    var isManualSearch: Bool { customTitle != nil || customArtist != nil }
 
     init(playbackID: UUID, sessionID: UUID, videoID: String, title: String,
          artist: String, album: String?, durationSeconds: UInt64?) {
@@ -78,7 +83,11 @@ final class ExperimentalLyricsController {
             return nil
         }
         guard request != activeRequest else { return task }
-        let preservesDocument = activeRequest?.playbackID == request.playbackID && activeRequest?.sessionID == request.sessionID && activeRequest?.source == request.source
+        let preservesDocument = activeRequest?.playbackID == request.playbackID
+            && activeRequest?.sessionID == request.sessionID
+            && activeRequest?.source == request.source
+            && activeRequest?.customTitle == request.customTitle
+            && activeRequest?.customArtist == request.customArtist
         task?.cancel()
         activeRequest = request
         if !preservesDocument { document = nil }
@@ -115,7 +124,7 @@ final class ExperimentalLyricsController {
                       self.activeRequest == request else { return }
                 // A transient empty refresh must not erase the usable document.
                 if let document { self.document = document }
-                else if request.source != "auto" { self.document = nil }
+                else if request.source != "auto" || (request.isManualSearch && !forceRefresh) { self.document = nil }
                 self.isLoading = false
                 self.task = nil
             } catch {
@@ -132,14 +141,33 @@ final class ExperimentalLyricsController {
         return pending
     }
 
+    static let offsetRangeMS: ClosedRange<Double> = -5000...5000
+
+    /// Per-track lyric offset persisted by the core (`lyrics_offset:<videoID>`).
+    static func savedOffsetMS(for videoID: String, core: SideBCore) -> Double {
+        guard let raw = core.getSetting(key: "lyrics_offset:\(videoID)")?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              let value = Double(raw), value.isFinite else { return 0 }
+        return min(offsetRangeMS.upperBound, max(offsetRangeMS.lowerBound, value.rounded()))
+    }
+
+    static func saveOffsetMS(_ offsetMS: Double, for videoID: String, core: SideBCore) {
+        let value = offsetMS.isFinite ? offsetMS : 0
+        let clamped = Int(min(offsetRangeMS.upperBound, max(offsetRangeMS.lowerBound, value)).rounded())
+        core.setSetting(key: "lyrics_offset:\(videoID)", value: String(clamped))
+    }
+
     static func fetch(_ request: ExperimentalLyricsRequest, forceRefresh: Bool,
                       core: SideBCore) async throws -> ExperimentalLyricsDocument? {
         core.setSetting(key: "lyrics_source:\(request.videoID)", value: request.source)
+        // The core must know before the request whether this is a user search or the
+        // normal track lookup; a manual search ignores the original album.
+        core.setSetting(key: "lyrics_search:\(request.videoID)", value: request.isManualSearch ? "1" : "0")
         let result = try await core.getKaraokeLyrics(
             videoId: request.videoID,
-            title: request.title,
-            artist: request.artist,
-            album: request.album,
+            title: request.customTitle ?? request.title,
+            artist: request.customArtist ?? request.artist,
+            album: request.isManualSearch ? nil : request.album,
             durationSecs: request.durationSeconds,
             forceRefresh: forceRefresh
         )

@@ -1203,6 +1203,18 @@ History: %@</string>
 	<string>Try again</string>
 	<key>lyrics.experimental.returnToCurrent</key>
 	<string>Original lyrics</string>
+	<key>lyrics.experimental.romanization</key>
+	<string>Show romanization</string>
+	<key>lyrics.experimental.search</key>
+	<string>Search lyrics manually</string>
+	<key>lyrics.experimental.search.artist</key>
+	<string>Artist</string>
+	<key>lyrics.experimental.search.reset</key>
+	<string>Use current track</string>
+	<key>lyrics.experimental.search.submit</key>
+	<string>Search</string>
+	<key>lyrics.experimental.search.title</key>
+	<string>Title</string>
 	<key>lyrics.experimental.source</key>
 	<string>Source: %@</string>
 	<key>lyrics.experimental.switchHint</key>
@@ -1241,6 +1253,44 @@ History: %@</string>
 	<string>Lyrics source</string>
 	<key>lyrics.source.empty</key>
 	<string>No lyrics from this source</string>
+	<key>lyrics.sources.about.boidu</key>
+	<string>Better Lyrics TTML word-synced lyrics cache.</string>
+	<key>lyrics.sources.about.kugou</key>
+	<string>Kugou catalogue matched by track duration.</string>
+	<key>lyrics.sources.about.lrclib</key>
+	<string>Free open catalogue with broad synced lyrics coverage.</string>
+	<key>lyrics.sources.about.lrcred</key>
+	<string>ISRC-indexed word-timed lyrics catalogue with wide coverage.</string>
+	<key>lyrics.sources.about.lyricsplus</key>
+	<string>Apple Music word-timed lyrics with background vocals and romanization.</string>
+	<key>lyrics.sources.about.netease</key>
+	<string>Asian and international catalogue with translation support.</string>
+	<key>lyrics.sources.about.qq</key>
+	<string>QQ Music catalogue matched by track duration.</string>
+	<key>lyrics.sources.about.unison</key>
+	<string>Better Lyrics community syncs matched to the exact video.</string>
+	<key>lyrics.sources.about.youtube</key>
+	<string>Official lyrics built into YouTube Music.</string>
+	<key>lyrics.sources.hint</key>
+	<string>Reorder sources to set their priority. Turn off any source you don't want queried.</string>
+	<key>lyrics.sources.kind.synced</key>
+	<string>Line sync</string>
+	<key>lyrics.sources.kind.words</key>
+	<string>Word sync</string>
+	<key>lyrics.sources.moveDown</key>
+	<string>Move %@ down</string>
+	<key>lyrics.sources.moveUp</key>
+	<string>Move %@ up</string>
+	<key>lyrics.sources.noneEnabled</key>
+	<string>Enable at least one source to fetch lyrics.</string>
+	<key>lyrics.sources.preferWords</key>
+	<string>Prefer word-synced lyrics</string>
+	<key>lyrics.sources.preferWordsHint</key>
+	<string>Keep checking lower sources when an earlier one only has line-level sync.</string>
+	<key>lyrics.sources.reset</key>
+	<string>Reset order</string>
+	<key>lyrics.sources.title</key>
+	<string>Lyrics sources</string>
 	<key>menu.accept</key>
 	<string>OK</string>
 	<key>menu.account</key>

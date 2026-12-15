@@ -24,10 +24,11 @@ if(!process.execArgv.includes('--conditions=browser')) {
   try {
    app=mount(Fixture,{target:host,props:{onCall:(...args)=>calls.push(args)},intro:false});await settle();
    const toggle=host.querySelector('#search-show-videos');
-   assert.equal(toggle.checked,true,'videos are shown by default');
+   assert.equal(toggle.getAttribute('role'),'switch');
+   assert.equal(toggle.getAttribute('aria-checked'),'true','videos are shown by default');
    assert.ok(text(host).includes('Hidden video row'));assert.ok(text(host).includes('Video only card'));assert.ok(text(host).includes('Only videos section'));
    assert.ok(host.querySelector('.principal-container .actions, .principal-container [class*=action]')||text(host).includes('Provider action'));
-   toggle.checked=false;toggle.dispatchEvent(new window.Event('change',{bubbles:true}));await settle();
+   toggle.click();await settle();
    assert.equal(prefs.currentShowVideos(),false);
    for(const hidden of ['Hidden video row','Video only card','Only videos section','Provider action'])assert.equal(text(host).includes(hidden),false,hidden+' stays hidden');
    for(const kept of ['Principal artist','Visible song one','Visible song two'])assert.ok(text(host).includes(kept),kept+' remains');
@@ -41,7 +42,7 @@ if(!process.execArgv.includes('--conditions=browser')) {
    assert.ok(preview.includes('video games'),'text completions remain');assert.equal(preview.includes('old video'),false,'own history is not shown while typing');
    assert.equal(preview.includes('Suggested video'),false);assert.ok(preview.includes('Suggested song'));
    // Reactivation returns the same videos with no refetch.
-   toggle.checked=true;toggle.dispatchEvent(new window.Event('change',{bubbles:true}));await settle();
+   toggle.click();await settle();
    assert.equal(prefs.currentShowVideos(),true);
    for(const shown of ['Hidden video row','Video only card','Only videos section','Appended video','More videos'])assert.ok(text(host).includes(shown),shown+' returns');
    assert.ok((host.querySelector('.preview-content')?.textContent??'').includes('Suggested video'));

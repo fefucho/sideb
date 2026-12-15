@@ -231,6 +231,7 @@ struct LyricsPhraseText: View {
     let text: String
     let fontSize: CGFloat
     let karaoke: Bool
+    var alignment: TextAlignment = .leading
 
     var body: some View {
         Text(text.isEmpty ? "♪" : text)
@@ -239,7 +240,7 @@ struct LyricsPhraseText: View {
             .lineSpacing(ExperimentalLyricsStyle.lineSpacing(fontSize: fontSize))
             .padding(.vertical, karaoke ? ExperimentalLyricsStyle.lineSpacing(fontSize: fontSize) * 0.5 : 0)
             .foregroundStyle(.white)
-            .multilineTextAlignment(.leading)
+            .multilineTextAlignment(alignment)
     }
 }
 
@@ -250,13 +251,15 @@ struct LyricsContextPresentation: ViewModifier {
     let isFollowing: Bool
     let reduceMotion: Bool
     let increasedContrast: Bool
+    /// Trailing duet voices shrink toward their own edge instead of away from it.
+    var scaleAnchor: UnitPoint = .leading
 
     func body(content: Content) -> some View {
         content
             .opacity(karaoke && !active ? ExperimentalLyricsStyle.contextOpacity(increasedContrast: increasedContrast) : 1)
             .blur(radius: karaoke && !active ? ExperimentalLyricsStyle.contextBlur(distance: distance,
                 increasedContrast: increasedContrast, reduceMotion: reduceMotion, isFollowing: isFollowing) : 0)
-            .scaleEffect(karaoke && !active ? ExperimentalLyricsStyle.contextScale(reduceMotion: reduceMotion) : 1, anchor: .leading)
+            .scaleEffect(karaoke && !active ? ExperimentalLyricsStyle.contextScale(reduceMotion: reduceMotion) : 1, anchor: scaleAnchor)
             .animation(reduceMotion ? nil : .easeOut(duration: ExperimentalLyricsStyle.focusTransitionDuration), value: active)
             .animation(reduceMotion ? nil : .easeOut(duration: ExperimentalLyricsStyle.focusTransitionDuration), value: distance)
             .animation(nil, value: isFollowing)

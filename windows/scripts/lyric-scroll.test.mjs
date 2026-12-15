@@ -60,3 +60,25 @@ test('initial placement and reduced motion jump directly within natural scroll b
   scroller.center(element, -20, false);
   assert.equal(element.scrollTop, 0);
 });
+
+const { LYRIC_ANCHOR, SCROLL_LOOKAHEAD_MS, lyricScrollTarget, lyricEdges, withLookahead } = await import(`data:text/javascript;base64,${Buffer.from(output).toString('base64')}`);
+
+test('the followed row rests slightly above centre and edge padding lets first and last rows reach it', () => {
+  assert.equal(LYRIC_ANCHOR, 0.4);
+  // Row centre (rowTop 700 + 20) lands at 40% of a 400px viewport (160px) below the container top (100).
+  assert.equal(lyricScrollTarget(50, 700, 100, 400, 40), 50 + 700 - 100 - 160 + 20);
+  assert.equal(lyricScrollTarget(0, 0, 0, 400, 40, 0.5), -180);
+  assert.deepEqual(lyricEdges(400, true), { start: 160, end: 240 });
+  assert.deepEqual(lyricEdges(400, false), { start: 12, end: 12 });
+  assert.deepEqual(lyricEdges(0, true), { start: 12, end: 12 });
+});
+
+test('scroll anticipation adds sorted wake-ups ahead of events without touching exact boundaries', () => {
+  assert.equal(SCROLL_LOOKAHEAD_MS, 320);
+  const exact = [0, 1000, 5000];
+  assert.deepEqual(withLookahead(exact, [1000, 5000, 100], 320), [0, 680, 1000, 4680, 5000]);
+  assert.deepEqual(exact, [0, 1000, 5000]);
+  assert.equal(withLookahead(exact, [1000], 0), exact);
+  assert.equal(withLookahead(exact, [], 320), exact);
+  assert.deepEqual(withLookahead([], [320, NaN], 320), [0]);
+});

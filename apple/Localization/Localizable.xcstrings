@@ -10249,6 +10249,108 @@
         }
       }
     },
+    "lyrics.experimental.romanization": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar romanización"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show romanization"
+          }
+        }
+      }
+    },
+    "lyrics.experimental.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar otra letra"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search lyrics manually"
+          }
+        }
+      }
+    },
+    "lyrics.experimental.search.artist": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artista"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist"
+          }
+        }
+      }
+    },
+    "lyrics.experimental.search.reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar canción actual"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use current track"
+          }
+        }
+      }
+    },
+    "lyrics.experimental.search.submit": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        }
+      }
+    },
+    "lyrics.experimental.search.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        }
+      }
+    },
     "lyrics.experimental.source": {
       "extractionState": "manual",
       "localizations": {
@@ -10568,6 +10670,329 @@
           "stringUnit": {
             "state": "translated",
             "value": "No lyrics from this source"
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.boidu": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de letras TTML por palabra de Better Lyrics."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Better Lyrics TTML word-synced lyrics cache."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.kugou": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catálogo de Kugou emparejado por duración."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kugou catalogue matched by track duration."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.lrclib": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base abierta y gratuita con gran cobertura de letras sincronizadas."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free open catalogue with broad synced lyrics coverage."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.lrcred": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catálogo por palabra indexado por ISRC con alta cobertura."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ISRC-indexed word-timed lyrics catalogue with wide coverage."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.lyricsplus": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras por palabra de Apple Music con voces de fondo y romanización."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music word-timed lyrics with background vocals and romanization."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.netease": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catálogo asiático e internacional con soporte para traducciones."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asian and international catalogue with translation support."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.qq": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catálogo de QQ Music emparejado por duración."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QQ Music catalogue matched by track duration."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.unison": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizaciones comunitarias de Better Lyrics vinculadas al video exacto."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Better Lyrics community syncs matched to the exact video."
+          }
+        }
+      }
+    },
+    "lyrics.sources.about.youtube": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras oficiales integradas en YouTube Music."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official lyrics built into YouTube Music."
+          }
+        }
+      }
+    },
+    "lyrics.sources.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastrá o mové las fuentes para elegir el orden de prioridad. Desactivá las que no quieras consultar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder sources to set their priority. Turn off any source you don't want queried."
+          }
+        }
+      }
+    },
+    "lyrics.sources.kind.synced": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizada"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line sync"
+          }
+        }
+      }
+    },
+    "lyrics.sources.kind.words": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por palabra"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word sync"
+          }
+        }
+      }
+    },
+    "lyrics.sources.moveDown": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bajar %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ down"
+          }
+        }
+      }
+    },
+    "lyrics.sources.moveUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subir %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ up"
+          }
+        }
+      }
+    },
+    "lyrics.sources.noneEnabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activá al menos una fuente para buscar letras."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable at least one source to fetch lyrics."
+          }
+        }
+      }
+    },
+    "lyrics.sources.preferWords": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priorizar letras por palabra"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prefer word-synced lyrics"
+          }
+        }
+      }
+    },
+    "lyrics.sources.preferWordsHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sigue buscando en las fuentes siguientes si una fuente anterior solo tiene sincronización por línea."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep checking lower sources when an earlier one only has line-level sync."
+          }
+        }
+      }
+    },
+    "lyrics.sources.reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer orden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset order"
+          }
+        }
+      }
+    },
+    "lyrics.sources.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes de letras"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics sources"
           }
         }
       }

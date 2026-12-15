@@ -37,7 +37,7 @@
       {/snippet}
     </SettingsRow>
   </SettingsGroup>
-  <div class="columns">
+  <div class="columns" data-setting-id="home-sources">
     <SettingsGroup title={$t('windows.settings.group.sources')} footer={$t('settings.sourcesHint')}>
       {#each sources as row, index (row.source)}
         {@const title = $t('settings.source.' + row.source)}
@@ -90,20 +90,21 @@
   </div>
 </div>
 <style>
-  .stack { display:flex; flex-direction:column; gap:24px; min-width:0; }
+  .stack { display:flex; flex-direction:column; gap:22px; min-width:0; }
   /* Two columns when the detail pane is wide enough for two readable lists (Apple: ViewThatFits at 2 x 400). */
-  .columns { display:grid; grid-template-columns:minmax(0,1fr); gap:24px; align-items:start; min-width:0; }
+  .columns { display:grid; grid-template-columns:minmax(0,1fr); gap:22px; align-items:start; min-width:0; }
   @container settings-detail (min-width:896px) { .columns { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  .line { display:flex; align-items:center; gap:8px; min-width:0; min-height:28px; }
-  .category { box-sizing:border-box; height:49px; padding:0 14px; border-bottom:1px solid rgb(255 255 255 / 8%); }
+  .line { display:flex; align-items:center; gap:8px; min-width:0; min-height:28px; transition:background-color 140ms ease; }
+  .line:hover { background:rgb(255 255 255 / 2%); }
+  .category { box-sizing:border-box; height:49px; padding:0 16px; border-bottom:1px solid rgb(255 255 255 / 6%); }
   .virtual + .actions { border-top:0; }
-  .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:18px; }
+  .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13.5px; font-weight:500; line-height:18px; color:#f4f4f7; }
   button { border:0; color:inherit; font:inherit; cursor:pointer; }
-  .handle, .step { display:inline-flex; align-items:center; justify-content:center; flex:none; padding:0; border-radius:6px; background:transparent; color:var(--control-muted, #c3c3cb); }
-  .handle { width:20px; height:26px; cursor:grab; opacity:.8; }
+  .handle, .step { display:inline-flex; align-items:center; justify-content:center; flex:none; padding:0; border-radius:6px; background:transparent; color:rgb(255 255 255 / 54%); }
+  .handle { width:20px; height:26px; cursor:grab; opacity:.75; }
   .step { width:24px; height:24px; }
   .handle:hover, .step:hover:not(:disabled) { background:rgb(255 255 255 / 10%); color:#fff; }
-  .step:disabled { opacity:.3; cursor:default; }
+  .step:disabled { opacity:.28; cursor:default; }
   svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   .handle:focus-visible, .step:focus-visible { outline:2px solid var(--sideb-highlight, #d06c70); outline-offset:1px; }
   .note { margin:0; font-size:12px; line-height:17px; color:#f2b66b; }
@@ -111,8 +112,9 @@
   .error { margin:0; font-size:12px; line-height:17px; color:#ffb9c0; }
   .actions { display:flex; justify-content:flex-end; gap:8px; }
   .actions.wrap { flex-wrap:wrap; justify-content:flex-start; }
-  .filter { display:flex; align-items:center; gap:8px; color:var(--control-muted, #c3c3cb); }
+  .filter { display:flex; align-items:center; gap:8px; color:rgb(255 255 255 / 54%); }
   .filter svg { width:14px; height:14px; flex:none; }
-  .filter input { flex:1; min-width:0; box-sizing:border-box; height:26px; border:0; background:transparent; color:var(--control-foreground, #f3f3f6); font:inherit; font-size:13px; }
+  .filter input { flex:1; min-width:0; box-sizing:border-box; height:28px; border:0; background:transparent; color:#f4f4f7; font:inherit; font-size:13px; }
+  .filter input::placeholder { color:rgb(255 255 255 / 40%); }
   .filter input:focus-visible { outline:2px solid var(--sideb-highlight, #d06c70); outline-offset:2px; border-radius:4px; }
 </style>

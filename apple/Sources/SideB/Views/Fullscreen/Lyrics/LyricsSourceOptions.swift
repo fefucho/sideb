@@ -3,8 +3,13 @@ import SwiftUI
 struct LyricsSourceOptions: View {
     let source: String
     let onSelect: (String) -> Void
-    private let providers = ["auto", "lyricsplus", "boidu", "lrclib", "netease", "qq", "kugou"]
-    private let labels = ["LyricsPlus", "Boidu", "LRCLIB", "Netease", "QQ Music", "Kugou"]
+    /// Default core order. `auto` is first; labels map the remaining provider IDs.
+    static let providers = ["auto", "unison", "lyricsplus", "lrcred", "boidu", "lrclib",
+                            "youtube", "netease", "qq", "kugou"]
+    static let labels = ["Unison", "LyricsPlus", "Lrc.Red", "Boidu", "LRCLIB",
+                         "YouTube Music", "Netease", "QQ Music", "Kugou"]
+    private var providers: [String] { Self.providers }
+    private var labels: [String] { Self.labels }
     var body: some View {
         Menu(L10n.text("lyrics.source.choose")) {
             ForEach(Array(providers.enumerated()), id: \.element) { index, id in

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use tauri::{Emitter, Manager};
 
+mod app_preferences;
 mod dto;
 mod session_operations;
 mod cipher_runtime;
@@ -551,6 +552,8 @@ pub struct AppState {
     pub auth: RwLock<AuthStatusDto>,
     pub auth_generation: AtomicU64,
     pub auth_operation: session_operations::SessionOperations,
+    pub preferences: RwLock<app_preferences::AppPreferences>,
+    pub preferences_path: RwLock<Option<std::path::PathBuf>>,
 }
 
 fn set_auth_status(app: &tauri::AppHandle, status: AuthStatusDto) {
@@ -769,10 +772,19 @@ pub fn run() {
                 auth: RwLock::new(AuthStatusDto::guest()),
                 auth_generation: AtomicU64::new(0),
                 auth_operation: session_operations::SessionOperations::default(),
+                preferences: RwLock::new(app_preferences::AppPreferences::default()),
+                preferences_path: RwLock::new(None),
             };
 
             match app.path().app_data_dir() {
                 Ok(app_data_dir) => {
+                    let prefs_path = app_preferences::preferences_file(&app_data_dir);
+                    let loaded_prefs = app_preferences::AppPreferences::load(&prefs_path);
+                    *state.preferences.write().unwrap() = loaded_prefs.clone();
+                    *state.preferences_path.write().unwrap() = Some(prefs_path);
+                    if let Ok(mut pb) = state.playback.lock() {
+                        pb.runtime.apply_preferences(&loaded_prefs);
+                    }
                     let data_dir_str = app_data_dir.to_string_lossy().to_string();
                     match cipher_runtime::create_core(data_dir_str) {
                         Ok(core) => {
@@ -990,6 +1002,11 @@ pub fn run() {
             sign_out,
             retry_init_core,
             commands::system::open_external_url,
+            commands::system::open_data_folder,
+            commands::system::get_app_preferences,
+            commands::system::update_app_preferences,
+            commands::system::get_storage_usage,
+            commands::system::clear_audio_cache,
             commands::explore::detect_music_country,
             commands::explore::get_charts,
             commands::genius::genius_cached,
@@ -1051,6 +1068,12 @@ pub fn run() {
             commands::playback::move_queue_entry,
             commands::lyrics::get_lyrics,
             commands::lyrics::get_karaoke_lyrics,
+            commands::lyrics::get_lyrics_offset,
+            commands::lyrics::set_lyrics_offset,
+            commands::lyrics::get_lyrics_sources_config,
+            commands::lyrics::set_lyrics_sources_config,
+            commands::lyrics::get_lyrics_boidu_enabled,
+            commands::lyrics::set_lyrics_boidu_enabled,
             commands::animated_artwork::prepare_animated_artwork,
             commands::animated_artwork::cancel_animated_artwork,
             commands::animated_artwork::get_animated_artwork_cache_size,

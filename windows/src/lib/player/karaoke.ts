@@ -1,19 +1,44 @@
 import type { PlaybackTrackDto } from '../types';
 export interface KaraokeWord { text: string; startMs: number; endMs: number }
-export interface KaraokeLine { timeMs: number | null; endTimeMs: number | null; text: string; words: KaraokeWord[]; translation?: string | null; role?: string | null; agent?: string | null; groupId?: string | null; section?: string | null }
-export interface KaraokeLyrics { provider: string; isSynced: boolean; instrumental: boolean; lines: KaraokeLine[] }
-export interface PreparedLine extends KaraokeLine { start: number | null; end: number | null; segments: { start: number; end: number; word: KaraokeWord }[] | null; background: boolean }
+export interface KaraokeLine { timeMs: number | null; endTimeMs: number | null; text: string; words: KaraokeWord[]; translation?: string | null; role?: string | null; agent?: string | null; groupId?: string | null; section?: string | null; romanized?: string | null }
+export interface KaraokeLyrics { provider: string; isSynced: boolean; instrumental: boolean; offsetMs?: number; singers?: Record<string, string> | null; lines: KaraokeLine[] }
+export interface KaraokeSearchQuery { title: string; artists: string }
+export interface PreparedLine extends KaraokeLine { start: number | null; end: number | null; segments: { start: number; end: number; word: KaraokeWord }[] | null; background: boolean;
+  /** Even-indexed individual singers (v2, v4…) sit on the trailing side of a duet. */
+  far: boolean;
+  /** Singer name, only on the first non-empty line of that singer's turn. */
+  singerLabel: string | null }
 export interface KaraokeGap { start:number; end:number; anchor:number|null; before:number; kind: 'intro'|'interlude'|'outro' }
-export interface KaraokeDocument { provider: string; instrumental: boolean; lines: PreparedLine[]; groups: { anchor: number; indices: number[]; start: number | null }[]; gaps: KaraokeGap[]; gapsByBefore: Map<number, { gap: KaraokeGap; index: number }[]>; boundaries: number[]; timeline: {anchor:number;start:number}[]; ordinals: Map<number,number>; hasWords: boolean; hasTiming: boolean; hasTranslations: boolean }
+export interface KaraokeDocument { provider: string; instrumental: boolean; lines: PreparedLine[]; groups: { anchor: number; indices: number[]; start: number | null }[]; gaps: KaraokeGap[]; gapsByBefore: Map<number, { gap: KaraokeGap; index: number }[]>; boundaries: number[]; timeline: {anchor:number;start:number}[]; ordinals: Map<number,number>; hasWords: boolean; hasTiming: boolean; hasTranslations: boolean; hasRomanization: boolean; isDuet: boolean; offsetMs: number }
 const time = (n: unknown): number | null => typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
 export function seekSeconds(ms: number | null, duration: number, offset = 0): number | null {
   if (ms === null || !Number.isFinite(ms) || ms < 0 || !Number.isFinite(offset)) return null;
   const seconds = Math.max(0, (ms - offset) / 1000);
   return Number.isFinite(duration) && duration > 0 ? Math.min(seconds, duration) : seconds;
 }
+/** Individual singer number from a TTML agent (`v1`, `v2`…); `v1000` is the group/chorus. */
+export function parseSingerNumber(agent: string | null | undefined): number | null {
+  const match = typeof agent === 'string' ? /^v(\d{1,4})$/i.exec(agent.trim()) : null;
+  if (!match) return null;
+  const n = Number(match[1]);
+  return n === 1000 ? null : n;
+}
+const isBackground = (line: KaraokeLine) => line.role?.trim().toLowerCase() === 'background';
 export function prepareKaraoke(info: KaraokeLyrics, duration: number): KaraokeDocument {
+  const singers = [...new Set(info.lines.map(line => parseSingerNumber(line.agent)).filter((n): n is number => n !== null))].sort((a, b) => a - b);
+  const isDuet = singers.length > 1;
+  const farSinger = (agent: string | null | undefined) => { const n = parseSingerNumber(agent); return isDuet && n !== null && singers.indexOf(n) % 2 === 1; };
+  // Turn labels follow provider order; empty/instrumental and backing lines never start or end a turn.
+  const labels: (string | null)[] = [];
+  let previousAgent: string | null | undefined = undefined;
+  for (const line of info.lines) {
+    if (!line.text.trim() || isBackground(line)) { labels.push(null); continue; }
+    const agent = line.agent?.trim() || null;
+    const name = agent && agent !== previousAgent ? info.singers?.[agent]?.trim() || null : null;
+    labels.push(name); previousAgent = agent;
+  }
   const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
-  const lines: PreparedLine[] = info.lines.map(line => {
+  const lines: PreparedLine[] = info.lines.map((line, lineIndex) => {
     const words = line.words ?? [];
     const boundaries=new Set<number>([0,line.text.length]);
     if(segmenter)for(const part of segmenter.segment(line.text))boundaries.add(part.index);
@@ -30,7 +55,7 @@ export function prepareKaraoke(info: KaraokeLyrics, duration: number): KaraokeDo
     const validWords = words.filter(w => time(w.startMs) !== null && time(w.endMs) !== null && w.endMs > w.startMs);
     const start = time(line.timeMs) ?? (validWords.length ? Math.min(...validWords.map(w => w.startMs)) : null);
     const ends = [time(line.endTimeMs), ...validWords.map(w => w.endMs)].filter((n): n is number => n !== null && start !== null && n > start);
-    return { ...line, words, start, end: ends.length ? Math.max(...ends) : time(line.endTimeMs), segments: valid ? segments : null, background: line.role?.trim().toLowerCase() === 'background' };
+    return { ...line, words, start, end: ends.length ? Math.max(...ends) : time(line.endTimeMs), segments: valid ? segments : null, background: isBackground(line), far: farSinger(line.agent), singerLabel: labels[lineIndex] };
   });
   const memberships: number[][] = [], ids = new Map<string, number>();
   lines.forEach((line, i) => { const id = line.groupId?.trim(); if (id && ids.has(id)) memberships[ids.get(id)!].push(i); else { if (id) ids.set(id, memberships.length); memberships.push([i]); } });
@@ -38,6 +63,8 @@ export function prepareKaraoke(info: KaraokeLyrics, duration: number): KaraokeDo
     const leads=indices.filter(i=>!lines[i].background);
     const backgrounds=indices.filter(i=>lines[i].background).sort((a,b)=>(lines[a].start??Infinity)-(lines[b].start??Infinity)||a-b);
     const anchor=leads[0]??backgrounds[0];
+    // Backing vocals sit under the singer they belong to, not on their own side.
+    if(leads.length)for(const i of backgrounds)lines[i].far=lines[leads[0]].far;
     const starts=indices.map(i=>lines[i].start).filter((n):n is number=>n!==null);
     return {anchor,indices:[...leads,...backgrounds],start:lines[leads[0]]?.start??(starts.length?Math.min(...starts):null)};
   });
@@ -75,7 +102,7 @@ export function prepareKaraoke(info: KaraokeLyrics, duration: number): KaraokeDo
   const gapsByBefore: KaraokeDocument['gapsByBefore'] = new Map();
   gaps.forEach((gap,index)=>{const list=gapsByBefore.get(gap.before)??[];list.push({gap,index});gapsByBefore.set(gap.before,list);});
   const boundaries = [...new Set([...lines.flatMap(line=>[line.start,line.end,...line.words.flatMap(word=>[word.startMs,word.endMs])]),...gaps.flatMap(gap=>[gap.start,gap.end])].filter((n):n is number=>time(n)!==null))].sort((a,b)=>a-b);
-  return {provider:info.provider,instrumental:info.instrumental,lines,groups,gaps,gapsByBefore,boundaries,timeline,ordinals,hasWords:lines.some(l=>!!l.segments),hasTiming:info.isSynced && lines.some(l=>l.start!==null),hasTranslations:lines.some(l=>!!l.translation?.trim())};
+  return {provider:info.provider,instrumental:info.instrumental,lines,groups,gaps,gapsByBefore,boundaries,timeline,ordinals,hasWords:lines.some(l=>!!l.segments),hasTiming:info.isSynced && lines.some(l=>l.start!==null),hasTranslations:lines.some(l=>!!l.translation?.trim()),hasRomanization:lines.some(l=>!!l.romanized?.trim()),isDuet,offsetMs:typeof info.offsetMs==='number'&&Number.isFinite(info.offsetMs)?Math.max(-5000,Math.min(5000,info.offsetMs)):0};
 }
 export function karaokeFocus(document: KaraokeDocument, ms: number): number | null {
   if (!document.hasTiming) return null;
@@ -95,13 +122,14 @@ export function karaokeGapIndex(document: KaraokeDocument, ms: number): number {
 export interface KaraokeState { occurrence: string | null; status: 'idle'|'loading'|'ready'|'empty'|'error'; refreshing: boolean; document: KaraokeDocument | null; error: string | null }
 type Rpc = <T>(command:string,args?:Record<string,unknown>)=>Promise<T>;
 export class KaraokeController {
-  private source='auto';
+  private source='auto'; private search:KaraokeSearchQuery|null=null;
   private revision=0; private signature=''; private track:PlaybackTrackDto|null=null; private duration=0; private active=false; private forceNext=false;
   state:KaraokeState={occurrence:null,status:'idle',refreshing:false,document:null,error:null};
   constructor(private rpc:Rpc,private publish:(state:KaraokeState)=>void){}
-  setContext(track:PlaybackTrackDto|null, occurrence:string, duration:number, active:boolean, source:string = 'auto') {
-    const signature=JSON.stringify([source,track?.videoId,track?.title,track?.artists,track?.album,Number.isFinite(duration)&&duration>0?Math.round(duration):null]);
-    const changedSource=this.source!==source; this.source=source;
+  setContext(track:PlaybackTrackDto|null, occurrence:string, duration:number, active:boolean, source:string = 'auto', searchQuery:KaraokeSearchQuery|null = null) {
+    const search=searchQuery&&searchQuery.title.trim()?{title:searchQuery.title.trim(),artists:searchQuery.artists.trim()}:null;
+    const signature=JSON.stringify([source,search,track?.videoId,track?.title,track?.artists,track?.album,Number.isFinite(duration)&&duration>0?Math.round(duration):null]);
+    const changedSource=this.source!==source||JSON.stringify(this.search)!==JSON.stringify(search); this.source=source; this.search=search;
     const changedOccurrence=this.state.occurrence!==occurrence;
     const changed=changedOccurrence||signature!==this.signature;
     this.track=track;this.duration=duration;this.signature=signature;
@@ -117,10 +145,11 @@ export class KaraokeController {
     const revision=++this.revision;
     this.state={...this.state,status:this.state.document?'ready':'loading',refreshing:true,error:null};this.publish(this.state);
     try {
-      const info=await this.rpc<KaraokeLyrics|null>('get_karaoke_lyrics',{videoId:track.videoId,title:track.title,artists:track.artists,album:track.album??null,duration:this.duration>0?this.duration:null,forceRefresh,source:this.source});
+      const search=this.search;
+      const info=await this.rpc<KaraokeLyrics|null>('get_karaoke_lyrics',{videoId:track.videoId,title:search?.title??track.title,artists:search?search.artists:track.artists,album:search?null:track.album??null,duration:this.duration>0?this.duration:null,forceRefresh,source:this.source,searched:!!search});
       if(revision!==this.revision||!this.active)return;
       const document=info && (info.instrumental||info.lines.length)?prepareKaraoke(info,this.duration):null;
-      const retained=document??(this.source==='auto'?this.state.document:null);
+      const retained=document??(this.source==='auto'&&!search?this.state.document:null);
       this.state={...this.state,status:retained?'ready':'empty',document:retained,refreshing:false};
     }catch(error){if(revision!==this.revision||!this.active)return;this.state={...this.state,status:this.state.document?'ready':'error',refreshing:false,error:error instanceof Error?error.message:String(error)};}
     this.publish(this.state);

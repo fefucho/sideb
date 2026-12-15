@@ -149,18 +149,106 @@ struct ExperimentalLyricsDocument: Equatable, Sendable {
     let instrumental: Bool
     let lines: [ExperimentalLyricLine]
     let presentationGroups: [ExperimentalLyricsPresentationGroup]
+    /// Optional provider singer names keyed by agent (`v1`, `v2`…). Empty when unknown.
+    let singers: [String: String]
+    /// Sorted, unique individual singer numbers (`v1000` group/chorus excluded).
+    let singerNumbers: [Int]
+    /// More than one individual singer: the presentation forms opposing columns.
+    let isDuet: Bool
+    /// Lines drawn on the trailing (opposite) side of a duet.
+    let oppositeSideLineIndices: Set<Int>
     private let presentationAnchors: [Int]
 
-    init(provider: String, instrumental: Bool, lines: [ExperimentalLyricLine]) {
+    init(provider: String, instrumental: Bool, lines: [ExperimentalLyricLine],
+         singers: [String: String] = [:]) {
         self.provider = provider
         self.instrumental = instrumental
         self.lines = lines
-        self.presentationGroups = Self.makePresentationGroups(lines: lines)
+        self.singers = singers
+        let groups = Self.makePresentationGroups(lines: lines)
+        self.presentationGroups = groups
         var anchors = Array(lines.indices)
-        for group in presentationGroups {
+        for group in groups {
             for index in group.lineIndices { anchors[index] = group.anchorLineIndex }
         }
         self.presentationAnchors = anchors
+        let numbers = Array(Set(lines.compactMap { Self.parseSingerNumber($0.agent) })).sorted()
+        self.singerNumbers = numbers
+        self.isDuet = numbers.count > 1
+        self.oppositeSideLineIndices = Self.makeOppositeSide(lines: lines, groups: groups,
+                                                              singerNumbers: numbers)
+    }
+
+    /// `v` followed by one to four digits, case-insensitive. `v1000` is the shared
+    /// group/chorus voice and, like a missing or unknown agent, is not an individual singer.
+    static func parseSingerNumber(_ agent: String?) -> Int? {
+        guard let raw = agent?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let first = raw.first, first == "v" || first == "V" else { return nil }
+        let digits = raw.dropFirst()
+        guard (1...4).contains(digits.count),
+              digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let number = Int(digits), number != 1000 else { return nil }
+        return number
+    }
+
+    func isOppositeSide(lineIndex: Int) -> Bool {
+        oppositeSideLineIndices.contains(lineIndex)
+    }
+
+    /// A group follows its lead voice; a background-only group follows its anchor.
+    func isOppositeSide(group: ExperimentalLyricsPresentationGroup) -> Bool {
+        isOppositeSide(lineIndex: group.leadLineIndex ?? group.anchorLineIndex)
+    }
+
+    /// The singer's name only on the first non-empty lead line of a turn, when the
+    /// provider supplied names. Background voices never open or break a turn.
+    func singerTurnLabel(at lineIndex: Int) -> String? {
+        guard !singers.isEmpty, lines.indices.contains(lineIndex) else { return nil }
+        let line = lines[lineIndex]
+        guard !line.isBackground, Self.hasText(line), let agent = Self.normalizedAgent(line.agent),
+              let name = singers[agent]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else { return nil }
+        var previous = lineIndex - 1
+        while previous >= 0 {
+            let candidate = lines[previous]
+            if !candidate.isBackground && Self.hasText(candidate) {
+                return Self.normalizedAgent(candidate.agent) == agent ? nil : name
+            }
+            previous -= 1
+        }
+        return name
+    }
+
+    private static func hasText(_ line: ExperimentalLyricLine) -> Bool {
+        !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func normalizedAgent(_ agent: String?) -> String? {
+        guard let value = agent?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
+    }
+
+    /// Even positions in the sorted singer list stay leading (v1, v3…); odd ones trail
+    /// (v2, v4…). Background voices without their own singer inherit their lead's side.
+    private static func makeOppositeSide(lines: [ExperimentalLyricLine],
+                                         groups: [ExperimentalLyricsPresentationGroup],
+                                         singerNumbers: [Int]) -> Set<Int> {
+        guard singerNumbers.count > 1 else { return [] }
+        var position: [Int: Int] = [:]
+        for (index, number) in singerNumbers.enumerated() { position[number] = index }
+        func ownSide(_ index: Int) -> Bool? {
+            parseSingerNumber(lines[index].agent).flatMap { position[$0] }.map { $0 % 2 == 1 }
+        }
+        var result: Set<Int> = []
+        for index in lines.indices where ownSide(index) == true { result.insert(index) }
+        for group in groups {
+            guard let lead = group.leadLineIndex else { continue }
+            let leadOpposite = ownSide(lead) ?? false
+            for index in group.backgroundLineIndices where ownSide(index) == nil {
+                if leadOpposite { result.insert(index) } else { result.remove(index) }
+            }
+        }
+        return result
     }
 
     var hasWordTimings: Bool { lines.contains(where: \.hasWordTiming) }

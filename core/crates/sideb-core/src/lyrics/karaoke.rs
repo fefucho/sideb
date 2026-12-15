@@ -6,10 +6,13 @@ use crate::SideBError;
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::time::Duration;
 use unicode_normalization::UnicodeNormalization;
 
-const SCHEMA_VERSION: u32 = 6;
+/// v7: romanization, singer names, provider order/prefer-words/searched in the key.
+const SCHEMA_VERSION: u32 = 7;
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 const MAX_LINES: usize = 5000;
 const MAX_WORDS_PER_LINE: usize = 2048;
@@ -28,15 +31,18 @@ const USER_AGENT: &str = concat!(
 /// The experimental document owns voice metadata without changing the classic
 /// Lyrics/LyricLine records or the JSON that existing clients cache and consume.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Document {
+pub struct Document {
     pub source: String,
     pub synced: bool,
     pub instrumental: bool,
     pub lines: Vec<Line>,
+    /// Agent id (`"v1"`) → singer name, from TTML `<ttm:agent><ttm:name>`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub singers: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Line {
+pub struct Line {
     pub time_ms: Option<u64>,
     pub end_time_ms: Option<u64>,
     pub text: String,
@@ -46,6 +52,9 @@ pub(crate) struct Line {
     pub agent: Option<String>,
     pub group_id: Option<String>,
     pub section: Option<String>,
+    /// Latin-script reading of a non-Latin line; never a copy of `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub romanized: Option<String>,
 }
 
 impl From<LyricLine> for Line {
@@ -60,6 +69,7 @@ impl From<LyricLine> for Line {
             agent: None,
             group_id: None,
             section: None,
+            romanized: None,
         }
     }
 }
@@ -71,6 +81,38 @@ impl From<Lyrics> for Document {
             synced: lyrics.synced,
             instrumental: lyrics.instrumental,
             lines: lyrics.lines.into_iter().map(Into::into).collect(),
+            singers: BTreeMap::new(),
+        }
+    }
+}
+
+/// A provider's lines as a document; `synced` follows the lines, flat cues read as plain.
+fn document(source: &str, lines: Vec<Line>, singers: BTreeMap<String, String>) -> Document {
+    let mut document = Document {
+        source: source.to_owned(),
+        synced: lines.iter().any(|line| line.time_ms.is_some()),
+        instrumental: false,
+        lines,
+        singers,
+    };
+    unsync_flat(&mut document);
+    document
+}
+
+/// Same guard as the classic records (`super::unsync_flat`): a "synced" lyric whose every
+/// cue is one instant is plain text, and must not stop the provider walk.
+pub(crate) fn unsync_flat(document: &mut Document) {
+    let flat = super::is_flat(document.lines.iter().map(|line| {
+        line.time_ms
+            .into_iter()
+            .chain(line.words.iter().flatten().map(|word| word.start_ms))
+    }));
+    if document.synced && flat {
+        document.synced = false;
+        for line in &mut document.lines {
+            line.time_ms = None;
+            line.end_time_ms = None;
+            line.words = None;
         }
     }
 }
@@ -84,19 +126,28 @@ struct CacheEntry {
 
 /// Unlike legacy successes, experimental cache entries expire and include the request
 /// signature. A different cut/album/duration cannot inherit an unrelated rich lyric.
-fn cache_key(req: &LyricsRequest, boidu_enabled: bool) -> String {
+/// Provider order, prefer-words and searched are part of it: changing the walk must fetch
+/// fresh results instead of replaying what the old walk settled on.
+fn cache_key(req: &LyricsRequest, order: &[(&str, bool)], prefer_words: bool) -> String {
     let signature = serde_json::to_vec(&(
         &req.video_id,
         &req.title,
         &req.artists,
         &req.album,
         req.duration.filter(|v| v.is_finite() && *v > 0.0),
-        boidu_enabled,
+        super::provider_order_setting(order),
+        prefer_words,
+        req.searched,
     ))
     .unwrap_or_default();
     let mut digest = Md5::new();
     digest.update(signature);
     format!("karaoke:v{SCHEMA_VERSION}:{:x}", digest.finalize())
+}
+
+/// Nothing later in the walk can do better than this.
+fn settles(document: &Document, prefer_words: bool) -> bool {
+    document.instrumental || (document.synced && (has_words(document) || !prefer_words))
 }
 
 fn has_words(lyrics: &Document) -> bool {
@@ -138,14 +189,37 @@ fn cache_fallback(hit: &Document, provider_failed: bool) -> bool {
 
 pub(crate) async fn get(
     context: &LyricsContext<'_>,
-    req: LyricsRequest,
+    mut req: LyricsRequest,
     force_refresh: bool,
 ) -> Result<Option<Document>, SideBError> {
     let now = super::now_secs();
-    let boidu_enabled = context.db.get_setting("lyrics_boidu").as_deref() != Some("false");
-    let source = context.db.get_setting(&format!("lyrics_source:{}", req.video_id))
-        .filter(|value| value != "auto");
-    let key = format!("{}:{}", cache_key(&req, boidu_enabled), source.as_deref().unwrap_or("auto"));
+    // macOS marks a hand-searched lyric through `setSetting`; the flag means the same thing.
+    if !req.searched {
+        req.searched = context
+            .db
+            .get_setting(&format!("lyrics_search:{}", req.video_id))
+            .as_deref()
+            == Some("1");
+    }
+    let boidu_legacy = context.db.get_setting(super::BOIDU_LEGACY_SETTING).as_deref() != Some("false");
+    let order = super::provider_order(
+        context
+            .db
+            .get_setting(super::PROVIDERS_SETTING)
+            .as_deref()
+            .filter(|value| !value.trim().is_empty()),
+        boidu_legacy,
+    );
+    let prefer_words = context.db.get_setting(super::PREFER_WORDS_SETTING).as_deref() != Some("false");
+    let source = context
+        .db
+        .get_setting(&format!("lyrics_source:{}", req.video_id))
+        .filter(|value| !value.is_empty() && value != "auto");
+    let key = format!(
+        "{}:{}",
+        cache_key(&req, &order, prefer_words),
+        source.as_deref().unwrap_or("auto")
+    );
     if !force_refresh {
         if let Some(Some(json)) = context.db.get_lyrics(&key, now, MISS_TTL) {
             if let Ok(entry) = serde_json::from_str(&json) {
@@ -156,24 +230,58 @@ pub(crate) async fn get(
         }
     }
 
+    // `next()` carries the lyrics browseId and the exact length of the cut this videoId plays.
+    // Asked only when the YouTube provider can use it, or when the length is still unknown.
+    let local = crate::local::is_local_song(&req.video_id);
+    let youtube_wanted = match source.as_deref() {
+        Some(source) => source == "youtube",
+        None => order.iter().any(|(id, enabled)| *id == "youtube" && *enabled),
+    } && !req.searched;
+    let mut browse_id = None;
+    if !local && (youtube_wanted || request_duration(&req).is_none()) {
+        if let Some(client) = context.clients.get(innertube::METADATA_CLIENT) {
+            match context.it.next(client, Some(&req.video_id), None).await {
+                Ok(next) => {
+                    if request_duration(&req).is_none() {
+                        req.duration = next
+                            .items
+                            .iter()
+                            .find(|item| item.video_id == req.video_id)
+                            .and_then(|item| super::duration_str_secs(item.duration.as_deref()?));
+                    }
+                    browse_id = next.lyrics_browse_id.filter(|_| youtube_wanted);
+                }
+                Err(error) => tracing::debug!(%error, "karaoke: next() failed"),
+            }
+        }
+    }
+    let youtube = browse_id.and_then(|browse_id| {
+        Some(YoutubeSource {
+            it: context.it.clone(),
+            timed: context.clients.get(innertube::LYRICS_TIMED_CLIENT)?.clone(),
+            plain: context.clients.get(innertube::METADATA_CLIENT).cloned(),
+            browse_id,
+        })
+    });
+    let shared = Arc::new(req.clone());
+
     // A manual choice never reads another provider's cache or falls through.
     if let Some(source) = source {
-        let hit = match source.as_str() {
-            "lyricsplus" => super::lyricsplus_get(&req).await.map(|v| v.map(Into::into)).map_err(|_| ()),
-            "boidu" => boidu(&req).await,
-            "lrclib" => lrclib(&req).await,
-            "netease" => super::netease_get(&req).await.map(|v| v.map(Into::into)).map_err(|_| ()),
-            "qq" => super::qqmusic_get(&req).await.map(|v| v.map(Into::into)).map_err(|_| ()),
-            "kugou" => super::kugou_get(&req).await.map(|v| v.map(Into::into)).map_err(|_| ()),
-            _ => Err(()),
-        }.map_err(|_| SideBError::NetworkError { message: "Lyrics source unavailable".into() })?;
+        let Some(id) = super::PROVIDERS.iter().copied().find(|id| *id == source) else {
+            return Err(SideBError::NetworkError { message: "Lyrics source unavailable".into() });
+        };
+        let hit = tokio::time::timeout(super::PROVIDER_BUDGET, provider(id, shared, youtube))
+            .await
+            .unwrap_or(Err(()))
+            .map_err(|_| SideBError::NetworkError { message: "Lyrics source unavailable".into() })?;
         save(context, &key, now, hit.as_ref());
         return Ok(hit);
     }
 
     // A read-only classic cache probe provides a safe line fallback. Its old parser's
     // word timestamps are deliberately not promoted to the experimental contract.
-    let legacy_fallback = if force_refresh {
+    // Never reuse the videoId's classic cache during a manual title/artist search.
+    let legacy_fallback = if force_refresh || req.searched {
         None
     } else {
         context
@@ -184,23 +292,21 @@ pub(crate) async fn get(
             .map(line_only)
     };
 
-    // Resolve fresh providers first. On an equal-quality result their existing
-    // order wins, and the read-only classic fallback is considered last.
+    // Every enabled provider starts, `STAGGER` apart; results are read in the user's order and
+    // the first that settles ends the walk (the rest are aborted). On an equal-quality result
+    // the earlier provider wins, and the read-only classic fallback is considered last.
+    let enabled: Vec<&'static str> = order
+        .iter()
+        .filter(|(id, enabled)| *enabled && (*id != "youtube" || youtube.is_some()))
+        .map(|(id, _)| *id)
+        .collect();
+    let mut tasks = super::launch_staggered(&enabled, |id| provider(id, shared.clone(), youtube.clone()));
     let mut fallback = None;
     let mut failed = false;
-    match super::lyricsplus_get(&req).await {
-        Ok(Some(hit)) if hit.instrumental || hit.lines.iter().any(|line| line.words.as_ref().is_some_and(|words| !words.is_empty())) => {
-            let hit = Document::from(hit);
-            save(context, &key, now, Some(&hit));
-            return Ok(Some(hit));
-        }
-        Ok(Some(hit)) => fallback = prefer(fallback, hit.into()),
-        Ok(None) => {}
-        Err(_) => failed = true,
-    }
-    if boidu_enabled {
-        match boidu(&req).await {
-            Ok(Some(hit)) if has_words(&hit) || hit.instrumental => {
+    while let Some((_, handle)) = tasks.0.pop_front() {
+        match handle.await.unwrap_or(Err(())) {
+            Ok(Some(hit)) if settles(&hit, prefer_words) => {
+                drop(tasks);
                 save(context, &key, now, Some(&hit));
                 return Ok(Some(hit));
             }
@@ -209,32 +315,7 @@ pub(crate) async fn get(
             Err(()) => failed = true,
         }
     }
-    match lrclib(&req).await {
-        Ok(Some(hit)) if hit.instrumental => { save(context, &key, now, Some(&hit)); return Ok(Some(hit)); }
-        Ok(Some(hit)) => fallback = prefer(fallback, hit),
-        Ok(None) => {}
-        Err(()) => failed = true,
-    }
-
-    for provider in ["netease", "qq", "kugou"] {
-        let result = match provider {
-            "netease" => super::netease_get(&req).await,
-            "qq" => super::qqmusic_get(&req).await,
-            _ => super::kugou_get(&req).await,
-        };
-        match result {
-            Ok(Some(hit)) => {
-                let hit = Document::from(hit);
-                if hit.instrumental || has_words(&hit) {
-                    save(context, &key, now, Some(&hit));
-                    return Ok(Some(hit));
-                }
-                fallback = prefer(fallback, hit);
-            }
-            Ok(None) => {},
-            Err(_) => failed = true,
-        }
-    }
+    drop(tasks);
     let fallback = prefer_classic_fallback(fallback, legacy_fallback);
     if let Some(hit) = fallback {
         // A refresh is fresh provider data only, never a stale experimental or legacy
@@ -251,6 +332,256 @@ pub(crate) async fn get(
     }
     save(context, &key, now, None);
     Ok(None)
+}
+
+/// Owned YouTube handles, so the provider can run in a spawned task.
+#[derive(Clone)]
+struct YoutubeSource {
+    it: innertube::InnerTube,
+    timed: innertube::YouTubeClient,
+    plain: Option<innertube::YouTubeClient>,
+    browse_id: String,
+}
+
+/// One provider by id. `Err(())` is transport trouble (never cached as a miss).
+async fn provider(
+    id: &'static str,
+    req: Arc<LyricsRequest>,
+    youtube: Option<YoutubeSource>,
+) -> Result<Option<Document>, ()> {
+    let req = req.as_ref();
+    let classic = |hit: Result<Option<Lyrics>, reqwest::Error>| hit.map(|v| v.map(Document::from)).map_err(|_| ());
+    let mut hit = match id {
+        "unison" => unison(req).await,
+        "lyricsplus" => super::lyricsplus_fetch(req)
+            .await
+            .map(|kpoe| kpoe.and_then(|kpoe| kpoe_document(kpoe, req.duration)))
+            .map_err(|_| ()),
+        "lrcred" => lrcred(req).await,
+        "boidu" => boidu(req).await,
+        "lrclib" => lrclib(req).await,
+        "youtube" => match youtube {
+            Some(youtube) => youtube_document(youtube).await,
+            None => Ok(None),
+        },
+        "netease" => classic(super::netease_get(req).await),
+        "qq" => classic(super::qqmusic_get(req).await),
+        "kugou" => classic(super::kugou_get(req).await),
+        _ => Ok(None),
+    }?;
+    if let Some(hit) = hit.as_mut() {
+        unsync_flat(hit);
+    }
+    Ok(hit)
+}
+
+async fn youtube_document(youtube: YoutubeSource) -> Result<Option<Document>, ()> {
+    match youtube.it.lyrics_timed(&youtube.timed, &youtube.browse_id).await {
+        Ok(lines) if !lines.is_empty() => {
+            let lines = lines
+                .into_iter()
+                .take(MAX_LINES)
+                .map(|line| Line::from(LyricLine::simple(Some(line.time_ms), line.text)))
+                .collect();
+            return Ok(Some(document("YouTube Music", lines, BTreeMap::new())));
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::debug!(%error, "karaoke: timed browse failed");
+            return Err(());
+        }
+    }
+    let Some(client) = youtube.plain else { return Ok(None) };
+    match youtube.it.lyrics_plain(&client, &youtube.browse_id).await {
+        Ok(Some(plain)) => {
+            let source = plain.footer.unwrap_or_else(|| "YouTube Music".into());
+            Ok(plain_lines(&plain.text).map(|lines| document(&source, lines, BTreeMap::new())))
+        }
+        Ok(None) => Ok(None),
+        Err(_) => Err(()),
+    }
+}
+
+/// Untimed text into lines; `None` when empty or past the line limit.
+fn plain_lines(text: &str) -> Option<Vec<Line>> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let lines = text
+        .lines()
+        .take(MAX_LINES + 1)
+        .map(|line| Line::from(LyricLine::simple(None, line.trim_end().to_owned())))
+        .collect::<Vec<_>>();
+    (lines.len() <= MAX_LINES).then_some(lines)
+}
+
+async fn unison(req: &LyricsRequest) -> Result<Option<Document>, ()> {
+    let Some(data) = super::unison_fetch(req).await.map_err(|_| ())? else {
+        return Ok(None);
+    };
+    Ok(unison_document(&data))
+}
+
+/// Unison relays Apple TTML (agents, `x-bg`, translations, transliterations, singer names),
+/// LRC or plain text; all of it goes through the shared parser.
+fn unison_document(data: &super::UnisonData) -> Option<Document> {
+    if data.format.eq_ignore_ascii_case("plain") {
+        return plain_lines(&data.lyrics).map(|lines| document("Unison", lines, BTreeMap::new()));
+    }
+    let (lines, singers) = parse_document(&data.lyrics);
+    (!lines.is_empty()).then(|| document("Unison", lines, singers))
+}
+
+async fn lrcred(req: &LyricsRequest) -> Result<Option<Document>, ()> {
+    let Some(text) = super::lrcred_fetch(req).await.map_err(|_| ())? else {
+        return Ok(None);
+    };
+    Ok(lrcred_document(&text))
+}
+
+fn lrcred_document(text: &str) -> Option<Document> {
+    let lines = parse_lrcred_elrc(text);
+    (!lines.is_empty()).then(|| document("Lrc.Red", lines, BTreeMap::new()))
+}
+
+/// Lrc.Red's eLRC leaves each line's last word open (no closing marker). Unlike the strict
+/// parser, close it at the next line's cue, capped at 3s, so the line keeps its word timing.
+fn parse_lrcred_elrc(text: &str) -> Vec<Line> {
+    let trimmed = text.trim_start_matches('\u{feff}').trim();
+    if trimmed.starts_with('<') || trimmed.starts_with('{') {
+        return parse(trimmed);
+    }
+    finish_lines(parse_elrc_with(trimmed, true))
+}
+
+/// LyricsPlus' KPOE straight into the rich document, so singers (`agent`), backing vocals
+/// (`isBackground`) and romanization survive. A line carrying both lead and background
+/// syllables becomes two lines sharing a `group_id`, as TTML paragraphs do.
+fn kpoe_document(k: super::Kpoe, ours: Option<f64>) -> Option<Document> {
+    if !super::kpoe_matches(&k, ours) {
+        return None;
+    }
+    let word_timed = k.kind == "Word";
+    let mut lines = Vec::new();
+    for (index, kline) in k.lyrics.iter().enumerate() {
+        let agent = kline.agent();
+        let section = kline.song_part();
+        let (lead_reading, background_reading) = kline
+            .reading()
+            .map(|reading| split_reading(&reading))
+            .unwrap_or_default();
+        let start = millis(kline.time, 1.0);
+        let end = millis(kline.time + kline.duration, 1.0).filter(|end| start.is_some_and(|start| *end > start));
+        let syllables: &[super::KpoeSyllable] = if word_timed { &kline.syllabus } else { &[] };
+        let lead = syllables.iter().filter(|s| !s.is_background).collect::<Vec<_>>();
+        let background = syllables.iter().filter(|s| s.is_background).collect::<Vec<_>>();
+        let base = |text: String, role: Option<&str>, group: Option<String>| Line {
+            time_ms: start,
+            end_time_ms: end,
+            text,
+            words: None,
+            translation: None,
+            role: role.map(str::to_owned),
+            agent: agent.clone(),
+            group_id: group,
+            section: section.clone(),
+            romanized: None,
+        };
+        if !lead.is_empty() && !background.is_empty() {
+            let group = Some(format!("kpoe:p:{index}"));
+            let mut lead_line = base(syllable_text(&lead), Some("lead"), group.clone());
+            kpoe_words(&mut lead_line, &lead);
+            lead_line.romanized = lead_reading;
+            let mut background_line = base(syllable_text(&background), Some("background"), group);
+            background_line.time_ms = None;
+            background_line.end_time_ms = None;
+            kpoe_words(&mut background_line, &background);
+            background_line.romanized = background_reading;
+            lines.push(lead_line);
+            lines.push(background_line);
+        } else if !background.is_empty() {
+            let text = if kline.text.trim().is_empty() { syllable_text(&background) } else { kline.text.trim().to_owned() };
+            let mut line = base(text, Some("background"), None);
+            kpoe_words(&mut line, &background);
+            line.romanized = lead_reading.or(background_reading);
+            lines.push(line);
+        } else {
+            let text = if kline.text.trim().is_empty() { syllable_text(&lead) } else { kline.text.trim().to_owned() };
+            let mut line = base(text, None, None);
+            kpoe_words(&mut line, &lead);
+            line.romanized = lead_reading.or(background_reading);
+            lines.push(line);
+        }
+        if lines.len() > MAX_LINES {
+            return None;
+        }
+    }
+    for line in &mut lines {
+        if line.romanized.as_deref().is_some_and(|romanized| romanized.trim() == line.text.trim()) {
+            line.romanized = None;
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    Some(document("LyricsPlus", lines, BTreeMap::new()))
+}
+
+fn syllable_text(syllables: &[&super::KpoeSyllable]) -> String {
+    syllables.iter().map(|s| s.text.as_str()).collect::<String>().trim().to_owned()
+}
+
+/// Lead and background halves of a KPOE romanization; an unmarked reading is all lead.
+fn split_reading(reading: &super::KpoeReading) -> (Option<String>, Option<String>) {
+    let clean = |text: String| Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty());
+    if reading.syllabus.iter().any(|s| s.is_background) {
+        let pick = |background: bool| {
+            reading
+                .syllabus
+                .iter()
+                .filter(|s| s.is_background == background)
+                .map(|s| s.text.as_str())
+                .collect::<String>()
+        };
+        (clean(pick(false)), clean(pick(true)))
+    } else {
+        (clean(reading.text.clone()), None)
+    }
+}
+
+/// Word timing from KPOE syllables, validated like every other source. A zero-length
+/// syllable is given 1ms rather than costing the whole line its timing.
+fn kpoe_words(line: &mut Line, syllables: &[&super::KpoeSyllable]) {
+    if syllables.is_empty() || syllables.len() > MAX_WORDS_PER_LINE {
+        return;
+    }
+    let mut words = Vec::with_capacity(syllables.len());
+    for syllable in syllables {
+        let (Some(start), Some(end)) = (
+            millis(syllable.time, 1.0),
+            millis(syllable.time + syllable.duration, 1.0),
+        ) else {
+            return;
+        };
+        words.push(LyricWord {
+            text: syllable.text.clone(),
+            start_ms: start,
+            end_ms: end.max(start + 1),
+        });
+    }
+    let first = words.iter().map(|word| word.start_ms).min();
+    let last = words.iter().map(|word| word.end_ms).max();
+    line.time_ms = match (line.time_ms, first) {
+        (Some(line), Some(word)) => Some(line.min(word)),
+        (line, word) => line.or(word),
+    };
+    line.end_time_ms = match (line.end_time_ms, last) {
+        (Some(line), Some(word)) => Some(line.max(word)),
+        (line, word) => line.or(word),
+    };
+    line.words = Some(words);
+    validate_words(line);
 }
 
 fn save(context: &LyricsContext<'_>, key: &str, now: i64, hit: Option<&Document>) {
@@ -367,18 +698,13 @@ async fn boidu(req: &LyricsRequest) -> Result<Option<Document>, ()> {
     let Some(value) = json_response(response).await? else {
         return Ok(None);
     };
-    let lines = boidu_lines(&value).ok_or(())?;
-    Ok(Some(Document {
-        source: "Better Lyrics / Boidu".into(),
-        synced: lines.iter().any(|line| line.time_ms.is_some()),
-        instrumental: false,
-        lines,
-    }))
+    let (lines, singers) = boidu_lines(&value).ok_or(())?;
+    Ok(Some(document("Better Lyrics / Boidu", lines, singers)))
 }
 
 /// Providers sometimes keep a null/empty TTML key beside a valid LRC/JSON
 /// fallback. Choose the first parsable payload, not merely the first present key.
-fn boidu_lines(value: &Value) -> Option<Vec<Line>> {
+fn boidu_lines(value: &Value) -> Option<(Vec<Line>, BTreeMap<String, String>)> {
     ["ttml", "syncedLyrics", "lyrics", "lrc", "richSync"]
         .iter()
         .find_map(|key| {
@@ -389,8 +715,8 @@ fn boidu_lines(value: &Value) -> Option<Vec<Line>> {
                 Value::Object(_) => raw.to_string(),
                 _ => return None,
             };
-            let lines = parse(&text);
-            (!lines.is_empty()).then_some(lines)
+            let (lines, singers) = parse_document(&text);
+            (!lines.is_empty()).then_some((lines, singers))
         })
 }
 
@@ -484,7 +810,34 @@ fn lrclib_matches(req: &LyricsRequest, value: &Value) -> bool {
     true
 }
 
+/// Exact `/get` first; without a synced answer and with a known length, the fuzzy search
+/// (structured, then free text on the cleaned title) inside its ±5s window.
 async fn lrclib(req: &LyricsRequest) -> Result<Option<Document>, ()> {
+    let exact = lrclib_exact(req).await;
+    if matches!(&exact, Ok(Some(hit)) if hit.synced || hit.instrumental) {
+        return exact;
+    }
+    if request_duration(req).is_some() {
+        if let Ok(Some(track)) = super::lrclib_search(req).await {
+            if let Some(raw) = track
+                .synced_lyrics
+                .as_deref()
+                .filter(|raw| !raw.trim().is_empty())
+            {
+                let lines = parse(raw);
+                if !lines.is_empty() {
+                    let hit = document("LRCLIB", lines, BTreeMap::new());
+                    if hit.synced {
+                        return Ok(Some(hit));
+                    }
+                }
+            }
+        }
+    }
+    exact
+}
+
+async fn lrclib_exact(req: &LyricsRequest) -> Result<Option<Document>, ()> {
     let response = crate::http::client()
         .get(format!("{}/get", super::LRCLIB_ROOT))
         .query(&lrclib_query(req))
@@ -509,6 +862,7 @@ fn lrclib_document(value: &Value) -> Result<Option<Document>, ()> {
             synced: false,
             instrumental: true,
             lines: vec![],
+            singers: BTreeMap::new(),
         }));
     }
     let synced = value
@@ -542,12 +896,19 @@ fn lrclib_document(value: &Value) -> Result<Option<Document>, ()> {
         }
         lines
     };
-    Ok(Some(Document {
-        source: "LRCLIB".into(),
-        synced: lines.iter().any(|line| line.time_ms.is_some()),
-        instrumental: false,
-        lines,
-    }))
+    Ok(Some(document("LRCLIB", lines, BTreeMap::new())))
+}
+
+/// Lines plus the singer names a TTML head declares.
+fn parse_document(text: &str) -> (Vec<Line>, BTreeMap<String, String>) {
+    let lines = parse(text);
+    let trimmed = text.trim_start_matches('\u{feff}').trim();
+    let singers = if !lines.is_empty() && trimmed.starts_with('<') {
+        ttml_singers(trimmed)
+    } else {
+        BTreeMap::new()
+    };
+    (lines, singers)
 }
 
 fn parse(text: &str) -> Vec<Line> {
@@ -555,7 +916,7 @@ fn parse(text: &str) -> Vec<Line> {
         return vec![];
     }
     let trimmed = text.trim_start_matches('\u{feff}').trim();
-    let mut lines = if trimmed.starts_with('<') {
+    let lines = if trimmed.starts_with('<') {
         parse_ttml(trimmed)
     } else if trimmed.starts_with('{') || (trimmed.starts_with('[') && trimmed.contains("\"")) {
         serde_json::from_str(trimmed)
@@ -565,6 +926,11 @@ fn parse(text: &str) -> Vec<Line> {
     } else {
         parse_elrc(trimmed)
     };
+    finish_lines(lines)
+}
+
+/// Bounds, word validation and cue derivation shared by every text format.
+fn finish_lines(mut lines: Vec<Line>) -> Vec<Line> {
     if lines.len() > MAX_LINES {
         return vec![];
     }
@@ -655,11 +1021,28 @@ fn time(text: &str) -> Option<u64> {
 /// eLRC markers name the start of the following fragment. A final marker closes
 /// the previous fragment, not an empty last word; no duration is fabricated.
 fn parse_elrc(text: &str) -> Vec<Line> {
+    parse_elrc_with(text, false)
+}
+
+/// Longest a trailing, unclosed eLRC word is stretched to when `close_tail` is set.
+const OPEN_TAIL_MAX_MS: u64 = 3000;
+
+/// `close_tail`: an unclosed final fragment ends at the next line's cue, at most
+/// `OPEN_TAIL_MAX_MS` after it starts (Lrc.Red never closes a line's last word).
+fn parse_elrc_with(text: &str, close_tail: bool) -> Vec<Line> {
     let mut lines = super::parse_lrc(text)
         .into_iter()
         .map(Line::from)
         .collect::<Vec<_>>();
-    for line in &mut lines {
+    let starts = lines.iter().map(|line| line.time_ms).collect::<Vec<_>>();
+    for (index, line) in lines.iter_mut().enumerate() {
+        let next_start = line.time_ms.and_then(|current| {
+            starts[index + 1..]
+                .iter()
+                .flatten()
+                .copied()
+                .find(|start| *start > current)
+        });
         let original = line.text.clone();
         let mut remainder = original.as_str();
         let mut result = String::new();
@@ -706,6 +1089,21 @@ fn parse_elrc(text: &str) -> Vec<Line> {
             remainder = &remainder[close + 1..];
         }
         result.push_str(remainder);
+        if let (true, Some(start)) = (close_tail, previous) {
+            if !remainder.trim().is_empty() && segments.len() == words.len() {
+                let end = next_start
+                    .unwrap_or(u64::MAX)
+                    .min(start.saturating_add(OPEN_TAIL_MAX_MS));
+                if end > start {
+                    segments.push((remainder.to_owned(), start));
+                    words.push(LyricWord {
+                        text: remainder.to_owned(),
+                        start_ms: start,
+                        end_ms: end,
+                    });
+                }
+            }
+        }
         if previous.is_some() {
             // An unclosed final fragment stays readable but has no manufactured
             // word end. Partial coverage is rejected by validate_words below.
@@ -817,6 +1215,7 @@ fn voice_index(
                 agent: key.agent.clone(),
                 group_id: Some(group_id.to_owned()),
                 section: key.section.clone(),
+                romanized: None,
             },
             last_span: None,
             paragraph_voice: key == *main_key,
@@ -866,6 +1265,8 @@ fn parse_ttml(text: &str) -> Vec<Line> {
     if document.root_element().tag_name().name() != "tt" {
         return vec![];
     }
+    let transliterations = head_readings(&document, "transliteration");
+    let translations = head_readings(&document, "translation");
     let mut lines = Vec::new();
     for (paragraph_index, paragraph) in document
         .descendants()
@@ -876,6 +1277,7 @@ fn parse_ttml(text: &str) -> Vec<Line> {
             continue;
         }
         let group_id = format!("ttml:p:{paragraph_index}");
+        let paragraph_lines = lines.len();
         let main_key = voice_key(paragraph, paragraph);
         let mut voices: Vec<Voice> = Vec::new();
         let mut indices = std::collections::HashMap::new();
@@ -943,9 +1345,16 @@ fn parse_ttml(text: &str) -> Vec<Line> {
         for overlay in paragraph.descendants().filter(|node| {
             node.is_element()
                 && xml_attr(*node, "role").is_some_and(|roles| {
-                    roles.split_whitespace().any(|role| role == "x-translation")
+                    roles.split_whitespace().any(|role| {
+                        matches!(role, "x-translation" | "x-roman" | "x-romanization")
+                    })
                 })
         }) {
+            let romanization = xml_attr(overlay, "role").is_some_and(|roles| {
+                roles
+                    .split_whitespace()
+                    .any(|role| matches!(role, "x-roman" | "x-romanization"))
+            });
             if overlay
                 .ancestors()
                 .skip(1)
@@ -974,7 +1383,12 @@ fn parse_ttml(text: &str) -> Vec<Line> {
                     &main_key,
                     &group_id,
                 );
-                let translation = &mut voices[index].line.translation;
+                let line = &mut voices[index].line;
+                let translation = if romanization {
+                    &mut line.romanized
+                } else {
+                    &mut line.translation
+                };
                 if let Some(previous) = translation {
                     previous.push('\n');
                     previous.push_str(&value);
@@ -1064,8 +1478,142 @@ fn parse_ttml(text: &str) -> Vec<Line> {
                 return vec![];
             }
         }
+        // Apple keeps translations and transliterations in the head, keyed by `itunes:key`.
+        if let Some(key) = xml_attr(paragraph, "key") {
+            let voices = &mut lines[paragraph_lines..];
+            if let Some(reading) = transliterations.get(key) {
+                apply_reading(voices, reading, |line| &mut line.romanized);
+            }
+            if let Some(reading) = translations.get(key) {
+                apply_reading(voices, reading, |line| &mut line.translation);
+            }
+        }
+        for line in &mut lines[paragraph_lines..] {
+            if line
+                .romanized
+                .as_deref()
+                .is_some_and(|romanized| romanized.trim().is_empty() || romanized.trim() == line.text.trim())
+            {
+                line.romanized = None;
+            }
+        }
     }
     lines
+}
+
+/// A head reading split into lead and `x-bg` text.
+#[derive(Debug, Default)]
+struct Reading {
+    lead: Option<String>,
+    background: Option<String>,
+}
+
+/// `<transliteration>`/`<translation>` → `<text for="L1">…</text>` readings by line key.
+/// The first language listed wins.
+fn head_readings(document: &roxmltree::Document<'_>, container: &str) -> HashMap<String, Reading> {
+    let mut readings = HashMap::new();
+    for group in document
+        .descendants()
+        .filter(|node| node.is_element() && node.tag_name().name() == container)
+    {
+        for text in group
+            .descendants()
+            .filter(|node| node.is_element() && node.tag_name().name() == "text")
+        {
+            let Some(key) = xml_attr(text, "for").map(str::trim).filter(|key| !key.is_empty()) else {
+                continue;
+            };
+            if readings.contains_key(key) {
+                continue;
+            }
+            let mut lead = String::new();
+            let mut background = String::new();
+            for node in text.descendants().filter(|node| node.is_text()) {
+                let is_background = node
+                    .ancestors()
+                    .take_while(|ancestor| *ancestor != text)
+                    .any(|ancestor| role_attribute(ancestor).as_deref() == Some("background"));
+                if is_background {
+                    background.push_str(node.text().unwrap_or(""));
+                } else {
+                    lead.push_str(node.text().unwrap_or(""));
+                }
+            }
+            let clean = |text: String| {
+                Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|text| !text.is_empty())
+            };
+            readings.insert(
+                key.to_owned(),
+                Reading {
+                    lead: clean(lead),
+                    background: clean(background),
+                },
+            );
+        }
+    }
+    readings
+}
+
+/// Lead reading onto the paragraph's first non-background line, background reading onto its
+/// first background line. Never overwrites an inline value.
+fn apply_reading(lines: &mut [Line], reading: &Reading, field: impl Fn(&mut Line) -> &mut Option<String>) {
+    let background = |line: &Line| line.role.as_deref() == Some("background");
+    let lead_index = lines.iter().position(|line| !background(line));
+    let background_index = lines.iter().position(background);
+    let mut lead = reading.lead.clone();
+    let mut back = reading.background.clone();
+    // Without the matching voice, keep the reading on whichever line exists.
+    if lead_index.is_none() {
+        lead = lead.or(back.take());
+    }
+    if background_index.is_none() {
+        back = None;
+    }
+    for (index, value) in [(lead_index.or(background_index), lead), (background_index, back)] {
+        if let (Some(index), Some(value)) = (index, value) {
+            let slot = field(&mut lines[index]);
+            if slot.is_none() {
+                *slot = Some(value);
+            }
+        }
+    }
+}
+
+/// `<ttm:agent xml:id="v1"><ttm:name>Lady Gaga</ttm:name></ttm:agent>` → `v1 → Lady Gaga`.
+fn ttml_singers(text: &str) -> BTreeMap<String, String> {
+    let options = roxmltree::ParsingOptions {
+        nodes_limit: 40_000,
+        ..Default::default()
+    };
+    let Ok(document) = roxmltree::Document::parse_with_options(text, options) else {
+        return BTreeMap::new();
+    };
+    let mut singers = BTreeMap::new();
+    for agent in document
+        .descendants()
+        .filter(|node| node.is_element() && node.tag_name().name() == "agent")
+    {
+        let Some(id) = xml_attr(agent, "id").map(str::trim).filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        let name = agent
+            .descendants()
+            .find(|node| node.is_element() && node.tag_name().name() == "name")
+            .map(|name| {
+                name.descendants()
+                    .filter(|node| node.is_text())
+                    .filter_map(|node| node.text())
+                    .collect::<String>()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .filter(|name| !name.is_empty());
+        if let Some(name) = name {
+            singers.entry(id.to_owned()).or_insert(name);
+        }
+    }
+    singers
 }
 
 /// Explicit schemas only: snake_case/startTimeMs fields are milliseconds,
@@ -1186,6 +1734,11 @@ fn parse_json(value: Value) -> Vec<Line> {
                     .get("section")
                     .and_then(Value::as_str)
                     .map(str::to_owned),
+                romanized: item
+                    .get("romanized")
+                    .or_else(|| item.get("romanization"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             })
         })
         .collect()
@@ -1250,6 +1803,10 @@ mod tests {
     use super::*;
     use crate::{KaraokeLyricsInfo, LyricLineInfo, LyricsInfo};
 
+    fn default_key(req: &LyricsRequest) -> String {
+        cache_key(req, &super::super::provider_order(None, true), true)
+    }
+
     fn request() -> LyricsRequest {
         LyricsRequest {
             video_id: "test-video".into(),
@@ -1257,6 +1814,7 @@ mod tests {
             artists: "Artist".into(),
             album: Some("Album".into()),
             duration: Some(200.0),
+            searched: false,
         }
     }
 
@@ -1546,6 +2104,7 @@ mod tests {
             synced: lines.iter().any(|line| line.time_ms.is_some()),
             instrumental: false,
             lines,
+            singers: BTreeMap::new(),
         }
     }
 
@@ -1619,7 +2178,9 @@ mod tests {
                 agent: None,
                 group_id: None,
                 section: None,
+                romanized: None,
             }],
+            singers: BTreeMap::new(),
         };
         let chosen = prefer(Some(lrclib), lyricsplus).unwrap();
         assert_eq!(chosen.source, "LyricsPlus");
@@ -1627,7 +2188,7 @@ mod tests {
     }
 
     #[test]
-    fn rich_voice_metadata_survives_record_conversion_and_v6_cache_roundtrip() {
+    fn rich_voice_metadata_survives_record_conversion_and_v7_cache_roundtrip() {
         let mut document = Document::from(lyric());
         let line = &mut document.lines[0];
         line.role = Some("background".into());
@@ -1649,9 +2210,9 @@ mod tests {
         assert_eq!(info.lines[0].group_id.as_deref(), Some("ttml:p:7"));
         assert_eq!(info.lines[0].section.as_deref(), Some("Chorus"));
         assert_eq!(info.lines[0].words.len(), 2);
-        let old_key = cache_key(&request(), true).replacen("karaoke:v6:", "karaoke:v5:", 1);
-        assert_ne!(old_key, cache_key(&request(), true));
-        for version in [1, 2, 3, 4] {
+        let old_key = default_key(&request()).replacen("karaoke:v7:", "karaoke:v6:", 1);
+        assert_ne!(old_key, default_key(&request()));
+        for version in [1, 2, 3, 4, 5, 6] {
             assert!(cached(
                 CacheEntry {
                     version,
@@ -1793,13 +2354,16 @@ mod tests {
     #[test]
     fn cache_expiry_schema_and_request_signature_are_independent_of_classic() {
         let req = request();
-        let key = cache_key(&req, true);
-        assert!(key.starts_with("karaoke:v6:"));
+        let key = default_key(&req);
+        assert!(key.starts_with("karaoke:v7:"));
         assert_ne!(key, req.video_id);
-        assert_ne!(key, cache_key(&req, false));
+        assert_ne!(
+            key,
+            cache_key(&req, &super::super::provider_order(None, false), true)
+        );
         let mut other = request();
         other.duration = Some(220.0);
-        assert_ne!(key, cache_key(&other, true));
+        assert_ne!(key, default_key(&other));
         assert!(cached(
             CacheEntry {
                 version: SCHEMA_VERSION,
@@ -1871,7 +2435,7 @@ mod tests {
             assert!(cached_for_request(entry(), 10 + PROVISIONAL_TTL, &unknown).is_none());
             assert!(cached_for_request(entry(), 10 + PROVISIONAL_TTL, &request()).is_some());
         }
-        assert_ne!(cache_key(&unknown, true), cache_key(&request(), true));
+        assert_ne!(default_key(&unknown), default_key(&request()));
         for duration in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             unknown.duration = Some(duration);
             let entry = CacheEntry {
@@ -1898,6 +2462,7 @@ mod tests {
             synced: false,
             instrumental: true,
             lines: vec![],
+            singers: BTreeMap::new(),
         };
         assert!(cache_fallback(&instrumental, true));
     }
@@ -2009,7 +2574,7 @@ mod tests {
             lyrics: Some(lyric().into()),
         };
         db.put_lyrics(
-            &cache_key(&req, true),
+            &default_key(&req),
             Some(&serde_json::to_string(&entry).unwrap()),
             11,
         );
@@ -2136,11 +2701,255 @@ mod tests {
             Value::String("<broken>".into()),
         ] {
             let value = serde_json::json!({"ttml":ttml,"syncedLyrics":"[00:01.00]A complete line"});
-            let lines = boidu_lines(&value).unwrap();
+            let (lines, _) = boidu_lines(&value).unwrap();
             assert_eq!(lines[0].text, "A complete line");
         }
         let value = serde_json::json!({"ttml":"", "richSync":[{"start":1,"end":2,"text":"Word","words":[{"start":1,"end":2,"word":"Word"}]}]});
-        assert!(boidu_lines(&value).unwrap()[0].words.is_some());
+        assert!(boidu_lines(&value).unwrap().0[0].words.is_some());
+    }
+
+    fn kpoe(json: serde_json::Value) -> super::super::Kpoe {
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn kpoe_background_syllables_split_into_grouped_lead_and_background_lines() {
+        let k = kpoe(serde_json::json!({
+            "type": "Word",
+            "metadata": {"totalDuration": "3:20.000"},
+            "lyrics": [
+                {"time": 1000, "duration": 3000, "text": "Hold me (hold me)",
+                 "element": {"singer": "v1", "songPart": "Chorus", "key": "L1"},
+                 "syllabus": [
+                    {"time": 1000, "duration": 500, "text": "Hold "},
+                    {"time": 1500, "duration": 500, "text": "me"},
+                    {"time": 2200, "duration": 400, "text": "(hold ", "isBackground": true},
+                    {"time": 2600, "duration": 600, "text": "me)", "isBackground": true}
+                 ]},
+                {"time": 5000, "duration": 1000, "text": "(ooh)", "singer": "v2",
+                 "syllabus": [{"time": 5000, "duration": 1000, "text": "(ooh)", "isBackground": true}]},
+                {"time": 7000, "duration": 1000, "text": "Plain lead", "agent": "v1000",
+                 "syllabus": [{"time": 7000, "duration": 500, "text": "Plain "}, {"time": 7500, "duration": 0, "text": "lead", "isBackground": null}]}
+            ]
+        }));
+        let doc = kpoe_document(k, Some(200.0)).unwrap();
+        assert_eq!(doc.source, "LyricsPlus");
+        assert!(doc.synced);
+        assert_eq!(doc.lines.len(), 4);
+        let (lead, background) = (&doc.lines[0], &doc.lines[1]);
+        assert_eq!(lead.role.as_deref(), Some("lead"));
+        assert_eq!(background.role.as_deref(), Some("background"));
+        assert_eq!(lead.group_id.as_deref(), Some("kpoe:p:0"));
+        assert_eq!(background.group_id, lead.group_id);
+        assert_eq!(lead.agent.as_deref(), Some("v1"));
+        assert_eq!(background.agent.as_deref(), Some("v1"));
+        assert_eq!(lead.section.as_deref(), Some("Chorus"));
+        assert_eq!(lead.text, "Hold me");
+        assert_eq!(background.text, "(hold me)");
+        assert_eq!((lead.time_ms, lead.end_time_ms), (Some(1000), Some(4000)));
+        assert_eq!((background.time_ms, background.end_time_ms), (Some(2200), Some(3200)));
+        assert_eq!(lead.words.as_ref().unwrap().len(), 2);
+        assert_eq!(background.words.as_ref().unwrap().len(), 2);
+        let only_background = &doc.lines[2];
+        assert_eq!(only_background.role.as_deref(), Some("background"));
+        assert_eq!(only_background.agent.as_deref(), Some("v2"));
+        assert!(only_background.group_id.is_none());
+        let plain_lead = &doc.lines[3];
+        assert_eq!(plain_lead.role, None);
+        assert_eq!(plain_lead.agent.as_deref(), Some("v1000"));
+        // A zero-length syllable keeps the line's word timing instead of dropping it.
+        assert_eq!(plain_lead.words.as_ref().unwrap().len(), 2);
+        // Another cut of the song is rejected, as in the classic pipeline.
+        let other = kpoe(serde_json::json!({"type":"Word","metadata":{"totalDuration":"2:00.000"},"lyrics":[{"time":0,"duration":1,"text":"x"}]}));
+        assert!(kpoe_document(other, Some(200.0)).is_none());
+    }
+
+    #[test]
+    fn kpoe_transliteration_becomes_romanized_unless_it_repeats_the_line() {
+        let k = kpoe(serde_json::json!({
+            "type": "Word",
+            "lyrics": [
+                {"time": 1000, "duration": 1000, "text": "보고 싶다",
+                 "transliteration": {"text": "bogo sipda", "syllabus": []},
+                 "syllabus": [{"time": 1000, "duration": 500, "text": "보고 "}, {"time": 1500, "duration": 500, "text": "싶다"}]},
+                {"time": 3000, "duration": 1000, "text": "Hello",
+                 "transliteration": {"text": " Hello ", "syllabus": []},
+                 "syllabus": [{"time": 3000, "duration": 1000, "text": "Hello"}]},
+                {"time": 5000, "duration": 2000, "text": "사랑 (사랑)",
+                 "transliteration": {"text": "sarang (sarang)", "syllabus": [
+                    {"time": 5000, "duration": 500, "text": "sarang"},
+                    {"time": 6000, "duration": 500, "text": "(sarang)", "isBackground": true}]},
+                 "syllabus": [
+                    {"time": 5000, "duration": 500, "text": "사랑"},
+                    {"time": 6000, "duration": 500, "text": "(사랑)", "isBackground": true}]}
+            ]
+        }));
+        let doc = kpoe_document(k, None).unwrap();
+        assert_eq!(doc.lines[0].romanized.as_deref(), Some("bogo sipda"));
+        assert_eq!(doc.lines[1].romanized, None);
+        assert_eq!(doc.lines[2].romanized.as_deref(), Some("sarang"));
+        assert_eq!(doc.lines[3].romanized.as_deref(), Some("(sarang)"));
+    }
+
+    #[test]
+    fn kpoe_line_type_and_flat_cues_read_as_expected() {
+        let lines = kpoe(serde_json::json!({"type":"Line","lyrics":[
+            {"time":1000,"duration":1000,"text":"One","syllabus":[{"time":1000,"duration":1000,"text":"One"}]},
+            {"time":2000,"duration":1000,"text":"Two"}]}));
+        let doc = kpoe_document(lines, None).unwrap();
+        assert!(doc.synced);
+        assert!(doc.lines.iter().all(|line| line.words.is_none()));
+        let flat = kpoe(serde_json::json!({"type":"Word","lyrics":[
+            {"time":0,"duration":0,"text":"One","syllabus":[]},
+            {"time":0,"duration":0,"text":"Two","syllabus":[]}]}));
+        let doc = kpoe_document(flat, None).unwrap();
+        assert!(!doc.synced);
+        assert!(doc.lines.iter().all(|line| line.time_ms.is_none() && line.words.is_none()));
+        assert!(!settles(&doc, false));
+    }
+
+    const APPLE_TTML: &str = r#"<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xml:lang="ja"><head><metadata>
+        <ttm:agent type="person" xml:id="v1"><ttm:name type="full">Lady Gaga</ttm:name></ttm:agent>
+        <ttm:agent type="person" xml:id="v2"><ttm:name type="full">Bruno  Mars</ttm:name></ttm:agent>
+        <ttm:agent type="group" xml:id="v1000"/>
+        <iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">
+          <translations><translation type="replacement" xml:lang="en"><text for="L1">I love you</text></translation></translations>
+          <transliterations><transliteration xml:lang="ja-Latn">
+            <text for="L1"><span begin="1s" end="2s">ai</span><span begin="2s" end="3s">shiteru</span> <span ttm:role="x-bg"><span begin="3s" end="4s">(ai)</span></span></text>
+            <text for="L2">Same line</text>
+          </transliteration></transliterations>
+        </iTunesMetadata></metadata></head>
+        <body><div><p begin="1s" end="4s" itunes:key="L1" ttm:agent="v1"><span begin="1s" end="2s">愛</span><span begin="2s" end="3s">してる</span><span ttm:role="x-bg"><span begin="3s" end="4s">(愛)</span></span></p>
+        <p begin="5s" end="6s" itunes:key="L2" ttm:agent="v2"><span begin="5s" end="6s">Same line</span></p></div></body></tt>"#;
+
+    #[test]
+    fn ttml_head_agents_transliterations_and_translations_reach_the_document() {
+        let (lines, singers) = parse_document(APPLE_TTML);
+        assert_eq!(singers.get("v1").map(String::as_str), Some("Lady Gaga"));
+        assert_eq!(singers.get("v2").map(String::as_str), Some("Bruno Mars"));
+        assert!(!singers.contains_key("v1000"));
+        assert_eq!(lines.len(), 3);
+        let (lead, background, second) = (&lines[0], &lines[1], &lines[2]);
+        assert_eq!(lead.text, "愛してる");
+        assert_eq!(lead.agent.as_deref(), Some("v1"));
+        assert_eq!(lead.romanized.as_deref(), Some("aishiteru"));
+        assert_eq!(lead.translation.as_deref(), Some("I love you"));
+        assert_eq!(background.role.as_deref(), Some("background"));
+        assert_eq!(background.romanized.as_deref(), Some("(ai)"));
+        assert_eq!(background.translation, None);
+        // A transliteration identical to the line is not a reading.
+        assert_eq!(second.romanized, None);
+        // The head never turns into lyric lines.
+        assert!(lines.iter().all(|line| !line.text.contains("Lady Gaga")));
+    }
+
+    #[test]
+    fn ttml_inline_romanization_overlay_is_romanized_not_text() {
+        let lines = parse(r#"<tt xmlns:m="urn:m"><body><p begin="1s" end="2s">사랑<span m:role="x-roman">sarang</span><span m:role="x-translation">love</span></p></body></tt>"#);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "사랑");
+        assert_eq!(lines[0].romanized.as_deref(), Some("sarang"));
+        assert_eq!(lines[0].translation.as_deref(), Some("love"));
+    }
+
+    #[test]
+    fn unison_plain_and_ttml_payloads() {
+        let plain = super::super::UnisonData { lyrics: "One\nTwo".into(), format: "plain".into() };
+        let doc = unison_document(&plain).unwrap();
+        assert_eq!(doc.source, "Unison");
+        assert!(!doc.synced);
+        assert_eq!(doc.lines.len(), 2);
+        let body: super::super::UnisonResponse = serde_json::from_value(serde_json::json!({
+            "data": {"lyrics": APPLE_TTML, "format": "ttml"}
+        }))
+        .unwrap();
+        let doc = unison_document(body.data.as_ref().unwrap()).unwrap();
+        assert!(doc.synced);
+        assert!(has_words(&doc));
+        assert_eq!(doc.singers.get("v1").map(String::as_str), Some("Lady Gaga"));
+        assert_eq!(doc.lines[1].role.as_deref(), Some("background"));
+        assert!(settles(&doc, true));
+        let lrc = super::super::UnisonData { lyrics: "[00:01.00]One\n[00:02.00]Two".into(), format: "lrc".into() };
+        let doc = unison_document(&lrc).unwrap();
+        assert!(doc.synced && !has_words(&doc));
+        assert!(settles(&doc, false));
+        assert!(!settles(&doc, true));
+        let flat = super::super::UnisonData { lyrics: "[00:00.00]One\n[00:00.00]Two".into(), format: "lrc".into() };
+        let doc = unison_document(&flat).unwrap();
+        assert!(!doc.synced);
+        assert!(doc.lines.iter().all(|line| line.time_ms.is_none()));
+    }
+
+    #[test]
+    fn lrcred_elrc_closes_the_open_last_word_but_strict_elrc_does_not() {
+        let raw = "[00:01.00]<00:01.00>Uno <00:02.00>dos\n[00:02.50]<00:02.50>tres <00:03.00>cuatro\n[00:20.00]<00:20.00>fin";
+        let doc = lrcred_document(raw).unwrap();
+        assert_eq!(doc.source, "Lrc.Red");
+        let words = |index: usize| doc.lines[index].words.clone().unwrap();
+        // Closed at the next line's cue…
+        assert_eq!((words(0)[1].start_ms, words(0)[1].end_ms), (2000, 2500));
+        // …but never stretched past 3s, even when the next line is far.
+        assert_eq!((words(1)[1].start_ms, words(1)[1].end_ms), (3000, 6000));
+        // The last line has no next cue: capped at 3s as well.
+        assert_eq!(words(2)[0].end_ms, 23000);
+        assert_eq!(doc.lines[0].text, "Uno dos");
+        assert!(parse(raw)[0].words.is_none());
+        // Already-closed eLRC is unchanged.
+        let closed = lrcred_document("[00:01.00]<00:01.00>Uno <00:02.00>dos<00:02.40>").unwrap();
+        assert_eq!(closed.lines[0].words.as_ref().unwrap()[1].end_ms, 2400);
+        // Plain LRC still parses.
+        assert!(lrcred_document("[00:01.00]Line").unwrap().synced);
+    }
+
+    #[test]
+    fn cache_key_follows_provider_order_prefer_words_and_searched() {
+        let req = request();
+        let order = super::super::provider_order(None, true);
+        let base = cache_key(&req, &order, true);
+        let reordered = super::super::provider_order(Some("lrclib"), true);
+        assert_ne!(base, cache_key(&req, &reordered, true));
+        assert_ne!(base, cache_key(&req, &order, false));
+        let mut searched = request();
+        searched.searched = true;
+        assert_ne!(base, cache_key(&searched, &order, true));
+        assert_eq!(base, cache_key(&request(), &order, true));
+    }
+
+    #[test]
+    fn document_serde_skips_empty_new_fields_and_roundtrips_them() {
+        let doc = Document::from(lyric());
+        let json = serde_json::to_value(&doc).unwrap();
+        assert!(json.get("singers").is_none());
+        assert!(json["lines"][0].get("romanized").is_none());
+        let mut rich = doc.clone();
+        rich.singers.insert("v1".into(), "Singer".into());
+        rich.lines[0].romanized = Some("uno dos".into());
+        let back: Document = serde_json::from_str(&serde_json::to_string(&rich).unwrap()).unwrap();
+        assert_eq!(back.singers.get("v1").map(String::as_str), Some("Singer"));
+        assert_eq!(back.lines[0].romanized.as_deref(), Some("uno dos"));
+        // v6 documents (no new fields) still deserialize.
+        let old: Document = serde_json::from_value(serde_json::json!({
+            "source": "x", "synced": false, "instrumental": false,
+            "lines": [{"time_ms": null, "end_time_ms": null, "text": "a", "words": null,
+                       "translation": null, "role": null, "agent": null, "group_id": null, "section": null}]
+        }))
+        .unwrap();
+        assert!(old.singers.is_empty() && old.lines[0].romanized.is_none());
+    }
+
+    #[test]
+    fn flat_documents_are_demoted_to_plain_and_do_not_settle() {
+        let mut flat = provider_document("X", "[00:00.00]One\n[00:00.00]Two");
+        assert!(flat.synced);
+        unsync_flat(&mut flat);
+        assert!(!flat.synced);
+        assert!(flat.lines.iter().all(|line| line.time_ms.is_none() && line.end_time_ms.is_none()));
+        assert!(!settles(&flat, false));
+        let mut single = provider_document("X", "[00:01.00]Only line");
+        unsync_flat(&mut single);
+        assert!(single.synced, "one timed line is not evidence of a flat lyric");
+        let instrumental = Document { source: "X".into(), synced: false, instrumental: true, lines: vec![], singers: BTreeMap::new() };
+        assert!(settles(&instrumental, true));
     }
 
     #[test]

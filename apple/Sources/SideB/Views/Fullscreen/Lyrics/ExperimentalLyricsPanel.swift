@@ -15,6 +15,15 @@ struct ExperimentalLyricsPanel: View {
     var source: String = "auto"
     var onSelectSource: (String) -> Void = { _ in }
     var showsControls = true
+    /// Persisted per-track offset supplied by the parent; changes are reported back.
+    var initialOffsetMS: Double = 0
+    var onOffsetChange: ((Double) -> Void)? = nil
+    /// Manual title/artist search. The option is hidden when the parent does not handle it.
+    var onManualSearch: ((String, String) -> Void)? = nil
+    var onResetManualSearch: (() -> Void)? = nil
+    var isManualSearch = false
+    var trackTitle = ""
+    var trackArtist = ""
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -26,14 +35,29 @@ struct ExperimentalLyricsPanel: View {
     @State private var cachedItems: (document: ExperimentalLyricsDocument, duration: Double, items: [ExperimentalLyricsDisplayItem])
     @State private var recenterRevision: UInt64 = 0
     @State private var visibleItemIDs: Set<String> = []
+    @State private var isShowingSearch = false
+    @State private var searchTitle = ""
+    @State private var searchArtist = ""
 
     init(document: ExperimentalLyricsDocument, player: AVPlayer, playbackIdentity: UUID,
          duration: Double, seekSnapshot: AudioPlayerSeekSnapshot = .idle, onSeek: @escaping (Double) -> Void,
          onShowOriginalLyrics: @escaping () -> Void = {}, onRefresh: @escaping () -> Void = {},
          isRefreshing: Bool = false, presentation: LyricsPresentationSettings? = nil,
          source: String = "auto", onSelectSource: @escaping (String) -> Void = { _ in },
-         showsControls: Bool = true) {
+         showsControls: Bool = true, initialOffsetMS: Double = 0,
+         onOffsetChange: ((Double) -> Void)? = nil,
+         onManualSearch: ((String, String) -> Void)? = nil,
+         onResetManualSearch: (() -> Void)? = nil, isManualSearch: Bool = false,
+         trackTitle: String = "", trackArtist: String = "") {
         self.showsControls = showsControls
+        self.initialOffsetMS = Self.clampedOffset(initialOffsetMS)
+        self.onOffsetChange = onOffsetChange
+        self.onManualSearch = onManualSearch
+        self.onResetManualSearch = onResetManualSearch
+        self.isManualSearch = isManualSearch
+        self.trackTitle = trackTitle
+        self.trackArtist = trackArtist
+        _offsetMS = State(initialValue: Self.clampedOffset(initialOffsetMS))
         self.source = source
         self.onSelectSource = onSelectSource
         self.document = document
@@ -70,7 +94,11 @@ struct ExperimentalLyricsPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
-            if showsControls { controls.padding(.trailing, 8) }
+            if showsControls {
+                controls
+                    .padding(.trailing, 8)
+                    .popover(isPresented: $isShowingSearch, arrowEdge: .bottom) { searchForm }
+            }
         }
         .background(ExperimentalLyricsVisibility { clock.setVisible($0) }.frame(width: 0, height: 0))
         .onAppear { startClock(recenterAfterUpdate: false) }
@@ -84,7 +112,7 @@ struct ExperimentalLyricsPanel: View {
             presentation.experimentalScroll.documentChanged(newOccurrence: newOccurrence)
             presentation.followState.documentChanged(newOccurrence: newOccurrence)
             visibleItemIDs.removeAll()
-            if newOccurrence { offsetMS = 0 }
+            if newOccurrence { offsetMS = initialOffsetMS }
             startClock(recenterAfterUpdate: true)
         }
         .onChange(of: duration) { _, next in
@@ -101,6 +129,10 @@ struct ExperimentalLyricsPanel: View {
         .onChange(of: seekSnapshot) { _, next in clock.reconcileSeek(next) }
         .onChange(of: mode) { _, _ in configureClock() }
         .onChange(of: offsetMS) { _, _ in configureClock() }
+        // A persisted value can arrive after mount (e.g. a late settings read).
+        .onChange(of: initialOffsetMS) { _, next in
+            if offsetMS != next { offsetMS = next }
+        }
         .onChange(of: wordMotion) { _, _ in configureClock() }
         .onChange(of: reduceMotion) { _, _ in configureClock() }
     }
@@ -117,6 +149,18 @@ struct ExperimentalLyricsPanel: View {
                 Text(timingDescription)
             }
             LyricsSourceOptions(source: source, onSelect: onSelectSource)
+            if onManualSearch != nil {
+                Section {
+                    Button(L10n.text("lyrics.experimental.search")) {
+                        searchTitle = trackTitle
+                        searchArtist = trackArtist
+                        isShowingSearch = true
+                    }
+                    if isManualSearch, let onResetManualSearch {
+                        Button(L10n.text("lyrics.experimental.search.reset"), action: onResetManualSearch)
+                    }
+                }
+            }
             LyricsPresentationOptions(settings: presentation)
             Toggle(L10n.text("lyrics.experimental.wordMotion"), isOn: $wordMotion)
                 .help(L10n.text("lyrics.experimental.wordMotion.help"))
@@ -127,19 +171,73 @@ struct ExperimentalLyricsPanel: View {
                 Section(L10n.text("lyrics.experimental.offset")) {
                     Text(String(format: "%+.1f s", offsetMS / 1000))
                     // Positive offset advances the lyric clock relative to the audio.
-                    Button(L10n.text("lyrics.experimental.offset.earlier")) { offsetMS = min(5000, offsetMS + 100) }
-                    Button(L10n.text("lyrics.experimental.offset.later")) { offsetMS = max(-5000, offsetMS - 100) }
-                    Button(L10n.text("lyrics.experimental.offset.reset")) { offsetMS = 0 }
+                    Button(L10n.text("lyrics.experimental.offset.earlier")) { setOffset(offsetMS + 100) }
+                    Button(L10n.text("lyrics.experimental.offset.later")) { setOffset(offsetMS - 100) }
+                    Button(L10n.text("lyrics.experimental.offset.reset")) { setOffset(0) }
                         .disabled(offsetMS == 0)
                 }
             }
         }
     }
 
+    /// Only a user adjustment is reported, never the initial or per-occurrence sync,
+    /// so opening a track does not write a default offset for it.
+    private func setOffset(_ value: Double) {
+        let next = Self.clampedOffset(value)
+        guard next != offsetMS else { return }
+        offsetMS = next
+        onOffsetChange?(next)
+    }
+
+    static func clampedOffset(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(5000, max(-5000, value.rounded()))
+    }
+
+    private var trimmedSearch: (title: String, artist: String) {
+        (searchTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+         searchArtist.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private var searchForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.text("lyrics.experimental.search"))
+                .font(.headline)
+            TextField(L10n.text("lyrics.experimental.search.title"), text: $searchTitle)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(submitSearch)
+            TextField(L10n.text("lyrics.experimental.search.artist"), text: $searchArtist)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(submitSearch)
+            HStack {
+                if isManualSearch, let onResetManualSearch {
+                    Button(L10n.text("lyrics.experimental.search.reset")) {
+                        isShowingSearch = false
+                        onResetManualSearch()
+                    }
+                }
+                Spacer(minLength: 12)
+                Button(L10n.text("lyrics.experimental.search.submit"), action: submitSearch)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(trimmedSearch.title.isEmpty)
+            }
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+
+    private func submitSearch() {
+        let query = trimmedSearch
+        guard !query.title.isEmpty, let onManualSearch else { return }
+        isShowingSearch = false
+        onManualSearch(query.title, query.artist)
+    }
+
     private var lyricsScroll: some View {
         GeometryReader { geometry in
             let horizontalPadding = LyricsLayoutMetrics.horizontalMargin
             let textWidth = LyricsLayoutMetrics.textWidth(viewportWidth: geometry.size.width)
+            let duetInset = ExperimentalLyricsDuetLayout.inset(textWidth: textWidth, isDuet: document.isDuet)
             let verticalPadding = LyricsLayoutMetrics.verticalCenteringPadding(
                 viewportHeight: geometry.size.height,
                 canCenterActiveLine: canFollow
@@ -159,9 +257,10 @@ struct ExperimentalLyricsPanel: View {
                             if let group = item.group {
                                 lyricGroup(group,
                                            distance: ExperimentalLyricsStyle.visualDistance(abs(item.ordinal - focusOrdinal)),
-                                           focused: focused, active: active,
+                                           focused: focused, active: active, duetInset: duetInset,
                                            onSeek: { seek($0, target: item.id, using: proxy) })
-                                    .frame(width: textWidth, alignment: .leading)
+                                    .frame(width: textWidth,
+                                           alignment: document.isOppositeSide(group: group) ? .trailing : .leading)
                                     .padding(.vertical, mode == .karaoke ? 10 : 8)
                                     .id(item.id)
                                     .onScrollVisibilityChange(threshold: 0.01) { isVisible in
@@ -243,13 +342,16 @@ struct ExperimentalLyricsPanel: View {
     }
 
     private func lyricGroup(_ group: ExperimentalLyricsPresentationGroup, distance: Int,
-                            focused: Int?, active: Set<Int>, onSeek: @escaping (Double) -> Void) -> some View {
+                            focused: Int?, active: Set<Int>, duetInset: CGFloat,
+                            onSeek: @escaping (Double) -> Void) -> some View {
         let lines = document.lines
         let validIndices = group.lineIndices.filter { lines.indices.contains($0) }
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: document.isOppositeSide(group: group) ? .trailing : .leading, spacing: 8) {
             ForEach(validIndices, id: \.self) { index in
                 if lines.indices.contains(index) {
+                    let opposite = document.isOppositeSide(lineIndex: index)
                     ExperimentalLyricsRow(
+                        oppositeSide: opposite, turnLabel: document.singerTurnLabel(at: index),
                         line: lines[index], lineIndex: index, clock: clock,
                         isFocused: index == focused, isAnimated: active.contains(index) || !document.hasLineTimings,
                         isPast: isPast(index, focused: focused), distance: distance,
@@ -259,6 +361,9 @@ struct ExperimentalLyricsPanel: View {
                         reduceMotion: reduceMotion, increasedContrast: contrast == .increased,
                         wordMotion: wordMotion, isFollowing: isFollowing, onSeek: onSeek
                     )
+                    // Opposite-edge insets turn the two singers into conversational columns.
+                    .padding(.leading, opposite ? duetInset : 0)
+                    .padding(.trailing, opposite ? 0 : duetInset)
                 }
             }
         }
@@ -413,8 +518,36 @@ enum ExperimentalLyricsSeekTarget {
     }
 }
 
+/// Duet columns only when there is room for them; narrow panels keep full width.
+enum ExperimentalLyricsDuetLayout {
+    static let minimumColumnWidth: CGFloat = 460
+    static let insetFraction: CGFloat = 0.14
+
+    static func inset(textWidth: CGFloat, isDuet: Bool) -> CGFloat {
+        guard isDuet, textWidth.isFinite, textWidth >= minimumColumnWidth else { return 0 }
+        return textWidth * insetFraction
+    }
+
+    static func alignment(oppositeSide: Bool) -> Side {
+        oppositeSide ? .trailing : .leading
+    }
+
+    /// One coherent edge for stack, frame, multiline text and context scale.
+    struct Side: Equatable {
+        let horizontal: HorizontalAlignment
+        let frame: Alignment
+        let text: TextAlignment
+        let scaleAnchor: UnitPoint
+
+        static var leading: Side { Side(horizontal: .leading, frame: .leading, text: .leading, scaleAnchor: .leading) }
+        static var trailing: Side { Side(horizontal: .trailing, frame: .trailing, text: .trailing, scaleAnchor: .trailing) }
+    }
+}
+
 @MainActor
 private struct ExperimentalLyricsRow: View {
+    let oppositeSide: Bool
+    let turnLabel: String?
     let line: ExperimentalLyricLine
     let lineIndex: Int
     let clock: ExperimentalLyricsClock
@@ -437,12 +570,14 @@ private struct ExperimentalLyricsRow: View {
     private var active: Bool { isFocused || isAnimated }
     private var accessibleText: String {
         var text = backgroundVoice ? L10n.text("lyrics.experimental.voice.background") + ". " + line.text : line.text
+        if let turnLabel { text = turnLabel + ". " + text }
         if showTranslation, let translation = line.translation { text += ". " + translation }
         return text
     }
 
     var body: some View {
-        let content = VStack(alignment: .leading, spacing: 7) {
+        let side = ExperimentalLyricsDuetLayout.alignment(oppositeSide: oppositeSide)
+        let lyric = VStack(alignment: side.horizontal, spacing: 7) {
             if karaoke && line.hasWordTiming {
                 // Only word-active rows subscribe to frame position. A completed focus
                 // uses its fixed end timestamp while focus persists through a gap.
@@ -452,21 +587,32 @@ private struct ExperimentalLyricsRow: View {
                        : (isFocused && clock.completedFocusIndex == self.lineIndex ? line.effectiveEndMS ?? 0 : 0))
                 ExperimentalKaraokeText(line: line, timeMS: time, active: active,
                                        reduceMotion: reduceMotion, increasedContrast: increasedContrast,
-                                       fontSize: rowFontSize, wordMotion: wordMotion)
+                                       fontSize: rowFontSize, wordMotion: wordMotion, alignment: side.text)
             } else {
-                LyricsPhraseText(text: line.text, fontSize: rowFontSize, karaoke: karaoke)
+                LyricsPhraseText(text: line.text, fontSize: rowFontSize, karaoke: karaoke, alignment: side.text)
             }
             if showTranslation, let translation = line.translation, !translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(translation)
                     .font(.system(size: max(13, rowFontSize * 0.57)))
                     .foregroundStyle(.white.opacity(increasedContrast ? 0.95 : 0.80))
-                    .multilineTextAlignment(.leading)
+                    .multilineTextAlignment(side.text)
             }
         }
         .modifier(LyricsContextPresentation(karaoke: karaoke, active: active, distance: distance,
                                            isFollowing: isFollowing, reduceMotion: reduceMotion,
-                                           increasedContrast: increasedContrast))
-        .frame(maxWidth: .infinity, alignment: .leading)
+                                           increasedContrast: increasedContrast,
+                                           scaleAnchor: side.scaleAnchor))
+        let content = VStack(alignment: side.horizontal, spacing: 4) {
+            if let turnLabel {
+                Text(turnLabel)
+                    .font(.system(size: max(11, rowFontSize * 0.42), weight: .semibold))
+                    .foregroundStyle(.white.opacity(increasedContrast ? 0.90 : 0.55))
+                    .lineLimit(1)
+                    .multilineTextAlignment(side.text)
+            }
+            lyric
+        }
+        .frame(maxWidth: .infinity, alignment: side.frame)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibleText)

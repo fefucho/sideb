@@ -8,13 +8,17 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
-#[derive(Default)]
 pub(crate) struct PlaybackRuntime {
     pub seek: crate::seek_state::SeekState,
     pub identity: Option<String>,
     pub directory: Option<PathBuf>,
     pub last_audible: f64,
     pub exponential_volume: bool,
+    pub normalize_volume: bool,
+    pub autoplay: bool,
+    pub sticky_shuffle: bool,
+    pub prevent_duplicates: bool,
+    pub enable_history: bool,
     pub track_gain: Option<f64>,
     pub recorded_generation: Option<u64>,
     pub source: Option<ProgressiveSource>,
@@ -34,6 +38,29 @@ pub(crate) struct PlaybackRuntime {
             Option<(usize, bool)>,
         )>,
     >,
+}
+impl Default for PlaybackRuntime {
+    fn default() -> Self {
+        Self {
+            seek: Default::default(),
+            identity: None,
+            directory: None,
+            last_audible: 0.0,
+            exponential_volume: false,
+            normalize_volume: true,
+            autoplay: true,
+            sticky_shuffle: false,
+            prevent_duplicates: false,
+            enable_history: true,
+            track_gain: None,
+            recorded_generation: None,
+            source: None,
+            pending_next: None,
+            disliked: Default::default(),
+            excluded_recommendations: Default::default(),
+            last_saved: Mutex::new(None),
+        }
+    }
 }
 #[derive(Clone)]
 pub(crate) struct ProgressiveSource {
@@ -200,6 +227,20 @@ pub(crate) fn flush() {
     }
 }
 impl PlaybackRuntime {
+    pub(crate) fn apply_preferences(&mut self, prefs: &crate::app_preferences::AppPreferences) {
+        self.normalize_volume = prefs.normalize_volume;
+        self.autoplay = prefs.autoplay;
+        self.sticky_shuffle = prefs.sticky_shuffle;
+        self.prevent_duplicates = prefs.prevent_duplicates;
+        self.enable_history = prefs.enable_history;
+    }
+    pub(crate) fn effective_track_gain(&self) -> Option<f64> {
+        if self.normalize_volume {
+            self.track_gain
+        } else {
+            None
+        }
+    }
     pub(crate) fn interrupt_source(&mut self) {
         if let Some(source) = self.source.as_mut() {
             if matches!(source.kind.as_str(), "search" | "search-radio") {
@@ -341,6 +382,9 @@ pub(crate) fn sync_account(app: &tauri::AppHandle, auth: &AuthStatusDto) {
     let generation = pb.generation.wrapping_add(1);
     let epoch = pb.queue_epoch.wrapping_add(1);
     *pb = PlaybackManager::new();
+    if let Ok(prefs) = state.preferences.read() {
+        pb.runtime.apply_preferences(&prefs);
+    }
     pb.generation = generation;
     pb.queue_epoch = epoch;
     pb.observed_auth_generation = state.auth_generation.load(Ordering::SeqCst);
@@ -423,7 +467,7 @@ pub(crate) fn record_progress(
         let Ok(mut pb) = state.playback.lock() else {
             return;
         };
-        if !claim_history(&mut pb, generation, auth_generation) {
+        if !pb.runtime.enable_history || !claim_history(&mut pb, generation, auth_generation) {
             return;
         }
         let Some(track) = pb.current_track.clone() else {

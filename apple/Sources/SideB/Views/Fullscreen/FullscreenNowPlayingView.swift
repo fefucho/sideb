@@ -105,6 +105,11 @@ struct FullscreenNowPlayingView: View, Animatable {
         if let data = try? JSONEncoder().encode(sources), let json = String(data: data, encoding: .utf8) { lyricSourcesJSON = json }
         isShowingExperimentalLyrics = true
     }
+    private struct ManualLyricsSearch: Equatable {
+        let title: String
+        let artist: String
+    }
+    @State private var manualLyricsSearch: ManualLyricsSearch? = nil
     @State private var experimentalLyrics = ExperimentalLyricsController()
     @State private var lyricsPresentation: LyricsPresentationSettings
     @State var sidebarPreviewPresentation: LyricsPresentationSettings = {
@@ -201,6 +206,7 @@ struct FullscreenNowPlayingView: View, Animatable {
         .onChange(of: viewModel.currentTrack?.videoId) { _, _ in
             failedOriginalURL = nil
             failedMaxQualityURL = nil
+            manualLyricsSearch = nil
         }
         .task(id: sidebarPaletteTaskID) {
             if viewModel.currentTrack?.thumbnail == nil {
@@ -744,6 +750,18 @@ struct FullscreenNowPlayingView: View, Animatable {
         experimentalLyrics.refresh(fetch: fetchExperimentalLyrics)
     }
 
+    private var currentLyricsOffsetMS: Double {
+        guard let videoID = viewModel.currentTrack?.videoId,
+              let core = viewModel.rustCore else { return 0 }
+        return ExperimentalLyricsController.savedOffsetMS(for: videoID, core: core)
+    }
+
+    private func saveCurrentLyricsOffset(_ offsetMS: Double) {
+        guard let videoID = viewModel.currentTrack?.videoId,
+              let core = viewModel.rustCore else { return }
+        ExperimentalLyricsController.saveOffsetMS(offsetMS, for: videoID, core: core)
+    }
+
     private var experimentalLyricsRequest: ExperimentalLyricsRequest? {
         let previewOnly = viewModel.isPlaybackSidebarPresented && sidebarLyricsPreviewVisible && viewModel.selectedSidebarPanel == .artwork
         guard isShowingExperimentalLyrics, previewOnly || !viewModel.isShowingGeniusLyrics, viewModel.isPlaybackSurfaceVisible,
@@ -754,6 +772,14 @@ struct FullscreenNowPlayingView: View, Animatable {
                                          sessionID: viewModel.mediaSessionIdentity,
                                          audioDuration: viewModel.duration)
         request.source = lyricSource
+        if let manual = manualLyricsSearch {
+            let title = manual.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let artist = manual.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty {
+                request.customTitle = title
+                request.customArtist = artist.isEmpty ? nil : artist
+            }
+        }
         return request
     }
 
@@ -784,7 +810,17 @@ struct FullscreenNowPlayingView: View, Animatable {
                 onRefresh: refreshExperimentalLyrics,
                 isRefreshing: experimentalLyrics.isLoading,
                 presentation: lyricsPresentation,
-                source: lyricSource, onSelectSource: chooseLyricSource
+                source: lyricSource,
+                onSelectSource: chooseLyricSource,
+                initialOffsetMS: currentLyricsOffsetMS,
+                onOffsetChange: saveCurrentLyricsOffset,
+                onManualSearch: { title, artist in
+                    manualLyricsSearch = ManualLyricsSearch(title: title, artist: artist)
+                },
+                onResetManualSearch: { manualLyricsSearch = nil },
+                isManualSearch: manualLyricsSearch != nil,
+                trackTitle: manualLyricsSearch?.title ?? viewModel.currentTrack?.title ?? "",
+                trackArtist: manualLyricsSearch?.artist ?? viewModel.currentTrack?.artists ?? ""
             )
             .id(viewModel.experimentalLyricsPlaybackIdentity)
             .overlay(alignment: .bottom) {
@@ -817,6 +853,12 @@ struct FullscreenNowPlayingView: View, Animatable {
                     Text(L10n.text(lyricSource == "auto" ? "lyrics.experimental.empty" : "lyrics.source.empty"))
                     Text(L10n.text("lyrics.experimental.emptyDetail"))
                         .font(.system(size: 11.5))
+                    if manualLyricsSearch != nil {
+                        Button(L10n.text("lyrics.experimental.search.reset")) {
+                            manualLyricsSearch = nil
+                        }
+                        .buttonStyle(SideBControlStyle())
+                    }
                 }
             }
             .font(.system(size: 13.5))
@@ -882,7 +924,8 @@ struct FullscreenNowPlayingView: View, Animatable {
                         onSeek: { _ in },
                         presentation: sidebarPreviewPresentation,
                         source: lyricSource,
-                        showsControls: false
+                        showsControls: false,
+                        initialOffsetMS: currentLyricsOffsetMS
                     )
                     .id(viewModel.experimentalLyricsPlaybackIdentity)
                 } else if isDisplayingOriginalLyrics, !viewModel.isLoadingLyrics,

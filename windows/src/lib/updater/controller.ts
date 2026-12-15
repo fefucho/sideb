@@ -166,6 +166,24 @@ export class UpdaterController {
     this.closeModal();
   }
 
+  async getSkippedVersion(): Promise<string | null> {
+    try {
+      const api = await this.apiProvider();
+      return await api.getSkippedVersion();
+    } catch {
+      return null;
+    }
+  }
+
+  async resetSkippedVersion(): Promise<void> {
+    try {
+      const api = await this.apiProvider();
+      await api.resetSkippedVersion();
+    } catch {
+      // Ignorar fallo de almacenamiento
+    }
+  }
+
   openModal(): void {
     this.isModalOpen = true;
     this.notify();

@@ -16,6 +16,9 @@ struct ExperimentalKaraokeText: View {
     let increasedContrast: Bool
     let fontSize: CGFloat
     var wordMotion: Bool = true
+    /// Trailing for the opposite voice of a duet. The renderer draws each shaped run
+    /// at its laid-out position, so aligned lines keep their native per-line offsets.
+    var alignment: TextAlignment = .leading
 
     // The reference is local to this mounted row. Memoization never publishes UI
     // state and never retains a Text.Layout across SwiftUI layout generations.
@@ -23,7 +26,7 @@ struct ExperimentalKaraokeText: View {
 
     var body: some View {
         renderedText
-            .multilineTextAlignment(.leading)
+            .multilineTextAlignment(alignment)
             .padding(.vertical, ExperimentalLyricsStyle.lineSpacing(fontSize: fontSize) * 0.5)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(line.text.isEmpty ? "♪" : line.text)

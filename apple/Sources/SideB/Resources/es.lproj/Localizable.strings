@@ -1203,6 +1203,18 @@ Historial: %@</string>
 	<string>Intentar de nuevo</string>
 	<key>lyrics.experimental.returnToCurrent</key>
 	<string>Letras originales</string>
+	<key>lyrics.experimental.romanization</key>
+	<string>Mostrar romanización</string>
+	<key>lyrics.experimental.search</key>
+	<string>Buscar otra letra</string>
+	<key>lyrics.experimental.search.artist</key>
+	<string>Artista</string>
+	<key>lyrics.experimental.search.reset</key>
+	<string>Usar canción actual</string>
+	<key>lyrics.experimental.search.submit</key>
+	<string>Buscar</string>
+	<key>lyrics.experimental.search.title</key>
+	<string>Título</string>
 	<key>lyrics.experimental.source</key>
 	<string>Fuente: %@</string>
 	<key>lyrics.experimental.switchHint</key>
@@ -1241,6 +1253,44 @@ Historial: %@</string>
 	<string>Fuente de letras</string>
 	<key>lyrics.source.empty</key>
 	<string>No hay letra en esta fuente</string>
+	<key>lyrics.sources.about.boidu</key>
+	<string>Caché de letras TTML por palabra de Better Lyrics.</string>
+	<key>lyrics.sources.about.kugou</key>
+	<string>Catálogo de Kugou emparejado por duración.</string>
+	<key>lyrics.sources.about.lrclib</key>
+	<string>Base abierta y gratuita con gran cobertura de letras sincronizadas.</string>
+	<key>lyrics.sources.about.lrcred</key>
+	<string>Catálogo por palabra indexado por ISRC con alta cobertura.</string>
+	<key>lyrics.sources.about.lyricsplus</key>
+	<string>Letras por palabra de Apple Music con voces de fondo y romanización.</string>
+	<key>lyrics.sources.about.netease</key>
+	<string>Catálogo asiático e internacional con soporte para traducciones.</string>
+	<key>lyrics.sources.about.qq</key>
+	<string>Catálogo de QQ Music emparejado por duración.</string>
+	<key>lyrics.sources.about.unison</key>
+	<string>Sincronizaciones comunitarias de Better Lyrics vinculadas al video exacto.</string>
+	<key>lyrics.sources.about.youtube</key>
+	<string>Letras oficiales integradas en YouTube Music.</string>
+	<key>lyrics.sources.hint</key>
+	<string>Arrastrá o mové las fuentes para elegir el orden de prioridad. Desactivá las que no quieras consultar.</string>
+	<key>lyrics.sources.kind.synced</key>
+	<string>Sincronizada</string>
+	<key>lyrics.sources.kind.words</key>
+	<string>Por palabra</string>
+	<key>lyrics.sources.moveDown</key>
+	<string>Bajar %@</string>
+	<key>lyrics.sources.moveUp</key>
+	<string>Subir %@</string>
+	<key>lyrics.sources.noneEnabled</key>
+	<string>Activá al menos una fuente para buscar letras.</string>
+	<key>lyrics.sources.preferWords</key>
+	<string>Priorizar letras por palabra</string>
+	<key>lyrics.sources.preferWordsHint</key>
+	<string>Sigue buscando en las fuentes siguientes si una fuente anterior solo tiene sincronización por línea.</string>
+	<key>lyrics.sources.reset</key>
+	<string>Restablecer orden</string>
+	<key>lyrics.sources.title</key>
+	<string>Fuentes de letras</string>
 	<key>menu.accept</key>
 	<string>Aceptar</string>
 	<key>menu.account</key>

@@ -116,3 +116,22 @@ test('no lyrics, bridge error, retry and disposal remain recoverable and isolate
   assert.equal(controller.snapshot.status, 'idle'); assert.equal(published.status, 'idle');
   controller.setTrack(track('b'), 2); assert.equal(call, 3);
 });
+
+const karaokeSource = await readFile(new URL('../src/lib/player/karaoke.ts', import.meta.url), 'utf8');
+const { KaraokeController } = await import(`data:text/javascript;base64,${Buffer.from(ts.transpileModule(karaokeSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText).toString('base64')}`);
+
+test('karaoke lookups keep the classic metadata contract and forward a manual search through forced retries', async () => {
+  const calls = [];
+  const controller = new KaraokeController(async (command, args) => { calls.push({ command, args }); return null; }, () => {});
+  controller.setContext(track('a'), 'entry', 125.5, true, 'lrclib');
+  await settle();
+  assert.deepEqual(calls[0], { command: 'get_karaoke_lyrics', args: { videoId: 'a', title: 'Song', artists: 'Artist', album: 'Album', duration: 125.5, forceRefresh: false, source: 'lrclib', searched: false } });
+  controller.setContext(track('a'), 'entry', 125.5, true, 'lrclib', { title: 'Cover', artists: 'Someone' });
+  await settle();
+  await controller.retry();
+  assert.deepEqual(calls.slice(1).map(c => [c.args.title, c.args.artists, c.args.album, c.args.searched, c.args.forceRefresh]), [['Cover', 'Someone', null, true, false], ['Cover', 'Someone', null, true, true]]);
+  controller.setContext(track('b'), 'next', 125.5, true, 'lrclib', null);
+  await settle();
+  assert.equal(calls.at(-1).args.searched, false); assert.equal(calls.at(-1).args.videoId, 'b');
+  controller.dispose();
+});

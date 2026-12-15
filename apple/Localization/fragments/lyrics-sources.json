@@ -10,5 +10,81 @@
   "lyrics.source.empty": {
     "es": "No hay letra en esta fuente",
     "en": "No lyrics from this source"
+  },
+  "lyrics.sources.title": {
+    "es": "Fuentes de letras",
+    "en": "Lyrics sources"
+  },
+  "lyrics.sources.hint": {
+    "es": "Arrastrá o mové las fuentes para elegir el orden de prioridad. Desactivá las que no quieras consultar.",
+    "en": "Reorder sources to set their priority. Turn off any source you don't want queried."
+  },
+  "lyrics.sources.reset": {
+    "es": "Restablecer orden",
+    "en": "Reset order"
+  },
+  "lyrics.sources.preferWords": {
+    "es": "Priorizar letras por palabra",
+    "en": "Prefer word-synced lyrics"
+  },
+  "lyrics.sources.preferWordsHint": {
+    "es": "Sigue buscando en las fuentes siguientes si una fuente anterior solo tiene sincronización por línea.",
+    "en": "Keep checking lower sources when an earlier one only has line-level sync."
+  },
+  "lyrics.sources.noneEnabled": {
+    "es": "Activá al menos una fuente para buscar letras.",
+    "en": "Enable at least one source to fetch lyrics."
+  },
+  "lyrics.sources.kind.words": {
+    "es": "Por palabra",
+    "en": "Word sync"
+  },
+  "lyrics.sources.kind.synced": {
+    "es": "Sincronizada",
+    "en": "Line sync"
+  },
+  "lyrics.sources.moveUp": {
+    "es": "Subir %@",
+    "en": "Move %@ up"
+  },
+  "lyrics.sources.moveDown": {
+    "es": "Bajar %@",
+    "en": "Move %@ down"
+  },
+  "lyrics.sources.about.unison": {
+    "es": "Sincronizaciones comunitarias de Better Lyrics vinculadas al video exacto.",
+    "en": "Better Lyrics community syncs matched to the exact video."
+  },
+  "lyrics.sources.about.lyricsplus": {
+    "es": "Letras por palabra de Apple Music con voces de fondo y romanización.",
+    "en": "Apple Music word-timed lyrics with background vocals and romanization."
+  },
+  "lyrics.sources.about.lrcred": {
+    "es": "Catálogo por palabra indexado por ISRC con alta cobertura.",
+    "en": "ISRC-indexed word-timed lyrics catalogue with wide coverage."
+  },
+  "lyrics.sources.about.boidu": {
+    "es": "Caché de letras TTML por palabra de Better Lyrics.",
+    "en": "Better Lyrics TTML word-synced lyrics cache."
+  },
+  "lyrics.sources.about.lrclib": {
+    "es": "Base abierta y gratuita con gran cobertura de letras sincronizadas.",
+    "en": "Free open catalogue with broad synced lyrics coverage."
+  },
+  "lyrics.sources.about.youtube": {
+    "es": "Letras oficiales integradas en YouTube Music.",
+    "en": "Official lyrics built into YouTube Music."
+  },
+  "lyrics.sources.about.netease": {
+    "es": "Catálogo asiático e internacional con soporte para traducciones.",
+    "en": "Asian and international catalogue with translation support."
+  },
+  "lyrics.sources.about.qq": {
+    "es": "Catálogo de QQ Music emparejado por duración.",
+    "en": "QQ Music catalogue matched by track duration."
+  },
+  "lyrics.sources.about.kugou": {
+    "es": "Catálogo de Kugou emparejado por duración.",
+    "en": "Kugou catalogue matched by track duration."
   }
 }

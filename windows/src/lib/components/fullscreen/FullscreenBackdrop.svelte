@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { appearance } from '$lib/appearance/preferences';
   import { nextArtworkUrl, rejectArtworkAttempt, type ArtworkFailures } from '$lib/images/artwork';
   import { fullscreenBackdropCandidates } from './backdrop';
 
   let { thumbnail, trackKey, contained = false }: { thumbnail: string | null | undefined; trackKey: string; contained?: boolean } = $props();
-  const candidates = $derived(fullscreenBackdropCandidates(thumbnail));
+  const useArtwork = $derived($appearance.fullscreenBackdrop !== 'solid');
+  const candidates = $derived(useArtwork ? fullscreenBackdropCandidates(thumbnail) : []);
   const requestKey = $derived(JSON.stringify([trackKey, candidates]));
   let failures = $state<ArtworkFailures>({ key: '', urls: [] });
   let loadedAttempt = $state('');
@@ -24,8 +26,8 @@
 
 <!-- Static artwork, no palette extraction, animation or RAF while hidden/awake.
      Apple order: aspectFill → scale 1.4 → blur 75 → black 72%. -->
-<div class="fullscreen-backdrop" class:contained class:missing={!thumbnail} aria-hidden="true">
-  {#if selectedUrl}
+<div class="fullscreen-backdrop" class:contained class:missing={!thumbnail || !useArtwork} aria-hidden="true">
+  {#if useArtwork && selectedUrl}
     <div class="art-layer" class:loaded={loadedAttempt === attemptKey}>
       {#key attemptKey}{@render artworkAttempt(requestKey, selectedUrl)}{/key}
     </div>

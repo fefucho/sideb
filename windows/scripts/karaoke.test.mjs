@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import ts from 'typescript';
 async function load(file){const source=await readFile(new URL('../src/lib/player/'+file,import.meta.url),'utf8');return import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText).toString('base64'));}
-const {prepareKaraoke,karaokeFocus,karaokeGapIndex,seekSeconds,KaraokeController}=await load('karaoke.ts');
+const {prepareKaraoke,karaokeFocus,karaokeGapIndex,seekSeconds,KaraokeController,parseSingerNumber}=await load('karaoke.ts');
 const {KaraokeClock}=await load('karaoke-clock.ts');
 const line=(text,timeMs,endTimeMs,extra={})=>({text,timeMs,endTimeMs,words:[],...extra});
 const info=(lines,extra={})=>({provider:'TTML',isSynced:true,instrumental:false,lines,...extra});
@@ -141,4 +141,72 @@ test('manual source clears old lyrics, ignores late replies and returns to autom
  assert.equal(requests[3].args.source,'auto');
  requests[3].resolve(info([line('automatic again',0,1000)]));await settle();
  assert.equal(controller.state.document.lines[0].text,'automatic again');controller.dispose();
+});
+
+test('singer numbers ignore the v1000 group and malformed agents',()=>{
+ assert.equal(parseSingerNumber('v1'),1);assert.equal(parseSingerNumber('V2'),2);assert.equal(parseSingerNumber('v0042'),42);
+ for(const agent of ['v1000','v','v12345','x1','',null,undefined,' v1x'])assert.equal(parseSingerNumber(agent),null,String(agent));
+});
+
+test('duet voices alternate sides by singer order; chorus, unknown and single-singer songs stay leading',()=>{
+ const duet=prepareKaraoke(info([
+  line('one',0,1000,{agent:'v1'}),line('two',1000,2000,{agent:'v2'}),line('all',2000,3000,{agent:'v1000'}),
+  line('three',3000,4000,{agent:'v3'}),line('four',4000,5000,{agent:'v4'}),line('none',5000,6000),
+ ]),10);
+ assert.equal(duet.isDuet,true);
+ assert.deepEqual(duet.lines.map(l=>l.far),[false,true,false,false,true,false]);
+ // Ordering is by singer number, not first appearance: v5/v7 are the 1st/2nd individual singers.
+ const sparse=prepareKaraoke(info([line('b',0,1000,{agent:'v7'}),line('a',1000,2000,{agent:'v5'})]),10);
+ assert.deepEqual(sparse.lines.map(l=>l.far),[true,false]);
+ const solo=prepareKaraoke(info([line('a',0,1000,{agent:'v2'}),line('b',1000,2000,{agent:'v1000'})]),10);
+ assert.equal(solo.isDuet,false);assert.deepEqual(solo.lines.map(l=>l.far),[false,false]);
+});
+
+test('background vocals inherit the side of their group lead; standalone ones keep their own singer',()=>{
+ const doc=prepareKaraoke(info([
+  line('lead two',0,1000,{agent:'v2',groupId:'g1'}),line('ooh',200,900,{groupId:'g1',role:'background'}),
+  line('lead one',1000,2000,{agent:'v1',groupId:'g2'}),line('echo two',1200,1900,{agent:'v2',groupId:'g2',role:'background'}),
+  line('alone',3000,4000,{agent:'v2',role:'background'}),
+ ]),10);
+ assert.deepEqual(doc.lines.map(l=>l.far),[true,true,false,false,true]);
+});
+
+test('singer labels mark only the first non-empty lead line of each turn',()=>{
+ const doc=prepareKaraoke(info([
+  line('a',0,1000,{agent:'v1'}),line('b',1000,2000,{agent:'v1'}),line('',2000,3000),line('c',3000,4000,{agent:'v1'}),
+  line('bg',3100,3900,{agent:'v2',role:'background'}),line('d',4000,5000,{agent:'v2'}),line('e',5000,6000,{agent:'v1000'}),line('f',6000,7000,{agent:'v1'}),line('g',7000,8000,{agent:'v3'}),
+ ],{singers:{v1:'Lady Gaga',v2:'Bruno Mars',v1000:'Both'}}),10);
+ assert.deepEqual(doc.lines.map(l=>l.singerLabel),['Lady Gaga',null,null,null,null,'Bruno Mars','Both','Lady Gaga',null]);
+ assert.deepEqual(prepareKaraoke(info([line('a',0,1000,{agent:'v1'})]),10).lines.map(l=>l.singerLabel),[null]);
+});
+
+test('romanization, persisted offset and duet flags are exposed on the document',()=>{
+ const doc=prepareKaraoke(info([line('こんにちは',0,1000,{romanized:'konnichiwa'}),line('x',1000,2000,{romanized:'  '})],{offsetMs:-700}),10);
+ assert.equal(doc.hasRomanization,true);assert.equal(doc.lines[0].romanized,'konnichiwa');assert.equal(doc.offsetMs,-700);assert.equal(doc.isDuet,false);
+ const plain=prepareKaraoke(info([line('a',0,1000)]),10);assert.equal(plain.hasRomanization,false);assert.equal(plain.offsetMs,0);
+ assert.equal(prepareKaraoke(info([line('a',0,1000)],{offsetMs:99999}),10).offsetMs,5000);
+ assert.equal(prepareKaraoke(info([line('a',0,1000)],{offsetMs:NaN}),10).offsetMs,0);
+});
+
+test('manual title/artist search is forwarded, reloads immediately and resets to track metadata',async()=>{
+ const requests=[];const controller=new KaraokeController((command,args)=>{const pending=deferred();requests.push({command,args,...pending});return pending.promise;},()=>{});
+ const full={...track,album:'Album'};
+ controller.setContext(full,'one',100,true);
+ assert.deepEqual(requests[0].args,{videoId:'same',title:'Song',artists:'Artist',album:'Album',duration:100,forceRefresh:false,source:'auto',searched:false});
+ requests[0].resolve(info([line('automatic',0,1000)]));await settle();
+ controller.setContext(full,'one',100,true,'auto',{title:' Other Song ',artists:' Other Artist '});
+ assert.equal(controller.state.document,null,'a manual search never shows lyrics of the previous query');
+ assert.deepEqual(requests[1].args,{videoId:'same',title:'Other Song',artists:'Other Artist',album:null,duration:100,forceRefresh:false,source:'auto',searched:true});
+ controller.setContext(full,'one',100,true,'auto',{title:'Other Song',artists:'Other Artist'});assert.equal(requests.length,2,'same query does not reload');
+ requests[1].resolve(null);await settle();assert.equal(controller.state.status,'empty');
+ controller.setContext(full,'one',100,true,'auto',{title:'  ',artists:'x'});
+ assert.equal(requests[2].args.searched,false,'blank title falls back to track metadata');assert.equal(requests[2].args.title,'Song');
+ controller.setContext(full,'one',100,true,'auto',null);assert.equal(requests.length,3);controller.dispose();
+});
+
+test('all nine providers pass straight through as the manual source',async()=>{
+ const providers=['unison','lyricsplus','lrcred','boidu','lrclib','youtube','netease','qq','kugou'];
+ const calls=[];const controller=new KaraokeController(async(_,args)=>{calls.push(args);return null;},()=>{});
+ for(const id of providers)controller.setContext(track,'one',100,true,id);
+ await settle();assert.deepEqual(calls.map(c=>c.source),providers);controller.dispose();
 });

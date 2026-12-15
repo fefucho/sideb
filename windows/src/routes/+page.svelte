@@ -41,6 +41,8 @@
   import PlaylistDeleteDialog from '$lib/components/detail/PlaylistDeleteDialog.svelte';
   import UpdateModal from '$lib/components/update/UpdateModal.svelte';
   import { UpdaterController } from '$lib/updater/controller';
+  import { updaterPreferences } from '$lib/updater/preferences';
+  import { appPreferences } from '$lib/settings/appPreferences';
   import { appearance } from '$lib/appearance/preferences';
   import TopNavigation from '$lib/components/shell/TopNavigation.svelte';
   import { deriveNavigationPresentation } from '$lib/navigation/presentation';
@@ -309,6 +311,12 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   setContext<SettingsHost>(SETTINGS_HOST_CONTEXT, {
     get auth() { return authStatus; }, updater,
     login: () => { void handleLogin(); }, cancelLogin: () => { void handleCancelLogin(); }, logout: () => { void handleLogout(); },
+  });
+  $effect(() => {
+    const scale = $appearance.interfaceScale;
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.zoom = scale === 1 ? '' : String(scale);
+    }
   });
   setContext<PresentationService>(PRESENTATION_CONTEXT, {
     active: element => {
@@ -1102,11 +1110,24 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       const track=event.payload.track;
       if(authStatus.state==='ready'&&event.payload.accountKey===`account:${authStatus.channelId||authStatus.email||authStatus.handle||''}`)account.recordPlayback({...track,isVideo:false,album:track.album??null,albumId:track.albumId??null,artistId:track.artistId??null,duration:track.duration==null?null:`${Math.floor(track.duration/60)}:${String(Math.floor(track.duration%60)).padStart(2,'0')}`});
     }).then(unlisten=>{if(mounted)unlistenRecorded=unlisten;else unlisten();});
+    void appPreferences.syncFromBackend().then(prefs => {
+      if (!mounted || !prefs.playOnStart) return;
+      const attemptResume = () => {
+        if (playbackState.currentTrack && !playbackState.isPlaying && !playbackState.isLoading) {
+          void player.toggle();
+          return true;
+        }
+        return false;
+      };
+      if (!attemptResume()) {
+        setTimeout(() => { if (mounted) attemptResume(); }, 900);
+      }
+    });
     void player.connect();
     void jam.actions.refreshStatus();
     void updater.init();
     const updateCheckTimeout = setTimeout(() => {
-      if (mounted) void updater.checkForUpdates(false);
+      if (mounted && updaterPreferences.current().autoCheckUpdates) void updater.checkForUpdates(false);
     }, 3500);
 
     listen<AuthStatusDto>("auth-status-changed", (event) => applyAuthStatus(event.payload))

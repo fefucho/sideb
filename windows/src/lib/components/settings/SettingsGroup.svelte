@@ -10,13 +10,34 @@
   {#if footer}<p id={`${id}-footer`} class="footer">{footer}</p>{/if}
 </section>
 <style>
-  .group { display:flex; flex-direction:column; gap:7px; min-width:0; }
-  /* Apple-style grouped list: one rounded surface, hairline separators between consecutive rows. */
-  .rows { overflow:hidden; border:1px solid rgb(255 255 255 / 6%); border-radius:10px; background:rgb(255 255 255 / 5.5%); }
-  .rows > :global(:not([data-flush])) { padding:10px 14px; }
-  .rows > :global(:not(:first-child)) { border-top:1px solid rgb(255 255 255 / 8%); }
+  .group { display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .rows {
+    overflow:hidden;
+    border:1px solid rgb(255 255 255 / 8%);
+    border-radius:12px;
+    background:rgb(255 255 255 / 3.2%);
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / 3%);
+  }
+  .rows > :global(:not([data-flush])) { padding:13px 16px; }
+  .rows > :global(:not(:first-child)) { border-top:1px solid rgb(255 255 255 / 6%); }
   /* A section component that renders nothing (not installed, unavailable) must not leave an empty card. */
   .group:has(.rows > :global(.slot:only-child:empty)) { display:none; }
-  h3 { margin:0; padding:0 4px; font-size:12px; font-weight:500; line-height:16px; color:var(--control-muted, #c3c3cb); }
-  .footer { margin:0; padding:0 4px; font-size:11.5px; line-height:16px; color:var(--control-muted, #c3c3cb); white-space:pre-line; }
+  h3 {
+    margin:0;
+    padding:0 4px;
+    font-size:11px;
+    font-weight:600;
+    line-height:15px;
+    letter-spacing:0.055em;
+    text-transform:uppercase;
+    color:rgb(255 255 255 / 46%);
+  }
+  .footer {
+    margin:0;
+    padding:0 4px;
+    font-size:11.5px;
+    line-height:16px;
+    color:rgb(255 255 255 / 46%);
+    white-space:pre-line;
+  }
 </style>

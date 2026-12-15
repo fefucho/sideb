@@ -28,11 +28,12 @@ pub(crate) async fn search_suggestions(state: tauri::State<'_, AppState>, query:
 #[tauri::command]
 pub(crate) async fn search_catalog(state: tauri::State<'_, AppState>, query: String, record_history: bool, ignore_spelling: bool) -> Result<SearchCatalogDto, CommandError> {
     let query = validate_search_query(&query)?;
+    let effective_record = record_history && state.preferences.read().map(|p| p.enable_history).unwrap_or(true);
     let generation = state.auth_generation.load(Ordering::SeqCst);
-    let _operation = if record_history { Some(state.auth_operation.read().await) } else { None };
+    let _operation = if effective_record { Some(state.auth_operation.read().await) } else { None };
     if state.auth_generation.load(Ordering::SeqCst) != generation { return Err(CommandError::new("SESSION_CHANGED", "La sesión cambió antes de completar la búsqueda.")); }
     let core = search_core(&state)?;
-    let result = core.search_catalog(query.to_owned(), record_history, ignore_spelling).await
+    let result = core.search_catalog(query.to_owned(), effective_record, ignore_spelling).await
         .map_err(|_| CommandError::new("SEARCH_FAILED", "No se pudo completar la búsqueda en YouTube Music."))?;
     if state.auth_generation.load(Ordering::SeqCst) != generation { return Err(CommandError::new("SESSION_CHANGED", "La sesión cambió durante la operación.")); }
     Ok(SearchCatalogDto {
@@ -44,11 +45,12 @@ pub(crate) async fn search_catalog(state: tauri::State<'_, AppState>, query: Str
 #[tauri::command]
 pub(crate) async fn search_all(state: tauri::State<'_, AppState>, query: String, record_history: bool) -> Result<SearchResultsDto, CommandError> {
     let query = validate_search_query(&query)?;
+    let effective_record = record_history && state.preferences.read().map(|p| p.enable_history).unwrap_or(true);
     let generation = state.auth_generation.load(Ordering::SeqCst);
-    let _operation = if record_history { Some(state.auth_operation.read().await) } else { None };
+    let _operation = if effective_record { Some(state.auth_operation.read().await) } else { None };
     if state.auth_generation.load(Ordering::SeqCst) != generation { return Err(CommandError::new("SESSION_CHANGED", "La sesión cambió antes de completar la búsqueda.")); }
     let core = search_core(&state)?;
-    let result = core.search_all(query.to_owned(), record_history).await
+    let result = core.search_all(query.to_owned(), effective_record).await
         .map(SearchResultsDto::from)
         .map_err(|_| CommandError::new("SEARCH_FAILED", "No se pudo completar la búsqueda en YouTube Music. Comprobá tu conexión a internet."))?;
     if state.auth_generation.load(Ordering::SeqCst) != generation { return Err(CommandError::new("SESSION_CHANGED", "La sesión cambió durante la operación.")); }
@@ -300,8 +302,9 @@ pub(crate) async fn search_page(
     ignore_spelling: bool,
 ) -> Result<crate::search_page::SearchPageDto, CommandError> {
     let query = validate_search_query(&query)?.to_owned();
+    let effective_record = record_history && state.preferences.read().map(|p| p.enable_history).unwrap_or(true);
     let generation = state.auth_generation.load(Ordering::SeqCst);
-    let _operation = if record_history {
+    let _operation = if effective_record {
         Some(state.auth_operation.read().await)
     } else {
         None
@@ -310,7 +313,7 @@ pub(crate) async fn search_page(
         return Err(CommandError::new("SESSION_CHANGED", "La sesión cambió."));
     }
     let result = search_core(&state)?
-        .search_page(query, params, record_history, ignore_spelling)
+        .search_page(query, params, effective_record, ignore_spelling)
         .await
         .map_err(|_| CommandError::new("SEARCH_FAILED", "No se pudo completar la búsqueda."))?;
     if state.auth_generation.load(Ordering::SeqCst) != generation {

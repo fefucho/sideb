@@ -134,5 +134,29 @@
   "lyrics.experimental.wait.outro": {
     "es": "Final instrumental.",
     "en": "Instrumental outro."
+  },
+  "lyrics.experimental.romanization": {
+    "es": "Mostrar romanización",
+    "en": "Show romanization"
+  },
+  "lyrics.experimental.search": {
+    "es": "Buscar otra letra",
+    "en": "Search lyrics manually"
+  },
+  "lyrics.experimental.search.title": {
+    "es": "Título",
+    "en": "Title"
+  },
+  "lyrics.experimental.search.artist": {
+    "es": "Artista",
+    "en": "Artist"
+  },
+  "lyrics.experimental.search.submit": {
+    "es": "Buscar",
+    "en": "Search"
+  },
+  "lyrics.experimental.search.reset": {
+    "es": "Usar canción actual",
+    "en": "Use current track"
   }
 }

@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// Opt-in detailed lyrics pipeline with independent records and cache keys.
-pub(crate) mod karaoke;
+pub mod karaoke;
 
 pub struct LyricsContext<'a> {
     pub db: &'a crate::db::Db,
@@ -80,6 +80,7 @@ pub struct Lyrics {
     pub lines: Vec<LyricLine>,
 }
 
+#[derive(Debug, Clone)]
 pub struct LyricsRequest {
     pub video_id: String,
     pub title: String,
@@ -87,6 +88,236 @@ pub struct LyricsRequest {
     pub album: Option<String>,
     /// Track length in seconds (mpv's), tightens LRCLIB matching. `None`/0 when unknown yet.
     pub duration: Option<f64>,
+    /// The user typed this title/artist by hand: the videoId no longer identifies the lyric,
+    /// so providers keyed on it (Unison `?v=`, YouTube Music) must search by text instead.
+    pub searched: bool,
+}
+
+// --- Provider catalogue, user ordering and settings -----------------------------------------
+
+/// Every lyrics provider, in default priority order. Word-timed sources first.
+pub const PROVIDERS: [&str; 9] = [
+    "unison",
+    "lyricsplus",
+    "lrcred",
+    "boidu",
+    "lrclib",
+    "youtube",
+    "netease",
+    "qq",
+    "kugou",
+];
+
+/// Attribution/display name of a provider id. Unknown ids get an empty name.
+pub fn provider_name(id: &str) -> &'static str {
+    match id {
+        "unison" => "Unison",
+        "lyricsplus" => "LyricsPlus",
+        "lrcred" => "Lrc.Red",
+        "boidu" => "Boidu",
+        "lrclib" => "LRCLIB",
+        "youtube" => "YouTube Music",
+        "netease" => "Netease",
+        "qq" => "QQ Music",
+        "kugou" => "Kugou",
+        _ => "",
+    }
+}
+
+/// `"words"` for providers that can carry per-word timing, `"synced"` for line-level ones.
+pub fn provider_kind(id: &str) -> &'static str {
+    match id {
+        "unison" | "lyricsplus" | "lrcred" | "boidu" => "words",
+        _ => "synced",
+    }
+}
+
+/// Resolve the `lyrics_providers` setting (`"lrclib,-boidu,unison"`: order, `-` disables)
+/// into the full provider list. Unknown and repeated ids are ignored; a provider the setting
+/// does not mention is appended, enabled, in its default position. Boidu is the exception:
+/// when not named, it inherits the legacy `lyrics_boidu` switch.
+pub fn provider_order(setting: Option<&str>, boidu_legacy_enabled: bool) -> Vec<(&'static str, bool)> {
+    let mut order: Vec<(&'static str, bool)> = Vec::with_capacity(PROVIDERS.len());
+    for token in setting.unwrap_or("").split(',') {
+        let token = token.trim();
+        let (raw, enabled) = match token.strip_prefix('-') {
+            Some(rest) => (rest.trim(), false),
+            None => (token, true),
+        };
+        let Some(id) = PROVIDERS.iter().copied().find(|id| id.eq_ignore_ascii_case(raw)) else {
+            continue;
+        };
+        if order.iter().any(|(seen, _)| *seen == id) {
+            continue;
+        }
+        order.push((id, enabled));
+    }
+    for id in PROVIDERS {
+        if !order.iter().any(|(seen, _)| *seen == id) {
+            order.push((id, id != "boidu" || boidu_legacy_enabled));
+        }
+    }
+    order
+}
+
+/// Canonical form of a provider order, as stored in `lyrics_providers`.
+pub fn provider_order_setting(order: &[(&str, bool)]) -> String {
+    order
+        .iter()
+        .map(|(id, enabled)| if *enabled { (*id).to_owned() } else { format!("-{id}") })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsProviderConfig {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsSourcesConfig {
+    pub providers: Vec<LyricsProviderConfig>,
+    /// Keep looking for word timing when a provider only has line timing.
+    pub prefer_words: bool,
+    /// The user saved an explicit order (`lyrics_providers` is set).
+    pub customized: bool,
+}
+
+pub const PROVIDERS_SETTING: &str = "lyrics_providers";
+pub const PREFER_WORDS_SETTING: &str = "lyrics_prefer_words";
+pub const BOIDU_LEGACY_SETTING: &str = "lyrics_boidu";
+pub const OFFSET_LIMIT_MS: i64 = 5000;
+
+pub fn offset_setting_key(video_id: &str) -> String {
+    format!("lyrics_offset:{video_id}")
+}
+
+/// Per-track timing offset, always inside `±OFFSET_LIMIT_MS`.
+pub fn clamp_offset(offset_ms: i64) -> i64 {
+    offset_ms.clamp(-OFFSET_LIMIT_MS, OFFSET_LIMIT_MS)
+}
+
+/// A stored offset value; garbage or missing reads as 0.
+pub fn parse_offset(raw: Option<&str>) -> i64 {
+    raw.and_then(|value| value.trim().parse::<i64>().ok())
+        .map(clamp_offset)
+        .unwrap_or(0)
+}
+
+pub fn sources_config(db: &crate::db::Db) -> LyricsSourcesConfig {
+    let setting = db
+        .get_setting(PROVIDERS_SETTING)
+        .filter(|value| !value.trim().is_empty());
+    let boidu_legacy = db.get_setting(BOIDU_LEGACY_SETTING).as_deref() != Some("false");
+    LyricsSourcesConfig {
+        providers: provider_order(setting.as_deref(), boidu_legacy)
+            .into_iter()
+            .map(|(id, enabled)| LyricsProviderConfig {
+                id: id.to_owned(),
+                name: provider_name(id).to_owned(),
+                kind: provider_kind(id).to_owned(),
+                enabled,
+            })
+            .collect(),
+        prefer_words: db.get_setting(PREFER_WORDS_SETTING).as_deref() != Some("false"),
+        customized: setting.is_some(),
+    }
+}
+
+/// `providers`: `Some("")` resets to the default order, `Some(order)` stores its canonical
+/// form, `None` leaves it alone. Same for `prefer_words`.
+pub fn set_sources_config(
+    db: &crate::db::Db,
+    providers: Option<&str>,
+    prefer_words: Option<bool>,
+) -> LyricsSourcesConfig {
+    if let Some(providers) = providers {
+        if providers.trim().is_empty() {
+            db.delete_setting(PROVIDERS_SETTING);
+        } else {
+            let boidu_legacy = db.get_setting(BOIDU_LEGACY_SETTING).as_deref() != Some("false");
+            let order = provider_order(Some(providers), boidu_legacy);
+            db.set_setting(PROVIDERS_SETTING, &provider_order_setting(&order));
+        }
+    }
+    if let Some(prefer_words) = prefer_words {
+        db.set_setting(PREFER_WORDS_SETTING, if prefer_words { "true" } else { "false" });
+    }
+    sources_config(db)
+}
+
+/// Title as a search engine wants it: no `| channel` tail, no bracketed asides
+/// (`(Official Video)`, `[MV]`, `「…」`, `【…】`, nested too), single spaces.
+pub fn search_title(title: &str) -> String {
+    let head = title.split('|').next().unwrap_or("");
+    let mut closers: Vec<char> = Vec::new();
+    let mut out = String::with_capacity(head.len());
+    for character in head.chars() {
+        let closer = match character {
+            '(' => Some(')'),
+            '[' => Some(']'),
+            '「' => Some('」'),
+            '【' => Some('】'),
+            _ => None,
+        };
+        if let Some(closer) = closer {
+            closers.push(closer);
+            out.push(' ');
+        } else if closers.last() == Some(&character) {
+            closers.pop();
+        } else if closers.is_empty() && !matches!(character, ')' | ']' | '」' | '】') {
+            out.push(character);
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// How long the auto walk waits between launching consecutive providers.
+pub(crate) const STAGGER: Duration = Duration::from_millis(300);
+/// Hard ceiling on a single provider, request chain included.
+pub(crate) const PROVIDER_BUDGET: Duration = Duration::from_secs(10);
+
+/// Spawned provider tasks die with the walk that started them (settled, or the caller gave up).
+pub(crate) struct AbortOnDrop<T>(pub std::collections::VecDeque<(&'static str, tokio::task::JoinHandle<T>)>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        for (_, handle) in &self.0 {
+            handle.abort();
+        }
+    }
+}
+
+/// Launch `providers` staggered by `STAGGER`, each bounded by `PROVIDER_BUDGET`. The caller
+/// awaits them in order (priority) and drops the guard to cancel the rest.
+pub(crate) fn launch_staggered<T, F, Fut>(providers: &[&'static str], run: F) -> AbortOnDrop<Result<T, ()>>
+where
+    T: Send + 'static,
+    F: Fn(&'static str) -> Fut,
+    Fut: std::future::Future<Output = Result<T, ()>> + Send + 'static,
+{
+    let mut handles = std::collections::VecDeque::with_capacity(providers.len());
+    for (slot, id) in providers.iter().copied().enumerate() {
+        let delay = STAGGER * slot as u32;
+        let future = run(id);
+        handles.push_back((
+            id,
+            tokio::spawn(async move {
+                if !delay.is_zero() {
+                    tokio::time::sleep(delay).await;
+                }
+                tokio::time::timeout(PROVIDER_BUDGET, future)
+                    .await
+                    .unwrap_or(Err(()))
+            }),
+        ));
+    }
+    AbortOnDrop(handles)
 }
 
 /// `LIMUSIC_LYRICS_ONLY=<boidu|lyricsplus|netease|qq|kugou>` pins the chain to that one provider and bypasses
@@ -122,19 +353,32 @@ pub async fn get_lyrics(state: &LyricsContext<'_>, req: LyricsRequest) -> Option
 /// was known (LRCLIB matching is loose without it and lands on wrong *cuts* of the song, lyrics
 /// seconds off the audio) AND some provider answered definitively (found / not-found) rather
 /// than merely erroring (offline must not poison the cache with a 24h "no lyrics").
+///
+/// Providers run in the user's order (`lyrics_providers`), launched `STAGGER` apart and each
+/// bounded by `PROVIDER_BUDGET`; results are taken in priority order and the walk stops at the
+/// first one that settles (instrumental, or synced — with words when `lyrics_prefer_words`).
 async fn fetch(state: &LyricsContext<'_>, mut req: LyricsRequest) -> (Option<Lyrics>, bool) {
-    let mut definitive = false;
+    let local = crate::local::is_local_song(&req.video_id);
+    let boidu_legacy = state.db.get_setting(BOIDU_LEGACY_SETTING).as_deref() != Some("false");
+    let order = provider_order(
+        state
+            .db
+            .get_setting(PROVIDERS_SETTING)
+            .as_deref()
+            .filter(|value| !value.trim().is_empty()),
+        boidu_legacy,
+    );
+    let prefer_words = state.db.get_setting(PREFER_WORDS_SETTING).as_deref() != Some("false");
+    let youtube_wanted = order.iter().any(|(id, enabled)| *id == "youtube" && *enabled);
 
     // 0. `next()` up front: it carries the lyrics browseId AND — via its seed item — the exact
     //    length of the cut this videoId plays. The queue item often has no duration (card plays;
     //    stream-cache replays skip /player entirely), and duration is what keeps LRCLIB from
     //    matching a differently-timed cut, so resolve it here where it's always available.
     //    A local file has no videoId to ask about — its duration came off the file itself, and
-    //    YouTube has no lyrics browseId for it. Skip straight to LRCLIB (title + artist), which is
-    //    the only provider that can answer for it anyway.
-    let next = if crate::local::is_local_song(&req.video_id) {
-        None
-    } else {
+    //    YouTube has no lyrics browseId for it.
+    let needs_next = !local && ((youtube_wanted && !req.searched) || req.duration.is_none());
+    let next = if needs_next {
         match state
             .it
             .next(
@@ -150,127 +394,78 @@ async fn fetch(state: &LyricsContext<'_>, mut req: LyricsRequest) -> (Option<Lyr
                 None
             }
         }
+    } else {
+        None
     };
-    let browse_id = next.as_ref().and_then(|n| n.lyrics_browse_id.clone());
+    // A searched lyric is about the text the user typed, not this video's own lyrics tab.
+    let browse_id = next
+        .as_ref()
+        .filter(|_| !req.searched)
+        .and_then(|n| n.lyrics_browse_id.clone());
     if req.duration.is_none() {
         req.duration = next.as_ref().and_then(|n| {
             let item = n.items.iter().find(|i| i.video_id == req.video_id)?;
             duration_str_secs(item.duration.as_deref()?)
         });
     }
-    let req = &req;
 
     // Pinned to one provider: run it alone and report whatever it says, hit or miss, so a silent
     // fallthrough to LRCLIB can't be mistaken for the pinned provider working. Sits below the
     // duration lookup above on purpose, so the match tightening gets exercised too.
     if let Some(only) = forced_provider() {
-        let hit = match only.as_str() {
-            "boidu" => boidu_get(req).await,
-            "lyricsplus" => lyricsplus_get(req).await,
-            "netease" => netease_get(req).await,
-            "qq" => qqmusic_get(req).await,
-            "kugou" => kugou_get(req).await,
-            other => {
-                tracing::warn!(provider = other, "LIMUSIC_LYRICS_ONLY: unknown provider");
-                Ok(None)
-            }
+        let Some(id) = PROVIDERS.iter().copied().find(|id| *id == only) else {
+            tracing::warn!(provider = %only, "LIMUSIC_LYRICS_ONLY: unknown provider");
+            return (None, false);
         };
+        let yt = youtube_source(state, browse_id.clone());
+        let hit = classic_provider(id, std::sync::Arc::new(req), yt).await;
         match &hit {
-            Ok(Some(l)) => tracing::info!(provider = only, lines = l.lines.len(), "pinned: hit"),
-            Ok(None) => tracing::info!(provider = only, "pinned: no lyrics"),
-            Err(e) => tracing::warn!(provider = only, error = %e, "pinned: failed"),
+            Ok(Some(l)) => tracing::info!(provider = id, lines = l.lines.len(), "pinned: hit"),
+            Ok(None) => tracing::info!(provider = id, "pinned: no lyrics"),
+            Err(()) => tracing::warn!(provider = id, "pinned: failed"),
         }
         return (hit.ok().flatten(), false);
     }
 
-    // Quality wins; provider order breaks ties. Hold lines/plain while seeking words.
-    let mut best = None;
+    let enabled: Vec<&'static str> = order
+        .iter()
+        .filter(|(id, enabled)| *enabled && (*id != "youtube" || browse_id.is_some()))
+        .map(|(id, _)| *id)
+        .collect();
+    let duration_known = req.duration.is_some();
+    let shared = std::sync::Arc::new(req);
+    let yt = youtube_source(state, browse_id.clone());
+    let mut tasks = launch_staggered(&enabled, |id| classic_provider(id, shared.clone(), yt.clone()));
+
+    // Quality wins; provider order breaks ties. Hold lines/plain while seeking better.
+    let mut best: Option<Lyrics> = None;
     let mut provider_failed = false;
-    for provider in ["lyricsplus", "boidu", "netease", "qq", "kugou"] {
-        if provider == "boidu" && state.db.get_setting("lyrics_boidu").as_deref() == Some("false") { continue; }
-        let result = match provider {
-            "lyricsplus" => lyricsplus_get(req).await,
-            "boidu" => boidu_get(req).await,
-            "netease" => netease_get(req).await,
-            "qq" => qqmusic_get(req).await,
-            _ => kugou_get(req).await,
-        };
-        match result {
-            Ok(Some(hit)) => {
-                if lyric_quality(&hit) >= 2 { return (Some(hit), req.duration.is_some()); }
-                if best.as_ref().is_none_or(|old| lyric_quality(&hit) > lyric_quality(old)) { best = Some(hit); }
+    let mut definitive = next.is_some(); // a next() answer with no lyrics tab IS "YT has no lyrics"
+    while let Some((_, handle)) = tasks.0.pop_front() {
+        match handle.await.unwrap_or(Err(())) {
+            Ok(Some(mut hit)) => {
+                definitive = true;
+                unsync_flat(&mut hit);
+                if classic_settles(&hit, prefer_words) {
+                    drop(tasks);
+                    return (Some(hit), duration_known);
+                }
+                if best.as_ref().is_none_or(|old| lyric_quality(&hit) > lyric_quality(old)) {
+                    best = Some(hit);
+                }
             }
-            Ok(None) => {},
-            Err(_) => provider_failed = true,
+            Ok(None) => definitive = true,
+            Err(()) => provider_failed = true,
         }
     }
-    if best.as_ref().is_some_and(|hit| hit.synced) {
-        return (best, req.duration.is_some() && !provider_failed);
+    drop(tasks);
+    if best.is_some() {
+        return (best, duration_known && !provider_failed);
     }
 
-    // 3. LRCLIB exact match.
-    let lr = lrclib_get(req).await;
-    if let Ok(hit) = &lr {
-        definitive = true;
-        if let Some(l) = hit.as_ref().and_then(lrclib_to_lyrics) {
-            if l.synced || l.instrumental {
-                return (Some(l), req.duration.is_some());
-            }
-        }
-    }
-
-    // 4. YouTube Music timed lyrics.
-    if next.is_some() {
-        definitive = true; // a next() answer with no lyrics tab IS "YT has no lyrics"
-    }
-    if let (Some(bid), Some(client)) = (
-        &browse_id,
-        state.clients.get(innertube::LYRICS_TIMED_CLIENT),
-    ) {
-        match state.it.lyrics_timed(client, bid).await {
-            Ok(lines) if !lines.is_empty() => {
-                return (
-                    Some(Lyrics {
-                        source: "YouTube Music".into(),
-                        synced: true,
-                        instrumental: false,
-                        lines: lines
-                            .into_iter()
-                            .map(|l| LyricLine::simple(Some(l.time_ms), l.text))
-                            .collect(),
-                    }),
-                    true,
-                );
-            }
-            Ok(_) => {}
-            Err(e) => tracing::debug!(error = %e, "lyrics: timed browse failed"),
-        }
-    }
-
-    // 8. LRCLIB fuzzy search — a synced fuzzy match still beats any plain text, so it outranks
-    //    the plain tier below. (YT lyrics are region-licensed and can be entirely absent.)
-    let searched = lrclib_search(req).await;
-    if let Ok(hit) = &searched {
-        definitive = true;
-        if let Some(l) = hit.as_ref().and_then(lrclib_to_lyrics).filter(|l| l.synced) {
-            return (Some(l), req.duration.is_some());
-        }
-    }
-
-    // --- plain tier -------------------------------------------------------------------------
-
-    if best.is_some() { return (best, req.duration.is_some() && !provider_failed); }
-
-    // 9a. Plain from LRCLIB's exact match.
-    if let Ok(Some(hit)) = &lr {
-        if let Some(l) = plain_from_text(hit.plain_lyrics.as_deref(), "LRCLIB") {
-            return (Some(l), req.duration.is_some());
-        }
-    }
-
-    // 9b. Plain from YT (WEB_REMIX).
-    if let Some(bid) = &browse_id {
-        if let Some(client) = state.clients.get(innertube::METADATA_CLIENT) {
+    // --- plain tier: YouTube's WEB_REMIX plain lyrics -----------------------------------------
+    if youtube_wanted {
+        if let (Some(bid), Some(client)) = (&browse_id, state.clients.get(innertube::METADATA_CLIENT)) {
             match state.it.lyrics_plain(client, bid).await {
                 Ok(Some(p)) => {
                     // Footer is YT's own attribution ("Source: Musixmatch") — surface it.
@@ -285,14 +480,84 @@ async fn fetch(state: &LyricsContext<'_>, mut req: LyricsRequest) -> (Option<Lyr
         }
     }
 
-    // 9c. Plain from the fuzzy search.
-    if let Ok(Some(hit)) = &searched {
-        if let Some(l) = lrclib_to_lyrics(hit) {
-            return (Some(l), req.duration.is_some());
-        }
-    }
-
     (None, definitive && !provider_failed)
+}
+
+/// Owned handles for the YouTube Music provider, so it can run in a spawned task.
+#[derive(Clone)]
+struct YoutubeSource {
+    it: innertube::InnerTube,
+    timed: innertube::YouTubeClient,
+    browse_id: String,
+}
+
+fn youtube_source(state: &LyricsContext<'_>, browse_id: Option<String>) -> Option<YoutubeSource> {
+    Some(YoutubeSource {
+        it: state.it.clone(),
+        timed: state.clients.get(innertube::LYRICS_TIMED_CLIENT)?.clone(),
+        browse_id: browse_id?,
+    })
+}
+
+/// `settles` for the classic records: nothing later in the walk can do better.
+fn classic_settles(hit: &Lyrics, prefer_words: bool) -> bool {
+    hit.instrumental || (hit.synced && (lyric_quality(hit) >= 2 || !prefer_words))
+}
+
+/// One classic provider, collapsed to `Err(())` on transport trouble.
+async fn classic_provider(
+    id: &'static str,
+    req: std::sync::Arc<LyricsRequest>,
+    yt: Option<YoutubeSource>,
+) -> Result<Option<Lyrics>, ()> {
+    let req = req.as_ref();
+    match id {
+        "unison" => unison_get(req).await.map_err(|_| ()),
+        "lyricsplus" => lyricsplus_get(req).await.map_err(|_| ()),
+        "lrcred" => lrcred_get(req).await.map_err(|_| ()),
+        "boidu" => boidu_get(req).await.map_err(|_| ()),
+        "lrclib" => lrclib_best(req).await,
+        "youtube" => {
+            let Some(yt) = yt else { return Ok(None) };
+            match yt.it.lyrics_timed(&yt.timed, &yt.browse_id).await {
+                Ok(lines) if !lines.is_empty() => Ok(from_parsed(
+                    "YouTube Music",
+                    lines
+                        .into_iter()
+                        .map(|l| LyricLine::simple(Some(l.time_ms), l.text))
+                        .collect(),
+                )),
+                Ok(_) => Ok(None),
+                Err(e) => {
+                    tracing::debug!(error = %e, "lyrics: timed browse failed");
+                    Err(())
+                }
+            }
+        }
+        "netease" => netease_get(req).await.map_err(|_| ()),
+        "qq" => qqmusic_get(req).await.map_err(|_| ()),
+        "kugou" => kugou_get(req).await.map_err(|_| ()),
+        _ => Ok(None),
+    }
+}
+
+/// LRCLIB as one provider: exact match, then the fuzzy search; synced/instrumental first,
+/// then whichever plain text either produced.
+async fn lrclib_best(req: &LyricsRequest) -> Result<Option<Lyrics>, ()> {
+    let exact = lrclib_get(req).await;
+    let exact_lyrics = exact.as_ref().ok().and_then(|hit| hit.as_ref().and_then(lrclib_to_lyrics));
+    if exact_lyrics.as_ref().is_some_and(|l| l.synced || l.instrumental) {
+        return Ok(exact_lyrics);
+    }
+    let searched = lrclib_search(req).await;
+    let searched_lyrics = searched.as_ref().ok().and_then(|hit| hit.as_ref().and_then(lrclib_to_lyrics));
+    if searched_lyrics.as_ref().is_some_and(|l| l.synced) {
+        return Ok(searched_lyrics);
+    }
+    if exact.is_err() && searched.is_err() {
+        return Err(());
+    }
+    Ok(exact_lyrics.or(searched_lyrics))
 }
 
 // --- LRCLIB (https://lrclib.net/docs) -------------------------------------------------------
@@ -315,7 +580,7 @@ fn synced_boidu_or_hold_plain(hit: Lyrics, plain: &mut Option<Lyrics>) -> Option
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LrclibTrack {
+pub(super) struct LrclibTrack {
     #[serde(default)]
     instrumental: bool,
     #[serde(default)]
@@ -364,7 +629,12 @@ async fn lrclib_get(req: &LyricsRequest) -> Result<Option<LrclibTrack>, reqwest:
 
 /// `/api/search`: fuzzy fallback. Prefers a synced candidate whose duration is within ±5s of
 /// ours (when known); returns the best or `Ok(None)`.
-async fn lrclib_search(req: &LyricsRequest) -> Result<Option<LrclibTrack>, reqwest::Error> {
+///
+/// When the structured search has no synced hit and our length is known, a free-text query on
+/// the cleaned title (`search_title`) follows — with the artists, then alone. Video titles carry
+/// "(Official Video)" or "| Channel" tails the structured search never matches; the duration
+/// window keeps the looser query from landing on another song.
+pub(super) async fn lrclib_search(req: &LyricsRequest) -> Result<Option<LrclibTrack>, reqwest::Error> {
     let q = [
         ("track_name", req.title.as_str()),
         ("artist_name", req.artists.as_str()),
@@ -377,12 +647,48 @@ async fn lrclib_search(req: &LyricsRequest) -> Result<Option<LrclibTrack>, reqwe
         .json()
         .await?;
     let ours = req.duration.filter(|d| *d > 0.0);
+    let (synced, plain) = pick_lrclib(list, ours);
+    if synced.is_some() {
+        return Ok(synced);
+    }
+    let clean = search_title(&req.title);
+    if ours.is_some() && !clean.is_empty() {
+        let artists = req.artists.trim();
+        let mut queries = Vec::new();
+        if !artists.is_empty() {
+            queries.push(format!("{clean} {artists}"));
+        }
+        queries.push(clean.clone());
+        for query in queries {
+            let list: Vec<LrclibTrack> = match get(format!("{LRCLIB_ROOT}/search"))
+                .query(&[("q", query.as_str())])
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+            {
+                Ok(response) => response.json().await.unwrap_or_default(),
+                Err(e) => {
+                    tracing::debug!(error = %e, "lyrics: LRCLIB free-text search failed");
+                    continue;
+                }
+            };
+            if let (Some(hit), _) = pick_lrclib(list, ours) {
+                return Ok(Some(hit));
+            }
+        }
+    }
+    Ok(plain)
+}
+
+/// Best synced candidate (closest length) and the first plain one inside the ±5s window.
+/// With no length of ours every candidate is "close".
+fn pick_lrclib(list: Vec<LrclibTrack>, ours: Option<f64>) -> (Option<LrclibTrack>, Option<LrclibTrack>) {
     // Distance from our track's length; unknown-length candidates rank last but aren't excluded.
     let dist = |t: &LrclibTrack| match (ours, t.duration) {
         (Some(a), Some(b)) => (a - b).abs(),
         _ => f64::INFINITY,
     };
-    let close = |t: &LrclibTrack| ours.is_none() || dist(t) <= 5.0;
+    let close = |t: &LrclibTrack| ours.is_none() || dist(t) <= MATCH_TOLERANCE_SECS;
     let synced = |t: &LrclibTrack| {
         t.synced_lyrics
             .as_deref()
@@ -405,7 +711,7 @@ async fn lrclib_search(req: &LyricsRequest) -> Result<Option<LrclibTrack>, reqwe
             best_plain = Some(t);
         }
     }
-    Ok(best_synced.map(|(_, t)| t).or(best_plain))
+    (best_synced.map(|(_, t)| t), best_plain)
 }
 
 /// Best `Lyrics` an LRCLIB track yields: instrumental > synced > plain > nothing.
@@ -460,13 +766,53 @@ fn from_parsed(source: &str, lines: Vec<LyricLine>) -> Option<Lyrics> {
     if lines.is_empty() {
         return None;
     }
-    Some(Lyrics {
+    let mut lyrics = Lyrics {
         source: source.to_owned(),
         // Any cue at all: an LRC with untimed credit or stanza lines is still a synced lyric.
         synced: lines.iter().any(|l| l.time_ms.is_some()),
         instrumental: false,
         lines,
-    })
+    };
+    unsync_flat(&mut lyrics);
+    Some(lyrics)
+}
+
+/// Every cue in the lyric — line starts and word starts — is the same instant, across more
+/// than one timed line: a provider sent untimed text dressed up as synced (all lines at 0).
+/// Takes each line's cues (line start, then word starts).
+pub(crate) fn is_flat<L, C>(lines: L) -> bool
+where
+    L: IntoIterator<Item = C>,
+    C: IntoIterator<Item = u64>,
+{
+    let mut first = None;
+    let mut timed_lines = 0;
+    for cues in lines {
+        let mut timed = false;
+        for cue in cues {
+            timed = true;
+            match first {
+                None => first = Some(cue),
+                Some(first) if first != cue => return false,
+                Some(_) => {}
+            }
+        }
+        timed_lines += usize::from(timed);
+    }
+    timed_lines > 1
+}
+
+/// Shown as synced, a flat lyric never scrolls and its last line stays lit; read it as plain
+/// text instead, which also keeps it from stopping the provider walk.
+pub(crate) fn unsync_flat(lyrics: &mut Lyrics) {
+    if lyrics.synced && flat_cues(&lyrics.lines) {
+        lyrics.synced = false;
+        for line in &mut lyrics.lines {
+            line.time_ms = None;
+            line.end_time_ms = None;
+            line.words = None;
+        }
+    }
 }
 
 // --- LRC parsing ----------------------------------------------------------------------------
@@ -609,46 +955,103 @@ async fn boidu_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error
 const LYRICSPLUS_URL: &str = "https://lyricsplus.binimum.org/v2/lyrics/get";
 
 #[derive(Debug, Deserialize)]
-struct Kpoe {
+pub(super) struct Kpoe {
     /// "Word" when the syllables carry their own timings, "Line" when only lines do.
     #[serde(rename = "type", default)]
-    kind: String,
+    pub(super) kind: String,
     #[serde(default)]
-    metadata: KpoeMeta,
+    pub(super) metadata: KpoeMeta,
     #[serde(default)]
-    lyrics: Vec<KpoeLine>,
+    pub(super) lyrics: Vec<KpoeLine>,
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct KpoeMeta {
+pub(super) struct KpoeMeta {
     /// "3:53.713": the length of the song it matched.
     #[serde(rename = "totalDuration")]
-    total_duration: Option<String>,
+    pub(super) total_duration: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-struct KpoeLine {
-    time: f64,
-    duration: f64,
+pub(super) struct KpoeLine {
+    pub(super) time: f64,
+    pub(super) duration: f64,
     #[serde(default)]
-    text: String,
+    pub(super) text: String,
     #[serde(default)]
-    syllabus: Vec<KpoeSyllable>,
+    pub(super) syllabus: Vec<KpoeSyllable>,
+    /// `{ singer: "v1", songPart: "Chorus", key: "L1" }`. Kept loose: a shape change here must
+    /// not cost the whole lyric.
+    #[serde(default)]
+    pub(super) element: Option<serde_json::Value>,
+    #[serde(default)]
+    pub(super) singer: Option<serde_json::Value>,
+    #[serde(default)]
+    pub(super) agent: Option<serde_json::Value>,
+    /// Romanization: `{ text, syllabus }`.
+    #[serde(default)]
+    pub(super) transliteration: Option<serde_json::Value>,
 }
 
-#[derive(Debug, Deserialize)]
-struct KpoeSyllable {
-    time: f64,
-    duration: f64,
+#[derive(Debug, Clone, Deserialize)]
+pub(super) struct KpoeSyllable {
+    pub(super) time: f64,
+    pub(super) duration: f64,
     #[serde(default)]
-    text: String,
+    pub(super) text: String,
+    /// Backing vocal ("(oh)") sung over the lead in the same line.
+    #[serde(rename = "isBackground", default, deserialize_with = "lenient_bool")]
+    pub(super) is_background: bool,
 }
 
-/// Shared with the detailed pipeline, so both see the same duration check and
-/// the same "all lines at one cue is plain, not synced" correction.
-pub(super) async fn lyricsplus_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error> {
+#[derive(Debug, Clone, Deserialize)]
+pub(super) struct KpoeReading {
+    #[serde(default)]
+    pub(super) text: String,
+    #[serde(default)]
+    pub(super) syllabus: Vec<KpoeSyllable>,
+}
+
+/// `true`/`false`, `null` (false) or anything else (false), never a parse failure.
+fn lenient_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_bool().unwrap_or(false))
+}
+
+fn json_text(value: Option<&serde_json::Value>) -> Option<String> {
+    value
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+impl KpoeLine {
+    /// The singer id (`"v1"`, `"v2"`, `"v1000"`): `element.singer`, then top-level fields.
+    pub(super) fn agent(&self) -> Option<String> {
+        json_text(self.element.as_ref().and_then(|element| element.get("singer")))
+            .or_else(|| json_text(self.singer.as_ref()))
+            .or_else(|| json_text(self.agent.as_ref()))
+    }
+
+    pub(super) fn song_part(&self) -> Option<String> {
+        json_text(self.element.as_ref().and_then(|element| element.get("songPart")))
+    }
+
+    /// Romanization, unless it only repeats the line.
+    pub(super) fn reading(&self) -> Option<KpoeReading> {
+        let reading: KpoeReading = serde_json::from_value(self.transliteration.clone()?).ok()?;
+        let text = reading.text.trim();
+        (!text.is_empty() && text != self.text.trim()).then_some(reading)
+    }
+}
+
+/// Shared with the detailed pipeline. LyricsPlus searches Apple Music by text, so the video
+/// title's "(Official Video)" / "| Channel" asides only cost it matches.
+pub(super) async fn lyricsplus_fetch(req: &LyricsRequest) -> Result<Option<Kpoe>, reqwest::Error> {
+    let clean = search_title(&req.title);
     let mut q: Vec<(&str, String)> = vec![
-        ("title", req.title.clone()),
+        ("title", if clean.is_empty() { req.title.clone() } else { clean }),
         ("artist", req.artists.clone()),
     ];
     if let Some(album) = &req.album {
@@ -668,8 +1071,15 @@ pub(super) async fn lyricsplus_get(req: &LyricsRequest) -> Result<Option<Lyrics>
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
-    let k: Kpoe = resp.error_for_status()?.json().await?;
-    let hit = kpoe_to_lyrics(k, req.duration);
+    Ok(Some(resp.error_for_status()?.json().await?))
+}
+
+/// Shared with the detailed pipeline, so both see the same duration check and
+/// the same "all lines at one cue is plain, not synced" correction.
+pub(super) async fn lyricsplus_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error> {
+    let hit = lyricsplus_fetch(req)
+        .await?
+        .and_then(|k| kpoe_to_lyrics(k, req.duration));
     match &hit {
         Some(l) => tracing::debug!(
             count = l.lines.len(),
@@ -681,23 +1091,188 @@ pub(super) async fn lyricsplus_get(req: &LyricsRequest) -> Result<Option<Lyrics>
     Ok(hit)
 }
 
-/// KPOE into our lines, or `None` when it matched some other song. Its
-/// search strays (upstream's example: a 188s track came back as a 146s
-/// namesake), so the length has to agree within the same tolerance the
-/// catalogues below get.
-fn kpoe_to_lyrics(k: Kpoe, ours: Option<f64>) -> Option<Lyrics> {
+/// Whether a KPOE answer is for the cut we play. Its search strays (upstream's example: a 188s
+/// track came back as a 146s namesake), so the length has to agree within the same tolerance
+/// the catalogues below get.
+pub(super) fn kpoe_matches(k: &Kpoe, ours: Option<f64>) -> bool {
     let theirs = k
         .metadata
         .total_duration
         .as_deref()
         .and_then(parse_clock_seconds);
-    if let (Some(a), Some(b)) = (ours.filter(|d| *d > 0.0), theirs) {
-        if (a - b).abs() > MATCH_TOLERANCE_SECS {
-            return None;
+    match (ours.filter(|d| *d > 0.0), theirs) {
+        (Some(a), Some(b)) => (a - b).abs() <= MATCH_TOLERANCE_SECS,
+        _ => true,
+    }
+}
+
+// --- Unison (Better Lyrics' aggregate: https://unison.betterlyrics.org) ---------------------
+
+/// Side B's own identity, for the APIs that ask integrations to name themselves.
+pub(super) const SIDEB_UA: &str = concat!(
+    "SideB/",
+    env!("CARGO_PKG_VERSION"),
+    " (https://github.com/SimoHypers/sideb)"
+);
+const UNISON_URL: &str = "https://unison.betterlyrics.org/lyrics";
+const LRCRED_ROOT: &str = "https://lrc.red";
+
+#[derive(Debug, Deserialize)]
+pub(super) struct UnisonResponse {
+    #[serde(default)]
+    pub(super) data: Option<UnisonData>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(super) struct UnisonData {
+    #[serde(default)]
+    pub(super) lyrics: String,
+    /// `"plain"`, or a timed format (TTML, LRC, …) parsed by content.
+    #[serde(default)]
+    pub(super) format: String,
+}
+
+/// A YouTube videoId identifies the exact recording, so Unison is asked by it — unless the user
+/// searched by hand (the videoId is not what they asked about) or the track is a local file.
+pub(super) fn unison_query(req: &LyricsRequest) -> Vec<(&'static str, String)> {
+    if !req.searched && !crate::local::is_local_song(&req.video_id) {
+        return vec![("v", req.video_id.clone())];
+    }
+    let mut query = vec![("song", req.title.clone()), ("artist", req.artists.clone())];
+    if let Some(duration) = req.duration.filter(|d| d.is_finite() && *d > 0.0) {
+        query.push(("duration", format!("{}", duration.round() as i64)));
+    }
+    query
+}
+
+pub(super) async fn unison_fetch(req: &LyricsRequest) -> Result<Option<UnisonData>, reqwest::Error> {
+    let resp = crate::http::client()
+        .get(UNISON_URL)
+        .query(&unison_query(req))
+        .header("User-Agent", SIDEB_UA)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let body: UnisonResponse = resp.error_for_status()?.json().await?;
+    Ok(body.data.filter(|data| !data.lyrics.trim().is_empty()))
+}
+
+fn unison_to_lyrics(data: &UnisonData) -> Option<Lyrics> {
+    if data.format.eq_ignore_ascii_case("plain") {
+        return plain_from_text(Some(&data.lyrics), "Unison");
+    }
+    from_parsed("Unison", parse_lrc_or_ttml(&data.lyrics))
+}
+
+pub(super) async fn unison_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error> {
+    Ok(unison_fetch(req).await?.as_ref().and_then(unison_to_lyrics))
+}
+
+// --- Lrc.Red (https://lrc.red) ---------------------------------------------------------------
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct LrcRedSearch {
+    #[serde(default)]
+    pub(super) hits: Vec<LrcRedHit>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(super) struct LrcRedHit {
+    #[serde(default)]
+    pub(super) isrc: Option<String>,
+    #[serde(default)]
+    pub(super) duration: Option<serde_json::Value>,
+}
+
+impl LrcRedHit {
+    /// Length in seconds. A number past 10 000 can only be milliseconds.
+    fn seconds(&self) -> Option<f64> {
+        let value = self.duration.as_ref()?;
+        let number = value
+            .as_f64()
+            .or_else(|| value.as_str()?.trim().parse().ok())
+            .filter(|d: &f64| d.is_finite() && *d > 0.0)?;
+        Some(if number > 10_000.0 { number / 1000.0 } else { number })
+    }
+}
+
+/// The hit (with an ISRC) closest in length to ours, inside the ±5s window.
+pub(super) fn lrcred_pick(search: &LrcRedSearch, ours: Option<f64>) -> Option<String> {
+    let hits: Vec<&LrcRedHit> = search
+        .hits
+        .iter()
+        .filter(|hit| hit.isrc.as_deref().is_some_and(|isrc| !isrc.trim().is_empty()))
+        .collect();
+    best_by_duration(ours, &hits, |hit| hit.seconds())
+        .and_then(|hit| hit.isrc.as_deref())
+        .map(|isrc| isrc.trim().to_owned())
+}
+
+async fn lrcred_search(query: &str) -> Result<LrcRedSearch, reqwest::Error> {
+    crate::http::client()
+        .get(format!("{LRCRED_ROOT}/search.json"))
+        .query(&[("q", query)])
+        .header("User-Agent", SIDEB_UA)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await
+}
+
+/// The raw (e)LRC Lrc.Red holds for this track, or `Ok(None)` when it has none.
+pub(super) async fn lrcred_fetch(req: &LyricsRequest) -> Result<Option<String>, reqwest::Error> {
+    let artists = req.artists.trim();
+    let query = |title: &str| {
+        if artists.is_empty() {
+            title.trim().to_owned()
+        } else {
+            format!("{} {artists}", title.trim())
+        }
+    };
+    let mut isrc = lrcred_pick(&lrcred_search(&query(&req.title)).await?, req.duration);
+    if isrc.is_none() && req.duration.is_some_and(|d| d > 0.0) {
+        let clean = search_title(&req.title);
+        if !clean.is_empty() && clean != req.title {
+            isrc = lrcred_pick(&lrcred_search(&query(&clean)).await?, req.duration);
         }
     }
+    let Some(isrc) = isrc else {
+        return Ok(None);
+    };
+    let resp = crate::http::client()
+        .get(format!("{LRCRED_ROOT}/s/{}.lrc", urlencoding::encode(&isrc)))
+        .header("User-Agent", SIDEB_UA)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let text = resp.error_for_status()?.text().await?;
+    Ok((!text.trim().is_empty()).then_some(text))
+}
+
+pub(super) async fn lrcred_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error> {
+    Ok(lrcred_fetch(req)
+        .await?
+        .and_then(|text| from_parsed("Lrc.Red", parse_lrc_or_ttml(&text))))
+}
+
+/// KPOE into our lines, or `None` when it matched some other song. Its
+/// search strays (upstream's example: a 188s track came back as a 146s
+/// namesake), so the length has to agree within the same tolerance the
+/// catalogues below get.
+fn kpoe_to_lyrics(k: Kpoe, ours: Option<f64>) -> Option<Lyrics> {
+    if !kpoe_matches(&k, ours) {
+        return None;
+    }
     let word_timed = k.kind == "Word";
-    let mut lines: Vec<LyricLine> = k
+    let lines: Vec<LyricLine> = k
         .lyrics
         .into_iter()
         .map(|l| {
@@ -720,28 +1295,17 @@ fn kpoe_to_lyrics(k: Kpoe, ours: Option<f64>) -> Option<Lyrics> {
             }
         })
         .collect();
-    // Apple sends some untimed lyrics with every line at 0 labelled "Word".
-    // Shown as synced, the panel never scrolls and the last line stays lit.
-    if flat_cues(&lines) {
-        for line in &mut lines {
-            line.time_ms = None;
-            line.end_time_ms = None;
-            line.words = None;
-        }
-    }
+    // Apple sends some untimed lyrics with every line at 0 labelled "Word";
+    // `from_parsed` reads those as plain text.
     from_parsed("LyricsPlus", lines)
 }
 
 fn flat_cues(lines: &[LyricLine]) -> bool {
-    let mut cues = lines.iter().flat_map(|line| {
+    is_flat(lines.iter().map(|line| {
         line.time_ms
             .into_iter()
             .chain(line.words.iter().flatten().map(|word| word.start_ms))
-    });
-    let Some(first) = cues.next() else {
-        return false;
-    };
-    cues.all(|cue| cue == first)
+    }))
 }
 
 /// `"3:53.713"` / `"1:02:03"` → seconds.
@@ -1618,9 +2182,13 @@ mod tests {
             artists: "Ed Sheeran".into(),
             album: None,
             duration: Some(233.0),
+            // A fake videoId: make Unison search by text like every other provider.
+            searched: true,
         };
         let mut alive = 0;
         for (name, hit) in [
+            ("Unison", unison_get(&req).await),
+            ("Lrc.Red", lrcred_get(&req).await),
             ("Boidu", boidu_get(&req).await),
             ("LyricsPlus", lyricsplus_get(&req).await),
             ("Netease Cloud Music", netease_get(&req).await),
@@ -1666,5 +2234,232 @@ mod source_priority_tests {
         assert_eq!(lyric_quality(&hit), 2);
         hit.instrumental = true;
         assert_eq!(lyric_quality(&hit), 3);
+    }
+}
+
+#[cfg(test)]
+mod engine_v2_tests {
+    use super::*;
+
+    fn request(video_id: &str, searched: bool) -> LyricsRequest {
+        LyricsRequest {
+            video_id: video_id.into(),
+            title: "Song (Official Video) | Channel".into(),
+            artists: "Artist".into(),
+            album: None,
+            duration: Some(200.4),
+            searched,
+        }
+    }
+
+    #[test]
+    fn provider_catalogue_names_and_kinds() {
+        assert_eq!(PROVIDERS.len(), 9);
+        for id in PROVIDERS {
+            assert!(!provider_name(id).is_empty(), "{id}");
+        }
+        assert_eq!(provider_name("lrcred"), "Lrc.Red");
+        assert_eq!(provider_name("youtube"), "YouTube Music");
+        assert_eq!(provider_name("qq"), "QQ Music");
+        for id in ["unison", "lyricsplus", "lrcred", "boidu"] {
+            assert_eq!(provider_kind(id), "words");
+        }
+        for id in ["lrclib", "youtube", "netease", "qq", "kugou"] {
+            assert_eq!(provider_kind(id), "synced");
+        }
+    }
+
+    #[test]
+    fn provider_order_defaults_user_order_disables_and_legacy_boidu() {
+        let default = provider_order(None, true);
+        assert_eq!(default.iter().map(|(id, _)| *id).collect::<Vec<_>>(), PROVIDERS);
+        assert!(default.iter().all(|(_, enabled)| *enabled));
+        let legacy_off = provider_order(None, false);
+        assert!(legacy_off.iter().all(|(id, enabled)| *enabled == (*id != "boidu")));
+        assert_eq!(provider_order(Some(""), false), legacy_off);
+        assert_eq!(provider_order(Some("  "), true), default);
+
+        let custom = provider_order(Some(" lrclib, -unison,bogus,LRCLIB,kugou,-kugou ,"), true);
+        assert_eq!(custom.len(), 9);
+        assert_eq!(custom[0], ("lrclib", true));
+        assert_eq!(custom[1], ("unison", false));
+        assert_eq!(custom[2], ("kugou", true), "the first mention of an id wins");
+        assert_eq!(
+            custom[3..].iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            ["lyricsplus", "lrcred", "boidu", "youtube", "netease", "qq"]
+        );
+        assert!(custom[3..].iter().all(|(_, enabled)| *enabled));
+        // A named Boidu overrides the legacy switch; an unnamed one inherits it.
+        assert!(provider_order(Some("boidu"), false).contains(&("boidu", true)));
+        assert!(provider_order(Some("lrclib"), false).contains(&("boidu", false)));
+        // Everything disabled stays disabled.
+        let all_off = PROVIDERS.iter().map(|id| format!("-{id}")).collect::<Vec<_>>().join(",");
+        assert!(provider_order(Some(&all_off), true).iter().all(|(_, enabled)| !enabled));
+        // Canonical form round-trips.
+        let canonical = provider_order_setting(&custom);
+        assert_eq!(provider_order(Some(&canonical), false), custom);
+    }
+
+    #[test]
+    fn search_title_strips_asides_pipes_and_spacing() {
+        assert_eq!(search_title("Song (Official Video) | Channel"), "Song");
+        assert_eq!(search_title("Song [MV] (feat. A (Remix))  Live"), "Song Live");
+        assert_eq!(search_title("夜に駆ける 「Official」【MV】"), "夜に駆ける");
+        assert_eq!(search_title("  Spaced   out  "), "Spaced out");
+        assert_eq!(search_title("(Only an aside)"), "");
+        assert_eq!(search_title("Stray ) bracket"), "Stray bracket");
+        assert_eq!(search_title("Unclosed (aside"), "Unclosed");
+    }
+
+    #[test]
+    fn flat_cues_are_demoted_and_real_timing_is_kept() {
+        assert!(is_flat([vec![0u64], vec![0]]));
+        assert!(is_flat([vec![500u64, 500], vec![500]]));
+        assert!(!is_flat([vec![0u64], vec![1000]]));
+        assert!(!is_flat([vec![1000u64]]), "a single timed line is not flat");
+        assert!(!is_flat([vec![1000u64], vec![]]));
+        assert!(!is_flat(Vec::<Vec<u64>>::new()));
+
+        let flat = from_parsed("X", parse_lrc("[00:00.00]One\n[00:00.00]Two")).unwrap();
+        assert!(!flat.synced);
+        assert!(flat.lines.iter().all(|l| l.time_ms.is_none() && l.words.is_none()));
+        assert!(!classic_settles(&flat, false));
+        let timed = from_parsed("X", parse_lrc("[00:01.00]One\n[00:02.00]Two")).unwrap();
+        assert!(timed.synced);
+        assert!(classic_settles(&timed, false));
+        assert!(!classic_settles(&timed, true));
+    }
+
+    #[test]
+    fn kpoe_reads_singer_background_and_transliteration() {
+        let k: Kpoe = serde_json::from_value(serde_json::json!({
+            "type": "Word",
+            "lyrics": [
+                {"time": 0, "duration": 1000, "text": "가", "element": {"singer": "v2", "songPart": "Verse"},
+                 "transliteration": {"text": "ga", "syllabus": [{"time": 0, "duration": 1000, "text": "ga"}]},
+                 "syllabus": [{"time": 0, "duration": 1000, "text": "가", "isBackground": true}]},
+                {"time": 1000, "duration": 1000, "text": "Same", "singer": "v1",
+                 "transliteration": {"text": "Same"}, "syllabus": []},
+                {"time": 2000, "duration": 1000, "text": "x", "agent": "v1000", "element": "not an object",
+                 "transliteration": 42}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(k.lyrics[0].agent().as_deref(), Some("v2"));
+        assert_eq!(k.lyrics[0].song_part().as_deref(), Some("Verse"));
+        assert!(k.lyrics[0].syllabus[0].is_background);
+        assert_eq!(k.lyrics[0].reading().unwrap().text, "ga");
+        assert_eq!(k.lyrics[1].agent().as_deref(), Some("v1"));
+        assert!(k.lyrics[1].reading().is_none(), "a reading equal to the line is ignored");
+        assert_eq!(k.lyrics[2].agent().as_deref(), Some("v1000"));
+        assert!(k.lyrics[2].reading().is_none());
+        // The classic record is unchanged by the extra fields.
+        let classic = kpoe_to_lyrics(k, None).unwrap();
+        assert_eq!(classic.lines.len(), 3);
+    }
+
+    #[test]
+    fn unison_asks_by_video_id_unless_searched_or_local() {
+        assert_eq!(unison_query(&request("dQw4w9WgXcQ", false)), vec![("v", "dQw4w9WgXcQ".to_owned())]);
+        let searched = unison_query(&request("dQw4w9WgXcQ", true));
+        assert_eq!(searched[0], ("song", "Song (Official Video) | Channel".to_owned()));
+        assert_eq!(searched[1], ("artist", "Artist".to_owned()));
+        assert_eq!(searched[2], ("duration", "200".to_owned()));
+        let mut unknown = request("x", true);
+        unknown.duration = None;
+        assert_eq!(unison_query(&unknown).len(), 2);
+
+        let body: UnisonResponse = serde_json::from_value(serde_json::json!({
+            "data": {"lyrics": "Uno\nDos", "format": "plain"}
+        }))
+        .unwrap();
+        let plain = unison_to_lyrics(body.data.as_ref().unwrap()).unwrap();
+        assert_eq!(plain.source, "Unison");
+        assert!(!plain.synced);
+        let timed = UnisonData { lyrics: "[00:01.00]Uno\n[00:02.00]Dos".into(), format: "lrc".into() };
+        assert!(unison_to_lyrics(&timed).unwrap().synced);
+        let missing: UnisonResponse = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(missing.data.is_none());
+    }
+
+    #[test]
+    fn lrcred_hits_match_on_length_and_need_an_isrc() {
+        let search: LrcRedSearch = serde_json::from_value(serde_json::json!({
+            "hits": [
+                {"isrc": "WRONGCUT", "duration": 230},
+                {"duration": 200},
+                {"isrc": "", "duration": 200},
+                {"isrc": "MS", "duration": 201500},
+                {"isrc": "STRING", "duration": "199"}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(lrcred_pick(&search, Some(201.4)).as_deref(), Some("MS"));
+        assert_eq!(lrcred_pick(&search, Some(198.8)).as_deref(), Some("STRING"));
+        assert!(lrcred_pick(&search, Some(100.0)).is_none());
+        assert_eq!(lrcred_pick(&search, None).as_deref(), Some("WRONGCUT"));
+        assert!(lrcred_pick(&LrcRedSearch::default(), Some(200.0)).is_none());
+        let lyrics = from_parsed("Lrc.Red", parse_lrc_or_ttml("[00:01.00]<00:01.00>Uno <00:02.00>dos\n[00:03.00]Tres")).unwrap();
+        assert!(lyrics.synced);
+        assert_eq!(lyrics.lines.len(), 2);
+    }
+
+    #[test]
+    fn lrclib_pick_keeps_the_closest_synced_cut_inside_the_window() {
+        let list: Vec<LrclibTrack> = serde_json::from_value(serde_json::json!([
+            {"plainLyrics": "plain", "duration": 200},
+            {"syncedLyrics": "[00:01.00]far", "duration": 210},
+            {"syncedLyrics": "[00:01.00]near", "duration": 202},
+            {"syncedLyrics": "[00:01.00]nearest", "duration": 200.5}
+        ]))
+        .unwrap();
+        let (synced, plain) = pick_lrclib(list, Some(200.0));
+        assert_eq!(synced.unwrap().synced_lyrics.as_deref(), Some("[00:01.00]nearest"));
+        assert_eq!(plain.unwrap().plain_lyrics.as_deref(), Some("plain"));
+    }
+
+    #[test]
+    fn offsets_are_clamped_and_garbage_reads_as_zero() {
+        assert_eq!(clamp_offset(12_000), 5000);
+        assert_eq!(clamp_offset(-12_000), -5000);
+        assert_eq!(clamp_offset(-250), -250);
+        assert_eq!(parse_offset(Some("750")), 750);
+        assert_eq!(parse_offset(Some(" -9000 ")), -5000);
+        assert_eq!(parse_offset(Some("abc")), 0);
+        assert_eq!(parse_offset(None), 0);
+        assert_eq!(offset_setting_key("abc"), "lyrics_offset:abc");
+    }
+
+    #[test]
+    fn sources_config_persists_canonical_order_and_prefer_words() {
+        let db = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
+        let config = sources_config(&db);
+        assert!(!config.customized);
+        assert!(config.prefer_words);
+        assert_eq!(config.providers.len(), 9);
+        assert_eq!(config.providers[0].name, "Unison");
+        assert_eq!(config.providers[0].kind, "words");
+
+        let config = set_sources_config(&db, Some("kugou,-unison"), Some(false));
+        assert!(config.customized);
+        assert!(!config.prefer_words);
+        assert_eq!(config.providers[0].id, "kugou");
+        assert!(!config.providers[1].enabled);
+        assert_eq!(
+            db.get_setting(PROVIDERS_SETTING).unwrap(),
+            "kugou,-unison,lyricsplus,lrcred,boidu,lrclib,youtube,netease,qq"
+        );
+        // None keeps; "" resets.
+        let kept = set_sources_config(&db, None, None);
+        assert_eq!(kept, config);
+        let reset = set_sources_config(&db, Some(""), Some(true));
+        assert!(!reset.customized && reset.prefer_words);
+        assert_eq!(reset.providers[0].id, "unison");
+        // The legacy Boidu switch still applies to an uncustomized order.
+        db.set_setting(BOIDU_LEGACY_SETTING, "false");
+        let legacy = sources_config(&db);
+        assert!(!legacy.providers.iter().find(|p| p.id == "boidu").unwrap().enabled);
+        let json = serde_json::to_value(&legacy).unwrap();
+        assert!(json.get("preferWords").is_some());
     }
 }

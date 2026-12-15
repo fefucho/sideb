@@ -52,7 +52,7 @@ if (!process.execArgv.includes('--conditions=browser')) {
     store.setHomeBackground('solid'); store.toggleSidebarLayout(); store.setSidebarStyle('floating');
     store.setSidebarCollapseMode('hidden'); store.setSidebarCollapsed(true);
     store = createAppearancePreferences(storage);
-    assert.deepEqual(get(store), {version: 1, homeBackground: 'solid', sidebarLayout: 'grid', animatedArtwork: true, albumCardStyle: 'tinted', sidebarStyle: 'floating', sidebarCollapseMode: 'hidden', sidebarCollapsed: true, scrollIndicator: false});
+    assert.deepEqual(get(store), {version: 1, homeBackground: 'solid', fullscreenBackdrop: 'artwork', sidebarLayout: 'grid', animatedArtwork: true, albumCardStyle: 'tinted', sidebarStyle: 'floating', sidebarCollapseMode: 'hidden', sidebarCollapsed: true, scrollIndicator: false, interfaceScale: 1});
     store.toggleSidebarCollapsed(); assert.equal(get(createAppearancePreferences(storage)).sidebarCollapsed, false);
     store.setSidebarCollapseMode('icons'); assert.equal(get(createAppearancePreferences(storage)).sidebarCollapseMode, 'icons');
     for (const bad of ['Hidden', 'none', null, 7, {}]) {
@@ -61,7 +61,7 @@ if (!process.execArgv.includes('--conditions=browser')) {
     for (const bad of ['true', 1, null, undefined, 'yes']) assert.equal(decodeAppearance({version: 1, sidebarCollapsed: bad}).sidebarCollapsed, false);
     // JSON written before these fields existed keeps its other values and gains the defaults.
     storage.values.set(appearanceKey, JSON.stringify({version: 1, homeBackground: 'solid', sidebarLayout: 'grid', animatedArtwork: false, albumCardStyle: 'white', sidebarStyle: 'floating'}));
-    assert.deepEqual(get(createAppearancePreferences(storage)), {version: 1, homeBackground: 'solid', sidebarLayout: 'grid', animatedArtwork: false, albumCardStyle: 'white', sidebarStyle: 'floating', sidebarCollapseMode: 'icons', sidebarCollapsed: false, scrollIndicator: false});
+    assert.deepEqual(get(createAppearancePreferences(storage)), {version: 1, homeBackground: 'solid', fullscreenBackdrop: 'artwork', sidebarLayout: 'grid', animatedArtwork: false, albumCardStyle: 'white', sidebarStyle: 'floating', sidebarCollapseMode: 'icons', sidebarCollapsed: false, scrollIndicator: false, interfaceScale: 1});
     storage.values.set(appearanceKey, 'not json');
     assert.deepEqual(get(createAppearancePreferences(storage)), decodeAppearance(null));
     // Blocked storage still works in memory.

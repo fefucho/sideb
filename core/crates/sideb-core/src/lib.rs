@@ -2038,6 +2038,7 @@ impl SideBCore {
             artists: artist,
             album,
             duration: duration_secs.map(|d| d as f64),
+            searched: false,
         };
         let res = lyrics::get_lyrics(&ctx, req).await;
         Ok(res.map(|l| LyricsInfo {
@@ -2077,6 +2078,7 @@ impl SideBCore {
             artists: artist,
             album,
             duration: duration_secs.map(|d| d as f64),
+            searched: false,
         };
         lyrics::karaoke::get(&ctx, req, force_refresh)
             .await
@@ -2354,6 +2356,63 @@ impl SideBCore {
     /// It is intentionally outside the UniFFI export; Apple keeps using `new`.
     pub fn new_windows(data_dir: String) -> Result<Arc<Self>, SideBError> {
         Self::build(data_dir, false)
+    }
+
+    /// Rich karaoke lookup for hosts that consume the full document (romanization, singer
+    /// names) rather than the UniFFI records. Same pipeline and cache as `get_karaoke_lyrics`.
+    /// `searched`: the title/artist were typed by the user, not taken from the videoId.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn get_karaoke_document(
+        &self,
+        video_id: String,
+        title: String,
+        artist: String,
+        album: Option<String>,
+        duration_secs: Option<u64>,
+        force_refresh: bool,
+        searched: bool,
+    ) -> Result<Option<lyrics::karaoke::Document>, SideBError> {
+        let ctx = lyrics::LyricsContext {
+            db: &self.db,
+            it: &self.it,
+            clients: &self.clients,
+        };
+        let req = lyrics::LyricsRequest {
+            video_id,
+            title,
+            artists: artist,
+            album,
+            duration: duration_secs.map(|d| d as f64),
+            searched,
+        };
+        lyrics::karaoke::get(&ctx, req, force_refresh).await
+    }
+
+    /// Persisted per-track lyrics offset in ms, within ±5000 (0 when unset).
+    pub fn get_lyrics_offset(&self, video_id: &str) -> i64 {
+        lyrics::parse_offset(self.db.get_setting(&lyrics::offset_setting_key(video_id)).as_deref())
+    }
+
+    /// Store a per-track offset, clamped to ±5000 ms. Zero removes the setting.
+    pub fn set_lyrics_offset(&self, video_id: &str, offset_ms: i64) {
+        let key = lyrics::offset_setting_key(video_id);
+        match lyrics::clamp_offset(offset_ms) {
+            0 => self.db.delete_setting(&key),
+            offset => self.db.set_setting(&key, &offset.to_string()),
+        }
+    }
+
+    pub fn get_lyrics_sources_config(&self) -> lyrics::LyricsSourcesConfig {
+        lyrics::sources_config(&self.db)
+    }
+
+    /// `providers`: `"lrclib,-boidu,…"` (stored in canonical form), `""` to reset, `None` to keep.
+    pub fn set_lyrics_sources_config(
+        &self,
+        providers: Option<String>,
+        prefer_words: Option<bool>,
+    ) -> lyrics::LyricsSourcesConfig {
+        lyrics::set_sources_config(&self.db, providers.as_deref(), prefer_words)
     }
 
     /// Install or remove a session cookie in memory only.

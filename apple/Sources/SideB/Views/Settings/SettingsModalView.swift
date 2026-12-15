@@ -555,8 +555,11 @@ struct SettingsModalView: View {
     // MARK: - Proveedores visuales
 
     private var visualProvidersSettingsView: some View {
-        SettingsGroup {
-            VisualProviderSettings()
+        VStack(alignment: .leading, spacing: 24) {
+            SettingsGroup {
+                VisualProviderSettings()
+            }
+            LyricsSourcesSettings(rustCore: rustCore)
         }
     }
 

@@ -51,3 +51,33 @@ export class LyricScroller {
     this.frame = this.frames.request(step);
   }
 }
+
+/** The followed line rests slightly above centre so more upcoming lyrics stay visible. */
+export const LYRIC_ANCHOR = 0.4;
+/**
+ * Scroll-only anticipation: the next line glides into place as the singer
+ * enters. Highlight/focus keep the exact audio time and never light early.
+ */
+export const SCROLL_LOOKAHEAD_MS = 320;
+
+/** Scroll offset that rests a row's centre on the anchor line of the container. */
+export function lyricScrollTarget(scrollTop: number, rowTop: number, containerTop: number, clientHeight: number, rowHeight: number, anchor = LYRIC_ANCHOR): number {
+  return scrollTop + rowTop - containerTop - clientHeight * anchor + rowHeight / 2;
+}
+
+/** Leading/trailing padding that lets the first and last rows reach the anchor. */
+export function lyricEdges(height: number, timed: boolean, anchor = LYRIC_ANCHOR): { start: number; end: number } {
+  if (!timed || !Number.isFinite(height) || height <= 0) return { start: 12, end: 12 };
+  return { start: height * anchor, end: height * (1 - anchor) };
+}
+
+/**
+ * Adds `event - lead` wake-ups to the clock boundaries so the anticipated
+ * scroll target changes on time even on a static viewport. Returns sorted,
+ * unique, non-negative boundaries; the input array is not modified.
+ */
+export function withLookahead(boundaries: readonly number[], events: readonly number[], lead: number): number[] {
+  if (!(lead > 0) || !events.length) return boundaries as number[];
+  const shifted = events.map(n => n - lead).filter(n => Number.isFinite(n) && n >= 0);
+  return [...new Set([...boundaries, ...shifted])].sort((a, b) => a - b);
+}
