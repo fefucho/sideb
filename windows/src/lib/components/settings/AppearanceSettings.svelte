@@ -57,6 +57,11 @@
           onChange={value => appearance.setAlbumCardStyle(value === 'white' ? 'white' : 'tinted')} />
       {/snippet}
     </SettingsRow>
+    <SettingsRow title={$t('windows.settings.scrollIndicator')} subtitle={$t('windows.settings.scrollIndicator.hint')}>
+      {#snippet children({ labelId, hintId })}
+        <SettingsSwitch id="scroll-indicator-toggle" labelledby={labelId} describedby={hintId} checked={$appearance.scrollIndicator} onChange={enabled => appearance.setScrollIndicator(enabled)} />
+      {/snippet}
+    </SettingsRow>
   </SettingsGroup>
   <SettingsGroup title={$t('settings.animatedArtwork')}>
     <SettingsRow title={$t('settings.animatedArtwork')} subtitle={$t('settings.animatedArtwork.hint')}>

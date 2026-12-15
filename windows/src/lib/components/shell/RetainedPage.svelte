@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from 'svelte';
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
 
   interface Props {
     id: string;
@@ -31,7 +32,7 @@
 </script>
 
 {#if visited}
-  <div bind:this={element} class="retained-page" class:scrollable data-retained-page={id}
+  <div bind:this={element} use:overlayScrollbar={{ enabled: scrollable }} class="retained-page" class:scrollable data-retained-page={id}
     data-page-scroll={scrollable ? '' : undefined} data-page-active={active}
     hidden={!selected} inert={!active} aria-hidden={!active}
     onscroll={() => { if (selected && element) scrollTop = element.scrollTop; }}>

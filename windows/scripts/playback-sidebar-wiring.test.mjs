@@ -86,9 +86,9 @@ test('the recommendations sheet paints over the hero metadata and the page scrol
   assert.match(artwork, /\.metadata\.covered \{ pointer-events:none; \}/);
   assert.ok(sidebar.indexOf('<SidebarArtwork ') < sidebar.indexOf('<SidebarRecommendations '), 'the feed follows the hero in the DOM');
   // FIX-319: with the reserve active, the content column's classic scrollbar would reintroduce a ~15 px gutter.
+  // FIX-367 generalised it: the column never shows the classic bar (overlay indicator), reserved or not.
   assert.match(page, /class:playback-reserved=\{playbackReserve > 0\}/);
-  assert.match(page, /\.content-column\.playback-reserved \{ scrollbar-width: none; \}/);
-  assert.match(page, /\.content-column\.playback-reserved::-webkit-scrollbar \{ display: none;/);
+  assert.match(page, /<div class="content-column" use:overlayScrollbar /);
 });
 
 test('titlebar does not cover the playback sidebar header when top navigation is active', async () => {

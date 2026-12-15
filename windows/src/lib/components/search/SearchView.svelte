@@ -1,6 +1,7 @@
 <script lang="ts">
   import ControlButton from '$lib/components/common/ControlButton.svelte';
   import {untrack} from 'svelte';
+  import {overlayScrollbar} from '$lib/scroll/overlayScrollbar';
   import {songFromSearchCard} from '$lib/search/songs';
   import SearchFilterChips from './SearchFilterChips.svelte';
   import HorizontalNavigation from '../common/HorizontalNavigation.svelte';
@@ -216,7 +217,7 @@
     </div>
   </header>
 
-  <div class="results-scroll" bind:this={contentScrollElement} aria-live="polite" aria-busy={displayData.isLoading}>
+  <div class="results-scroll" bind:this={contentScrollElement} use:overlayScrollbar aria-live="polite" aria-busy={displayData.isLoading}>
     {#if displayData.page?.correction}{@const correction=displayData.page.correction}<div class="correction" role="status"><span>{$t(correction.applied?'search.correction.showing':'search.correction.suggested',[correction.query])}</span>{#if correction.applied}<button type="button" onclick={()=>correction.originalParams?onSelectParams(correction.originalParams):onSearchOriginal?.()}>{$t('search.correction.original')}</button>{:else}<button type="button" onclick={()=>correction.params?onSelectParams(correction.params):onSubmit(correction.query,'all')}>{$t('search.correction.search')}</button>{/if}</div>{/if}
     {#if displayData.isLoading}<div class="state" role="status"><span class="spinner"></span>{$t('search.loading.catalog')}</div>{/if}
     {#if displayData.error}<div class="partial-error" role="alert">{displayData.error}<ControlButton type="button" onclick={()=>displayData.page?.continuation?onLoadMore():retry()}>{$t('common.retry')}</ControlButton></div>{/if}

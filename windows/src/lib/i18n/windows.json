@@ -15,6 +15,8 @@
   "windows.settings.albumCardStyle.tinted": { "es": "Blanco teñido", "en": "Tinted white" },
   "windows.settings.albumCardStyle.white": { "es": "Blanco", "en": "White" },
   "windows.settings.albumCardStyle.hint": { "es": "Elegí cómo se ve el panel de texto de las tarjetas destacadas de Inicio.", "en": "Choose how the text panel of Home's featured cards looks." },
+  "windows.settings.scrollIndicator": { "es": "Barra de desplazamiento", "en": "Scroll bar" },
+  "windows.settings.scrollIndicator.hint": { "es": "Muestra una barra fina sobre el contenido al desplazar. El contenido siempre llega hasta el borde de la ventana.", "en": "Shows a thin bar over the content while scrolling. Content always reaches the edge of the window." },
   "windows.settings.sidebarStyle": { "es": "Estilo de la barra lateral", "en": "Sidebar style" },
   "windows.settings.sidebarStyle.solid": { "es": "Sólida", "en": "Solid" },
   "windows.settings.sidebarStyle.floating": { "es": "Flotante de vidrio", "en": "Floating glass" },

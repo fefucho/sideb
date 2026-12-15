@@ -4,6 +4,7 @@
   import { type SearchOrigin, type SearchRecent, SearchRecentStore } from '$lib/search/recents';
   import { recentSuggestion, recordOpenedCard, startRecentSong } from '$lib/search/recentActions';
   import { onMount, tick, setContext, untrack, type Snippet } from "svelte";
+  import { overlayScrollbar } from "$lib/scroll/overlayScrollbar";
   import { t, language, translateOwnText, resolveMessage } from '$lib/i18n';
   import { captureTrackOccurrence, findTrackOccurrence, projectedPlayback, type TrackOrder } from '$lib/detail/projection';
   import { albumTrackWithCredit } from '$lib/detail/metadata';
@@ -1179,7 +1180,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     onCheckUpdates={() => void updater.checkForUpdates(true)}
   />
   </div>
-  <div class="content-column" class:retained-content={retainedDestination} class:playback-reserved={playbackReserve > 0} style:margin-right={playbackReserve ? `${playbackReserve}px` : undefined}>
+  <div class="content-column" use:overlayScrollbar class:retained-content={retainedDestination} class:playback-reserved={playbackReserve > 0} style:margin-right={playbackReserve ? `${playbackReserve}px` : undefined}>
 <main class="shell" class:home-shell={activeView !== "search_results"} class:search-shell={activeView === 'search_results'} class:explore-shell={activeView === 'explore'} class:retained-shell={retainedDestination} class:player-covered={isFullscreenOpen} inert={isFullscreenOpen || spotlightOpen}>
 
   {#if (backendStatus && !backendStatus.ready) || statusError}
@@ -1496,17 +1497,16 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     height: 100%;
     box-sizing: border-box;
     padding-top: var(--titlebar-height);
+    /* The overlay scroll indicator starts below the floating top bar (and focus scrolling keeps content out from under it). */
+    scroll-padding-top: var(--titlebar-height);
     overflow-y: auto;
     overflow-x: hidden;
     overflow-anchor: none;
   }
 
-
-  /* With the side player open the page's classic scrollbar (~15 px of layout in WebView2) sat between the rails and the
-     panel, leaving a flat strip where Inicio's cards stopped short of it. macOS scrolls with overlay indicators and its
-     rails reach the panel (FIX-284), so the bar is hidden while the column is reserved; wheel, touch and keys still scroll. */
-  .content-column.playback-reserved { scrollbar-width: none; }
-  .content-column.playback-reserved::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  /* The classic WebView2 scrollbar (~15 px of layout) used to sit at the right edge of every page and the content stopped
+     short of the window there (FIX-284 hid it only with the side player open). Every page scroller now hides it and shows
+     the overlay indicator of `overlayScrollbar` instead, like macOS, so rails and cards reach the edge (FIX-367). */
 
   /* Retained pages scroll inside their own container, so the column's top inset would stay fixed above them as an
      empty strip that cut the content off. Each page carries the inset inside its scroller instead (RetainedPage,

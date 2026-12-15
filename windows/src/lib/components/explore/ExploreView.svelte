@@ -4,6 +4,7 @@
   import ControlFilter from '$lib/components/common/ControlFilter.svelte';
 
   import {tick,untrack} from 'svelte';
+  import {overlayScrollbar} from '$lib/scroll/overlayScrollbar';
   import type {BrowseCardDto} from '$lib/types';
   import type {ExploreData} from '$lib/explore/controller';
   import {tabs,genres,moods,selectedTab,countryName,type ExploreRoute,type ExploreCategory} from '$lib/explore/catalog';
@@ -38,7 +39,7 @@
   </VirtualCatalog>
 {/snippet}
 <div class="explore-page" inert={!active}>
-  <div class="explore-scroll" bind:this={scroll} onscroll={()=>{if(active)onScrollTop?.(scroll.scrollTop);}}>
+  <div class="explore-scroll" bind:this={scroll} use:overlayScrollbar onscroll={()=>{if(active)onScrollTop?.(scroll.scrollTop);}}>
     <header><h1>{data.route==='discover'?$t('navigation.explore'):title}</h1></header>
     <div class="explore-tabs"><HorizontalNavigation {active} small bleed="28px" bleedEnd="0px" label={$t('explore.eyebrow')}><nav data-horizontal-scroll aria-label={$t('explore.eyebrow')}>{#each tabs as item (item)}<ControlFilter selected={tab===item} onclick={()=>onNavigate(item)}>{$t(`explore.route.${item}`)}</ControlFilter>{/each}</nav></HorizontalNavigation><ControlButton iconOnly type="button" disabled={data.isLoading} onclick={onRefresh} aria-label={$t('explore.refresh')}><MenuIcon name="refresh" /></ControlButton></div>
     {#if tab==='charts'}
