@@ -48,7 +48,9 @@
   let { session, playback, controls, panel, onSelectPanel, lyricsMode, onLyricsMode, progress, reduced = false, width = SIDEBAR.idealWidth, interactive = true, onClose, onExpand, queueBody, lyricsBody, lyricsState, onSelectQueue, metadataProps, recommendationsProps }: Props = $props();
 
   let closeButton = $state<HTMLButtonElement>();
-  let height = $state(0);
+  let outerHeight = $state(0);
+  // The panel reaches the top of the window; its contents start below the caption strip of the window buttons.
+  const height = $derived(Math.max(0, outerHeight - SIDEBAR.captionHeight));
   // Portrait artwork is reported by the artwork host (W4); the square layout is the default.
   let isPortrait = $state(false);
 
@@ -88,9 +90,9 @@
   onDestroy(() => paletteController.dispose());
 </script>
 
-<aside bind:clientHeight={height} id="playback-sidebar" class="playback-sidebar"
+<aside bind:clientHeight={outerHeight} id="playback-sidebar" class="playback-sidebar"
   aria-label={$t('windows.playbackSidebar.region')} inert={!interactive} aria-hidden={interactive ? undefined : 'true'}
-  style:width={`${panelWidth}px`} style:opacity={surface.opacity} style:transform={surfaceTransform(surface)}
+  style:width={`${panelWidth}px`} style:padding-top={`${SIDEBAR.captionHeight}px`} style:opacity={surface.opacity} style:transform={surfaceTransform(surface)}
   data-panel={panel} class:layered={surfaceCss.layered} style:--sidebar-surface={surfaceCss.background} style:--sidebar-top={surfaceCss.top}
   style:--sb-top={surfaceCss.top} style:--sb-bottom={surfaceCss.bottom} style:--sb-glow={surfaceCss.glow} style:--sb-glow2={surfaceCss.glow2}
   style:--sb-glow-a={surfaceCss.glowAlpha} style:--sb-glow-y={`${surfaceCss.glowY}%`} style:--sb-glow2-a={surfaceCss.glow2Alpha} style:--sb-shade-a={surfaceCss.shadeAlpha}>
@@ -98,7 +100,8 @@
   <!-- Same blurred-artwork backdrop as fullscreen. -->
   <div class="sidebar-backdrop"><FullscreenBackdrop contained thumbnail={playback.currentTrack?.thumbnail} trackKey={playback.currentTrack?.videoId ?? ''} /></div>
 
-  <header class="header" style:height={`${SIDEBAR.headerHeight}px`} data-volume-excluded>
+  <!-- The scrim also covers the caption strip so the window buttons stay readable over bright artwork. -->
+  <header class="header" style:height={`${SIDEBAR.captionHeight + SIDEBAR.headerHeight}px`} style:padding-top={`${SIDEBAR.captionHeight}px`} data-volume-excluded>
     <button bind:this={closeButton} type="button" class="icon-button" onclick={onClose}
       aria-label={$t('playbackSidebar.close')} title={$t('playbackSidebar.close')}>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3.5" /><path d="M3.5 14.5h17" /></svg>
@@ -175,24 +178,27 @@
   @property --sb-glow-y { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
   @property --sb-glow2-a { syntax: '<number>'; inherits: true; initial-value: 0.45; }
   @property --sb-shade-a { syntax: '<number>'; inherits: true; initial-value: 0.26; }
+  /* Docked to the right edge from the top of the window to the bottom (FIX-369): the artwork surface runs under the
+     native window buttons, which keep the 32 px caption strip (padding-top) and stay above the panel in the titlebar,
+     also when the top navigation makes the strip taller. Square edges: the window frame rounds the outer corners. */
   .playback-sidebar {
     position: fixed;
     z-index: 70;
-    /* Only the native window buttons sit above the panel, also when the top navigation makes the strip taller. */
-    top: calc(var(--playback-top, var(--titlebar-height, 32px)) + 6px);
-    right: 6px;
-    bottom: 6px;
+    top: 0;
+    right: 0;
+    bottom: 0;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border-radius: 16px;
     color: #fff;
     background: var(--sidebar-surface, #1b1b1e);
-    box-shadow: 0 6px 16px rgb(0 0 0 / 28%), inset 0 0 0 .5px rgb(255 255 255 / 12%);
+    box-shadow: -10px 0 24px -14px rgb(0 0 0 / 55%);
     isolation: isolate;
     user-select: none;
   }
+  /* Hairline against the page; above the backdrop, which would cover an inset shadow of the panel itself. */
+  .playback-sidebar::after { content: ''; position: absolute; z-index: 4; inset: 0 auto 0 0; width: 1px; background: rgb(255 255 255 / 8%); pointer-events: none; }
   /* The surface is the fullscreen blurred-artwork backdrop (z-index -1 inside the isolated panel). */
   .sidebar-backdrop { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
   .playback-sidebar.layered { background: rgb(18 18 20); }
@@ -222,6 +228,7 @@
   }
   @media (forced-colors: active) {
     .sidebar-backdrop { display: none; }
-    .playback-sidebar, .playback-sidebar.layered { color: CanvasText; background: Canvas; border: 1px solid CanvasText; box-shadow: none; }
+    .playback-sidebar, .playback-sidebar.layered { color: CanvasText; background: Canvas; border-left: 1px solid CanvasText; box-shadow: none; }
+    .playback-sidebar::after { display: none; }
   }
 </style>

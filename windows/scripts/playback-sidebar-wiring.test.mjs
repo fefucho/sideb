@@ -99,3 +99,13 @@ test('titlebar does not cover the playback sidebar header when top navigation is
   assert.match(titlebar, /\.drag-region\s*\{\s*height:\s*min\(100%,\s*var\(--playback-top,\s*var\(--titlebar-height,\s*32px\)\)\);\s*align-self:\s*flex-start;/);
   assert.match(titlebar, /\.drag-region\.topnav-drag::before\s*\{\s*content:\s*'';\s*position:\s*absolute;\s*inset:\s*0\s+var\(--topnav-right,\s*154px\)\s+0\s+0;/);
 });
+
+test('playback sidebar is docked to the right edge up to the top of the window (FIX-369)', async () => {
+  const sidebar = await read('lib/components/playback-sidebar/PlaybackSidebar.svelte');
+  const rule = /\.playback-sidebar\s*\{([^}]*)\}/.exec(sidebar)?.[1] ?? '';
+  for (const edge of ['top', 'right', 'bottom']) assert.match(rule, new RegExp(String.raw`(^|;|\s)${edge}:\s*0;`), `${edge} edge is flush with the window`);
+  assert.doesNotMatch(rule, /border-radius/, 'square edges: the window frame rounds the outer corners');
+  // The window buttons keep their caption strip: contents start below it and their height excludes it.
+  assert.match(sidebar, /style:padding-top=\{`\$\{SIDEBAR\.captionHeight\}px`\}/);
+  assert.match(sidebar, /const height = \$derived\(Math\.max\(0, outerHeight - SIDEBAR\.captionHeight\)\)/);
+});

@@ -76,8 +76,10 @@ export const SIDEBAR = {
   idealWidth: 380,
   minWidth: 350,
   maxWidth: 420,
-  inset: 6,
-  radius: 16,
+  /** Docked to the right edge and up to the top of the window (FIX-369): no outer separation. */
+  inset: 0,
+  /** Strip at the top of the docked panel that the native window buttons (138x32) and the drag region keep. */
+  captionHeight: 32,
   padding: 20,
   headerHeight: 58,
   /** Smallest page width that justifies reserving room instead of overlaying. */
@@ -91,7 +93,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export const sidebarWidth = (requested: number = SIDEBAR.idealWidth): number =>
   clamp(finite(requested, SIDEBAR.idealWidth), SIDEBAR.minWidth, SIDEBAR.maxWidth);
 
-/** Panel width plus the outer separation on both sides. */
+/** Panel width plus the outer separation on both sides (none since the panel is docked, FIX-369). */
 export const sidebarReserve = (width: number = SIDEBAR.idealWidth): number => sidebarWidth(width) + SIDEBAR.inset * 2;
 
 /**
@@ -103,7 +105,7 @@ export function contentReserve(input: { windowWidth: number; leftReserve: number
   return input.presented && finite(input.windowWidth) - finite(input.leftReserve) - reserve >= SIDEBAR.minContent ? reserve : 0;
 }
 
-/** Height of the panel: window minus titlebar (window controls stay reachable) and both insets. */
+/** Height of the panel contents: window minus the caption strip the window buttons keep at its top. */
 export const panelHeight = (windowHeight: number, titlebarHeight: number): number =>
   Math.max(0, finite(windowHeight) - finite(titlebarHeight) - SIDEBAR.inset * 2);
 

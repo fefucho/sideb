@@ -80,27 +80,29 @@ test('section mapping between fullscreen and lateral panels', () => {
 
 test('content reserve versus overlay at the real thresholds', () => {
   const reserve = P.sidebarReserve();
-  assert.equal(reserve, 392);
+  // Docked panel (FIX-368): the reserve is the panel width, without the old 6 px insets.
+  assert.equal(reserve, 380);
   // Mac contract: reserve only while at least 480 px of page remain.
-  assert.equal(P.contentReserve({ windowWidth: 253 + 392 + 480, leftReserve: 253, presented: true }), 392);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 392 + 479, leftReserve: 253, presented: true }), 0);
+  assert.equal(P.contentReserve({ windowWidth: 253 + 380 + 480, leftReserve: 253, presented: true }), 380);
+  assert.equal(P.contentReserve({ windowWidth: 253 + 380 + 479, leftReserve: 253, presented: true }), 0);
   assert.equal(P.contentReserve({ windowWidth: 4000, leftReserve: 253, presented: false }), 0);
   // Minimum window with expanded or collapsed navigation (tauri minWidth 960): overlay vs reserve.
   assert.equal(P.contentReserve({ windowWidth: 960, leftReserve: 253, presented: true }), 0);
-  assert.equal(P.contentReserve({ windowWidth: 960, leftReserve: 60, presented: true }), 392, 'collapsed navigation leaves 508 px: reserve');
+  assert.equal(P.contentReserve({ windowWidth: 960, leftReserve: 60, presented: true }), 380, 'collapsed navigation leaves 520 px: reserve');
   assert.equal(P.contentReserve({ windowWidth: Number.NaN, leftReserve: 0, presented: true }), 0);
 });
 
 test('width is clamped to 350-420 and the reserve follows the real width', () => {
   assert.deepEqual([300, 350, 380, 420, 600, NaN].map(P.sidebarWidth), [350, 350, 380, 420, 420, 380]);
-  assert.deepEqual([350, 380, 420].map(width => P.sidebarReserve(width)), [362, 392, 432]);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 432 + 480, leftReserve: 253, presented: true, width: 420 }), 432);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 432 + 479, leftReserve: 253, presented: true, width: 420 }), 0);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 362 + 480, leftReserve: 253, presented: true, width: 350 }), 362);
+  assert.deepEqual([350, 380, 420].map(width => P.sidebarReserve(width)), [350, 380, 420]);
+  assert.equal(P.contentReserve({ windowWidth: 253 + 420 + 480, leftReserve: 253, presented: true, width: 420 }), 420);
+  assert.equal(P.contentReserve({ windowWidth: 253 + 420 + 479, leftReserve: 253, presented: true, width: 420 }), 0);
+  assert.equal(P.contentReserve({ windowWidth: 253 + 350 + 480, leftReserve: 253, presented: true, width: 350 }), 350);
 });
 
 test('panel leaves the Windows titlebar clear and the footer keeps controls visible at short heights', () => {
-  assert.equal(P.panelHeight(640, 32), 640 - 32 - 12);
+  assert.equal(P.panelHeight(640, 32), 640 - 32, 'contents start below the caption strip of the window buttons');
+  assert.equal(P.SIDEBAR.captionHeight, 32, 'the strip matches the 32 px native window buttons');
   for (const height of [596, 700, 800, 1000]) {
     const footer = P.footerHeight(height, 'lyrics');
     assert.ok(footer < height - P.SIDEBAR.headerHeight, `${height}: header and footer fit together`);

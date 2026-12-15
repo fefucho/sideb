@@ -143,9 +143,11 @@ try {
       assert.equal(s.mode, 'sidebar'); near(s.progress, 1, 'progress reaches the panel', 0.001);
       assertSingleDestination('sidebar', await interactivity(), `${vw}x${vh}@${w} settled`);
       const panel = await rect('#playback-sidebar'), header = await rect('.playback-sidebar .header'), footer = await rect('.playback-sidebar .footer');
-      near(panel.width, w, 'panel width'); near(panel.y, 38, 'panel starts below the 32px titlebar + 6'); near(panel.right, vw - 6, 'panel trailing inset 6'); near(panel.bottom, vh - 6, 'panel bottom inset 6');
-      assert.ok(panel.y >= 32, 'window controls (titlebar) stay uncovered');
-      near(header.height, 58, 'header height'); near(footer.height, s.expectedFooter, 'footer height follows the shared formula', 1);
+      near(panel.width, w, 'panel width'); near(panel.y, 0, 'docked panel reaches the top of the window'); near(panel.right, vw, 'panel docked to the right edge'); near(panel.bottom, vh, 'panel reaches the bottom');
+      // FIX-369: the window buttons keep the 32 px caption strip; the header scrim covers it and its controls start below.
+      near(header.height, 32 + 58, 'header height (caption strip + header)');
+      const firstControl = await rect('.playback-sidebar .header .icon-button');
+      assert.ok(firstControl.y >= 32, 'window controls (titlebar) stay uncovered'); near(footer.height, s.expectedFooter, 'footer height follows the shared formula', 1);
       near(footer.bottom, panel.bottom, 'footer pinned to the bottom');
       const controls = await evaluate(`(()=>{const p=document.getElementById('playback-sidebar').getBoundingClientRect(),r=s=>document.querySelector('.playback-sidebar '+s).getBoundingClientRect();const items=[...document.querySelectorAll('.playback-sidebar .side-transport > *')].map(e=>e.getBoundingClientRect());const play=r('.play-toggle'),vol=r('.side-volume'),prog=r('.side-progress'),seg=document.querySelector('.playback-sidebar .segments');const hdr=document.querySelector('.playback-sidebar .header');return {p:{l:p.left,r:p.right,t:p.top,b:p.bottom},left:Math.min(...items.map(i=>i.left)),right:Math.max(...items.map(i=>i.right)),playSize:[play.width,play.height],volBottom:vol.bottom,volRight:vol.right,volLeft:vol.left,progTop:prog.top,playTop:play.top,playBottom:play.bottom,hdrOverflow:hdr.scrollWidth-hdr.clientWidth,segOverflow:seg.scrollWidth-seg.clientWidth,docOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,panelOverflow:document.getElementById('playback-sidebar').scrollWidth-document.getElementById('playback-sidebar').clientWidth}})()`);
       assert.ok(controls.left >= controls.p.l + 19 && controls.right <= controls.p.r - 19, `${vw}x${vh}@${w}: transport inside 20px padding ${JSON.stringify(controls)}`);
@@ -159,7 +161,7 @@ try {
       assert.ok(panel.height - header.height - footer.height >= 0 || s.panel === 'artwork', 'body keeps its height');
       assert.equal(await evaluate("document.querySelectorAll('.playback-sidebar [aria-label]').length>0"), true);
       // Reserve vs overlay follows the real thresholds.
-      const reserved = w + 12, fits = vw - 253 - reserved >= 480;
+      const reserved = w, fits = vw - 253 - reserved >= 480;
       assert.equal(s.reserve, fits ? reserved : 0, `${vw}@${w}: reserve ${fits ? 'applies' : 'falls back to overlay'}`);
       const contentRight = (await rect('.content')).right;
       near(contentRight, vw - s.reserve, 'page content gives room only when reserved');
