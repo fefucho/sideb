@@ -117,6 +117,40 @@ test('a full search fills the top result and several songs, artists and albums; 
  assert.deepEqual(result.sections.at(-1).entries.map(e=>e.id),['c1'],'completions only');
 });
 
+// Measured on YouTube Music: «el mató a un pol» autocompletes to the artist but the full search ranks a video first;
+// «bohemian rhap» autocompletes to the song but the full search ranks its video. The top result must not be swapped.
+const motorizado=()=>({chips:[],correction:null,continuation:null,sections:[
+ section('top',{layout:'top',items:[card('video','v-tesoro','El Tesoro','Video • Él Mató'),card('song','s-chica','Chica de oro')],songs:[song('v-tesoro','Él Mató',{isVideo:true}),song('s-chica','')],primary:0,related:[1]}),
+ section('mixed',{items:[card('artist','UCem','Él Mató a un Policía Motorizado','Artist • 715K'),card('album','MPREx','La Síntesis O\'Konor','Album • Él Mató')]}),
+]});
+test('the full search never replaces a different top result already shown by the suggestions',()=>{
+ const top=media('sug',card('artist','UCem','Él Mató a un Policía Motorizado','715K'));
+ const before=quickPresentation({draft:'el mató a un pol',local:[],remote:[top],page:null,titles});
+ const after=quickPresentation({draft:'el mató a un pol',local:[],remote:[top],page:motorizado(),titles});
+ assert.equal(before.sections[0].entries[0].id,'sug');
+ assert.equal(after.sections[0].id,'top');
+ assert.equal(after.sections[0].entries[0].id,'sug','the top result stays the one already on screen');
+ assert.ok(!after.sections.find(s=>s.id==='group:artists'),'the suggested artist is not repeated below');
+ assert.equal(after.sections.find(s=>s.id==='group:videos').entries[0].card.title,'El Tesoro','the page principal leads its own group');
+ assert.ok(!after.sections.find(s=>s.id==='group:songs'),'songs related to a principal that is not shown are not attached to the suggestion');
+ assert.deepEqual(after.sections.find(s=>s.id==='group:albums').entries.map(e=>e.card.id),['MPREx']);
+});
+test('a song suggestion is not replaced by its video; with videos hidden that video is not shown at all',()=>{
+ const page={chips:[],correction:null,continuation:null,sections:[section('top',{layout:'top',items:[card('video','v-br','Bohemian Rhapsody','Video • Queen')],songs:[song('v-br','Queen',{isVideo:true})],primary:0})]};
+ const sug=media('sug',null,song('s-br','Queen'));
+ const shown=quickPresentation({draft:'bohemian rhap',local:[],remote:[sug],page,titles});
+ assert.equal(shown.sections[0].entries[0].song.videoId,'s-br');
+ assert.equal(shown.sections.find(s=>s.id==='group:videos').entries[0].card.id,'v-br');
+ const hiddenVideos=quickPresentation({draft:'bohemian rhap',local:[],remote:[sug],page,showVideos:false,titles});
+ assert.equal(hiddenVideos.sections[0].entries[0].song.videoId,'s-br','hidden videos no longer leave the dropdown without a top result');
+ assert.ok(!hiddenVideos.entries.some(e=>e.card?.kind==='video'||e.song?.isVideo));
+});
+test('without a media suggestion the full search still provides the top result',()=>{
+ const result=quickPresentation({draft:'el mató a un pol',local:[],remote:[completion('c1','el mató a un policía motorizado')],page:motorizado(),titles});
+ assert.equal(result.sections[0].entries[0].card.title,'El Tesoro');
+ assert.deepEqual(result.sections.find(s=>s.id==='group:songs').entries.map(e=>e.song.videoId),['s-chica']);
+});
+
 test('hidden videos are not shown, not even from the full search',()=>{
  const page=kendrick();
  page.sections[0].items[1]=card('video','s0','A video');page.sections[0].songs[0]=song('s0','',{isVideo:true});

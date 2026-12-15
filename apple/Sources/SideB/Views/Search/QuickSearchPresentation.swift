@@ -82,23 +82,45 @@ import SideBCore
                                     feedbackToken: nil, card: section.items[index], song: payloads[index])
     }
 
+    private static func isHiddenVideo(_ entry: SearchSuggestionEntryRecord) -> Bool {
+        entry.card?.kind == "video" || entry.song?.isVideo == true
+    }
+
     /// Top result and groups from a full provider search: the principal block, the songs related to it,
     /// and the page's own categories (shelves such as «Listen again» are not results).
+    ///
+    /// `suggestedTop` is the autocomplete's first media entry, already on screen when the page arrives.
+    /// Autocomplete is built for half-typed text; the full search ranks a popular video or a corrected query
+    /// first («el mató a un pol» → a video, «bohemian rhap» → the video instead of the song). So the
+    /// suggestion keeps the top slot and the page only replaces it when both name the same item (richer card
+    /// plus its related songs). Otherwise the page's principal is an ordinary result in its group.
     private static func pageSections(_ page: SearchPageRecord, showVideos: Bool, topTitle: String,
+                                     suggestedTop: SearchSuggestionEntryRecord?,
                                      title: (ProviderSearchCategory) -> String) -> [Section] {
         var sections: [Section] = []
         var seen = Set<String>()
         var related: [SearchSuggestionEntryRecord] = []
+        var demoted: (category: ProviderSearchCategory, entry: SearchSuggestionEntryRecord)?
+        let suggestedKey = suggestedTop.flatMap(identity)
         if let raw = page.sections.first(where: { $0.layout == "top" }),
            let top = SearchPreferences.section(raw, showVideos: showVideos),
            let roles = ProviderSearchProjection.roles(for: top) {
             let payloads = ProviderSearchProjection.songsByItemIndex(in: top)
             let primary = mediaEntry(top, roles.primaryIndex, payloads)
-            if let key = identity(primary) { seen.insert(key) }
-            sections.append(Section(id: "top", title: topTitle, style: .top, entries: [primary]))
-            for index in roles.relatedIndices where ["song", "video"].contains(top.items[index].kind) {
-                related.append(mediaEntry(top, index, payloads))
+            let key = identity(primary)
+            if suggestedTop == nil || (key != nil && key == suggestedKey) {
+                if let key { seen.insert(key) }
+                sections.append(Section(id: "top", title: topTitle, style: .top, entries: [primary]))
+                for index in roles.relatedIndices where ["song", "video"].contains(top.items[index].kind) {
+                    related.append(mediaEntry(top, index, payloads))
+                }
+            } else if let category = category(of: primary), quickCategories.contains(category) {
+                demoted = (category, primary)
             }
+        }
+        if let suggestedTop, sections.isEmpty {
+            if let suggestedKey { seen.insert(suggestedKey) }
+            sections.append(Section(id: "top", title: topTitle, style: .top, entries: [suggestedTop]))
         }
         var order: [ProviderSearchCategory] = []
         var groups: [ProviderSearchCategory: [SearchSuggestionEntryRecord]] = [:]
@@ -114,6 +136,11 @@ import SideBCore
         if !related.isEmpty {
             if groups[.songs] == nil { order.insert(.songs, at: 0) }
             groups[.songs] = related + (groups[.songs] ?? [])
+        }
+        // The provider ranked it first: it leads its own group (the top slot belongs to the suggestion).
+        if let demoted {
+            if groups[demoted.category] == nil { order.append(demoted.category) }
+            groups[demoted.category] = [demoted.entry] + (groups[demoted.category] ?? [])
         }
         for category in order {
             var entries: [SearchSuggestionEntryRecord] = []
@@ -150,11 +177,13 @@ import SideBCore
 
         // While typing, only completions of what is typed: the user's own history is for the empty field.
         var sections: [Section] = []
-        let found = page.map { pageSections($0, showVideos: showVideos, topTitle: topTitle, title: title) } ?? []
+        let media = remote.filter(isMedia)
+        let suggestedTop = media.first { showVideos || !isHiddenVideo($0) }
+        let found = page.map { pageSections($0, showVideos: showVideos, topTitle: topTitle, suggestedTop: suggestedTop,
+                                            title: title) } ?? []
         if !found.isEmpty {
             sections = found
         } else {
-            let media = remote.filter(isMedia)
             if let top = media.first { sections.append(Section(id: "top", title: topTitle, style: .top, entries: [top])) }
             var order: [ProviderSearchCategory] = []
             var groups: [ProviderSearchCategory: [SearchSuggestionEntryRecord]] = [:]

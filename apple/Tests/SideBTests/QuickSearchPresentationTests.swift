@@ -160,4 +160,58 @@ import SideBCore
     @Test func nothingIsShownWhileTheProviderHasNotAnswered() {
         #expect(make("kend", remote: []).sections.isEmpty)
     }
+
+    // Measured on YouTube Music: «el mató a un pol» autocompletes to the artist but the full search ranks a
+    // video first; «bohemian rhap» autocompletes to the song but the full search ranks its video.
+    private func payload(_ id: String, artists: String = "A", isVideo: Bool = false) -> SongItemRecord {
+        SongItemRecord(videoId: id, title: "T-\(id)", artists: artists, album: nil, duration: "3:00", thumbnail: nil,
+            artistId: nil, albumId: nil, setVideoId: nil, isVideo: isVideo, isUpload: false, library: nil)
+    }
+    private func videoFirstPage() -> SearchPageRecord {
+        let top = SearchSectionRecord(id: "top", title: "", layout: "top",
+            items: [card("video", "v-tesoro", "El Tesoro", "Video • Él Mató"), card("song", "s-chica", "Chica de oro")],
+            songs: [payload("v-tesoro", isVideo: true), payload("s-chica", artists: "")],
+            primaryItemIndex: 0, relatedItemIndices: [1], moreQuery: nil, moreParams: nil, moreBrowseId: nil, actions: [])
+        let mixed = SearchSectionRecord(id: "mixed", title: "", layout: "list",
+            items: [card("artist", "UCem", "Él Mató a un Policía Motorizado", "Artist • 715K"),
+                    card("album", "MPREx", "La Síntesis O'Konor", "Album • Él Mató")],
+            songs: [], primaryItemIndex: nil, relatedItemIndices: [], moreQuery: nil, moreParams: nil, moreBrowseId: nil, actions: [])
+        return SearchPageRecord(chips: [], correction: nil, sections: [top, mixed], continuation: nil)
+    }
+
+    @Test func theFullSearchNeverReplacesADifferentTopResultAlreadyShownByTheSuggestions() {
+        let suggested = media("sug", card("artist", "UCem", "Él Mató a un Policía Motorizado", "715K"))
+        #expect(make("el mató a un pol", remote: [suggested]).sections.first?.entries.first?.id == "sug")
+        let result = make("el mató a un pol", remote: [suggested], page: videoFirstPage())
+        #expect(result.sections.first?.id == "top")
+        #expect(result.sections.first?.entries.first?.id == "sug", "the top result stays the one already on screen")
+        #expect(!result.sections.contains { $0.id == "group:artists" }, "the suggested artist is not repeated below")
+        #expect(result.sections.first { $0.id == "group:videos" }?.entries.first?.card?.title == "El Tesoro",
+                "the page principal leads its own group")
+        #expect(!result.sections.contains { $0.id == "group:songs" },
+                "songs related to a principal that is not shown are not attached to the suggestion")
+        #expect(result.sections.first { $0.id == "group:albums" }?.entries.map { $0.card?.id } == ["MPREx"])
+    }
+
+    @Test func aSongSuggestionIsNotReplacedByItsVideoAndHiddenVideosKeepTheTopResult() {
+        let top = SearchSectionRecord(id: "top", title: "", layout: "top",
+            items: [card("video", "v-br", "Bohemian Rhapsody", "Video • Queen")], songs: [payload("v-br", artists: "Queen", isVideo: true)],
+            primaryItemIndex: 0, relatedItemIndices: [], moreQuery: nil, moreParams: nil, moreBrowseId: nil, actions: [])
+        let page = SearchPageRecord(chips: [], correction: nil, sections: [top], continuation: nil)
+        let suggested = SearchSuggestionEntryRecord(id: "sug", kind: "suggestion", query: nil, runs: [], feedbackToken: nil,
+                                                    card: nil, song: payload("s-br", artists: "Queen"))
+        let shown = make("bohemian rhap", remote: [suggested], page: page)
+        #expect(shown.sections.first?.entries.first?.song?.videoId == "s-br")
+        #expect(shown.sections.first { $0.id == "group:videos" }?.entries.first?.card?.id == "v-br")
+        let hidden = make("bohemian rhap", remote: [suggested], page: page, showVideos: false)
+        #expect(hidden.sections.first?.entries.first?.song?.videoId == "s-br",
+                "hidden videos no longer leave the dropdown without a top result")
+        #expect(!hidden.entries.contains { $0.card?.kind == "video" || $0.song?.isVideo == true })
+    }
+
+    @Test func withoutAMediaSuggestionTheFullSearchStillProvidesTheTopResult() {
+        let result = make("el mató a un pol", remote: [completion("c1", "el mató a un policía motorizado")], page: videoFirstPage())
+        #expect(result.sections.first?.entries.first?.card?.title == "El Tesoro")
+        #expect(result.sections.first { $0.id == "group:songs" }?.entries.map { $0.song?.videoId } == ["s-chica"])
+    }
 }

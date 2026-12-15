@@ -4,9 +4,33 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-364**. Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-366**. Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-365"></a>
+### [FIX-365] [Apple] - Buscador rápido: la búsqueda completa ya no reemplaza el «Mejor resultado» que mostraron las sugerencias (port de FIX-364)
+
+- Fecha: 2026-12-09 (America/Montevideo).
+- Componente / estado: `QuickSearchPresentation` (buscador rápido ⌘K y desplegable anclado); implementado y con pruebas escritas **sin compilar ni ejecutar**: el trabajo se hizo en una PC Windows sin Swift. Sin validación en la app.
+- Problema / causa: idéntica a [FIX-364](#fix-364); Windows portó de aquí el diseño en FIX-341. `make` usaba `pageSections` en cuanto llegaba la página completa y descartaba el primer elemento multimedia de las sugerencias, así que el «Mejor resultado» que ya se veía cambiaba por el de la búsqueda completa (un video popular o una consulta corregida).
+- Cambio / motivo: mismo criterio que Windows. `make` calcula `suggestedTop` (primer elemento multimedia de las sugerencias permitido por `showVideos`) y se lo pasa a `pageSections`: el principal de la página sólo ocupa el lugar si tiene la misma identidad (y trae sus canciones relacionadas); si no, queda primero en su grupo y el lugar es de la sugerencia. Sin sugerencia multimedia, el comportamiento anterior.
+- Archivos: `apple/Sources/SideB/Views/Search/QuickSearchPresentation.swift`, `apple/Tests/SideBTests/QuickSearchPresentationTests.swift` (3 pruebas nuevas con los mismos casos que Windows).
+- Pruebas / límites: **pendiente en Mac** `swift test --package-path apple --filter QuickSearchPresentationTests` y la suite completa; posibles errores de compilación no detectados. Sin build numerada ni revisión visual. Las pruebas existentes de `QuickSearchPresentationTests` se revisaron a mano: la del resultado principal de artista sigue usando la página porque la sugerencia tiene la misma identidad (`artist:UCk`).
+- Antecedentes: [FIX-364](#fix-364), [FIX-333](#fix-333), [FIX-336](#fix-336), [FIX-337](#fix-337).
+- Paridad: [PAR-068](PARIDAD.md).
+
+<a id="fix-364"></a>
+### [FIX-364] [Windows] - Buscador rápido: la búsqueda completa ya no reemplaza el «Mejor resultado» que mostraron las sugerencias
+
+- Fecha: 2026-12-09 (America/Montevideo).
+- Componente / estado: `search/quickPresentation.ts` (buscador rápido y desplegable de `QuickResults`); implementado y con pruebas de Node; sin validación en WebView2/app real.
+- Problema / causa: el usuario reportó que «el 90 % de las veces» el buscador muestra un resultado correcto que luego se reemplaza por otro incorrecto. `ProviderPreviewController` (FIX-341) pide primero las sugerencias (`search_suggestions_page`, 150 ms) y, 250 ms después, la búsqueda completa (`search_page`). Cuando llega la página, `quickPresentation` descartaba las sugerencias y tomaba el «Mejor resultado» de la tarjeta principal de la búsqueda. El autocompletado está hecho para texto a medio escribir; la búsqueda completa prefiere un video popular o corrige la consulta. Medido de forma anónima contra YouTube Music (WEB_REMIX, es/UY): «el mató a un pol» → sugerencia: el artista; búsqueda: el video «El Tesoro»; «bohemian rhap» → sugerencia: la canción; búsqueda: el video; «radiohe», «the weekn», «tame impa» → mismo artista, pero con la consulta corregida en silencio. Con los videos ocultos, si la búsqueda elegía un video el «Mejor resultado» desaparecía.
+- Cambio / motivo: `quickPresentation` toma como `suggestedTop` el primer elemento multimedia de las sugerencias (respetando videos ocultos) y lo pasa a `pageSections`. El principal de la página sólo ocupa el «Mejor resultado» si es el mismo elemento (misma identidad), conservando la tarjeta más completa y sus canciones relacionadas. Si es otro, la sugerencia se queda arriba, el principal de la página pasa primero a su grupo (Videos, Canciones…) y sus relacionadas no se pegan a un resultado ajeno. Sin sugerencia multimedia, la página sigue aportando el «Mejor resultado» como antes. Los grupos siguen viniendo de la búsqueda completa y no repiten el «Mejor resultado».
+- Archivos: `windows/src/lib/search/quickPresentation.ts`, `windows/scripts/search-categories.test.mjs` (3 pruebas nuevas).
+- Pruebas / límites: las 2 pruebas de regresión fallan con el código anterior y pasan con el nuevo. `pnpm check` 536 archivos, 0 errores/0 advertencias; `pnpm test` 745 aprobadas/0 fallos; `pnpm build` aprobado (Windows x64, Node 26). Límites: (1) si la búsqueda completa llega antes que las sugerencias (caché de 60 s), la sugerencia todavía puede reemplazar a la página cuando llega, ahora hacia el resultado correcto. (2) La página de resultados (`SearchView`, al apretar Enter) no cambió: sigue mostrando el principal de la búsqueda completa. (3) Sin probar en WebView2 ni con cuenta; las consultas medidas son anónimas.
+- Antecedentes: [FIX-341](#fix-341) (introdujo la búsqueda completa en el buscador rápido), [FIX-333](#fix-333)/[FIX-336](#fix-336) (diseño Mac), [FIX-342](#fix-342).
+- Paridad: [PAR-068](PARIDAD.md); port a Mac en [FIX-365](#fix-365).
 
 <a id="fix-363"></a>
 ### [FIX-363] [Windows] - Inicio, Explorar, Biblioteca y Búsqueda: contenido por detrás de la barra superior y scrolls horizontales hasta el borde (paridad de FIX-361/FIX-362)
