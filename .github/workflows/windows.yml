@@ -86,6 +86,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sideb-windows-debug-x64
+          retention-days: 7
           if-no-files-found: error
           path: |
             windows/src-tauri/target/debug/sideb-windows.exe
@@ -97,6 +98,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sideb-spotify-canvas-windows-x64
+          retention-days: 7
           if-no-files-found: error
           path: windows/src-tauri/provider/spotify-canvas/
 
@@ -104,5 +106,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sideb-spotify-jam-windows-x64
+          retention-days: 7
           if-no-files-found: error
           path: windows/src-tauri/provider/spotify-jam/

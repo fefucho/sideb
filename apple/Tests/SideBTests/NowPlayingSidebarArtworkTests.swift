@@ -22,19 +22,19 @@ struct NowPlayingSidebarArtworkTests {
             }
         }
     }
-    @Test("Cover spans the panel width minus a 4 pt inset when there is room")
+    @Test("Cover matches the title column (panel minus 20 pt per side) when there is room")
     func coverUsesFullWidthWhenTall() {
         let layout = SidebarArtworkLayout(width: 380, height: 875 - 362, portrait: false)
-        #expect(layout.cardSide == 372)
+        #expect(layout.cardSide == 340)
         #expect(layout.metadataWidth == 340)
-        #expect(abs(layout.metadataTop - (56 + 372 + 17)) < 0.01)
+        #expect(abs(layout.metadataTop - (56 + 340 + 17)) < 0.01)
     }
     @Test("Ready portrait occupies the whole hero from its top; poster remains square")
     func portraitUsesAvailableViewport() {
         let layout = SidebarArtworkLayout(width: 380, height: 600, portrait: true)
         #expect(layout.videoTop == 0)
         #expect(layout.videoWidth == 380 && layout.videoHeight == 600)
-        #expect(layout.cardSide == 372)
+        #expect(layout.cardSide == 340)
     }
 
     @Test("ImageURLHelper provides 300px thumbnail for static blur layer and 96px for compact thumbnails")

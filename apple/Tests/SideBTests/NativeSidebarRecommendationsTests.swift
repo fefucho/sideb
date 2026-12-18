@@ -134,7 +134,8 @@ struct NativeSidebarRecommendationsTests {
     #expect(PlaybackSidebarLayout.footerHeight(for: 988) > 300)
     #expect(PlaybackSidebarLayout.footerHeight(for: 1800) == 324)
     #expect(PlaybackSidebarLayout.footerHeight(for: 628, panel: .artwork) == 200)
-    #expect(1800 - PlaybackSidebarLayout.footerHeight(for: 1800, panel: .artwork) == 513)
+    let heroAt1800 = 1800 - PlaybackSidebarLayout.footerHeight(for: 1800, panel: .artwork)
+    #expect(abs(heroAt1800 - (56 + 340 + 17 + 68)) < 0.01)
     #expect(PlaybackSidebarLayout.footerHeight(for: 1800, panel: .artwork, isPortrait: true) == 240)
 }
 

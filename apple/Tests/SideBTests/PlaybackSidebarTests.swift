@@ -592,7 +592,7 @@ import SideBCore
         }
     }
     let footer = PlaybackSidebarLayout.footerHeight(for: 988, panel: .artwork)
-    #expect(abs((988 - footer) - (56 + 372 + 17 + 68)) < 1)
+    #expect(abs((988 - footer) - (56 + 340 + 17 + 68)) < 1)
     #expect(footer > PlaybackSidebarLayout.footerHeight(for: 988, panel: .artwork, isPortrait: true))
 }
 

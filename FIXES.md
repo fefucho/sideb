@@ -4,9 +4,27 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-375** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-376** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-375"></a>
+
+### [FIX-375] [Compartido] - GitHub Actions: almacenamiento de artifacts lleno y macOS CI en rojo desde 1.5.3
+
+- Fecha: 2026-12-18 (America/Montevideo).
+- Componente: `.github/workflows/{windows,release}.yml`, pruebas Mac del panel lateral.
+- Problema / causa:
+  1. GitHub avisó que el almacenamiento de Actions estaba lleno. Había 144 artifacts sin expirar, ≈5 GB, todos con la retención por defecto de 90 días. Los principales eran el build de debug de Windows CI subido en cada push (34 × ≈80 MB, 2,6 GB) y los paquetes de cada corrida de release (1,8 GB Windows + 0,5 GB Mac), que ya quedan publicados como assets de la release. Sin espacio, la propia release no podría subir sus paquetes intermedios.
+  2. macOS CI fallaba desde 39d8c78. Ese commit llevó la carátula del panel lateral al ancho de la columna del título (`coverInset` 4 → 20) y actualizó las pruebas de Windows, pero tres pruebas de Mac seguían esperando 372 pt. En df55936 se sumó además el error de compilación de `LyricsSourcesSettings` (ya corregido en FIX-372).
+- Cambio / motivo:
+  1. `retention-days`: 7 días para los artifacts de Windows CI (debug, Spotify Canvas y Spotify Jam); 3 días para los paquetes de release, que el job `publish` consume en la misma corrida; 14 días para los diagnósticos de release.
+  2. Limpieza en GitHub: se borraron 141 artifacts y se conservaron los 3 de la última corrida de Windows CI (≈83 MB). Antes se comprobó que v1.5.0–1.5.3 tienen sus paquetes publicados como assets. La caché de cargo de Windows (4,4 GB) no se tocó: cuenta contra el límite de 10 GB de caché, que GitHub desaloja solo.
+  3. Pruebas de Mac alineadas con el diseño vigente: carátula de 340 pt (`NowPlayingSidebarArtworkTests`) y hero ideal `56 + 340 + 17 + 68` (`NativeSidebarRecommendationsTests`, `PlaybackSidebarTests`), con la misma tolerancia que el resto de las comparaciones geométricas.
+- Archivos: `.github/workflows/windows.yml`, `.github/workflows/release.yml`, `apple/Tests/SideBTests/{NowPlayingSidebarArtworkTests,NativeSidebarRecommendationsTests,PlaybackSidebarTests}.swift`.
+- Pruebas / límites: las 3 suites del panel lateral, 29 pruebas aprobadas. El aviso de cuota de GitHub se recalcula con retraso, así que puede tardar horas en desaparecer.
+- Antecedentes: [FIX-372](#fix-372), [FIX-361](#fix-361), [FIX-351](#fix-351).
+- Paridad: las pruebas de Windows ya estaban alineadas desde 39d8c78.
 
 <a id="fix-374"></a>
 
