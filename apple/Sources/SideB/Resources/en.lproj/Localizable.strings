@@ -1841,6 +1841,14 @@ History: %@</string>
 	<string>Show album animation when available.</string>
 	<key>settings.appearance</key>
 	<string>Appearance</string>
+	<key>settings.autoCheckUpdates</key>
+	<string>Check for updates automatically</string>
+	<key>settings.autoCheckUpdates.hint</key>
+	<string>Checks in the background for new versions on GitHub Releases.</string>
+	<key>settings.autoplay</key>
+	<string>Autoplay (Radio)</string>
+	<key>settings.autoplay.hint</key>
+	<string>Continue with similar songs when the current queue ends. Manually started radios always continue.</string>
 	<key>settings.categories</key>
 	<string>Home categories</string>
 	<key>settings.categoriesHint</key>
@@ -1861,6 +1869,8 @@ History: %@</string>
 	<string>Playback</string>
 	<key>settings.category.shortcuts</key>
 	<string>Keyboard Shortcuts</string>
+	<key>settings.category.storage</key>
+	<string>Storage</string>
 	<key>settings.category.visualProviders</key>
 	<string>Visual Providers</string>
 	<key>settings.close</key>
@@ -1881,6 +1891,10 @@ History: %@</string>
 	<string>Drag to reorder %@</string>
 	<key>settings.dragAX</key>
 	<string>Drag to reorder %@; you can also use Move up and Move down</string>
+	<key>settings.enableHistory</key>
+	<string>Save playback &amp; search history</string>
+	<key>settings.enableHistory.hint</key>
+	<string>Turn off to listen and search without recording activity in your history.</string>
 	<key>settings.enableSource</key>
 	<string>Enable a source to show featured collections of this type.</string>
 	<key>settings.exponentialVolume</key>
@@ -1891,8 +1905,32 @@ History: %@</string>
 	<string>Featured</string>
 	<key>settings.featuredKind</key>
 	<string>Home recommendation type</string>
+	<key>settings.fullscreenBackdrop</key>
+	<string>Fullscreen background</string>
+	<key>settings.fullscreenBackdrop.hint</key>
+	<string>Use blurred artwork or a solid dark background.</string>
 	<key>settings.general</key>
 	<string>General</string>
+	<key>settings.group.audio</key>
+	<string>Audio</string>
+	<key>settings.group.caches</key>
+	<string>Local caches</string>
+	<key>settings.group.language</key>
+	<string>Language</string>
+	<key>settings.group.localFiles</key>
+	<string>Application data</string>
+	<key>settings.group.playbackBehavior</key>
+	<string>Playback behavior</string>
+	<key>settings.group.privacy</key>
+	<string>Privacy</string>
+	<key>settings.group.sources</key>
+	<string>Recommendation Sources</string>
+	<key>settings.group.startup</key>
+	<string>Startup</string>
+	<key>settings.group.storageOverview</key>
+	<string>Disk usage</string>
+	<key>settings.group.updates</key>
+	<string>Updates</string>
 	<key>settings.home</key>
 	<string>Home</string>
 	<key>settings.homeBackground</key>
@@ -1939,20 +1977,46 @@ History: %@</string>
 	<string>Lights up each word as it is sung when the source allows it.</string>
 	<key>settings.noCategories</key>
 	<string>No categories match that name.</string>
+	<key>settings.normalizeVolume</key>
+	<string>Normalize volume</string>
+	<key>settings.normalizeVolume.hint</key>
+	<string>Attenuates louder tracks using YouTube Music loudness metadata.</string>
 	<key>settings.orderCustom</key>
 	<string>Custom order</string>
 	<key>settings.orderSideB</key>
 	<string>Side B order</string>
 	<key>settings.orderYouTube</key>
 	<string>YouTube order</string>
+	<key>settings.playOnStart</key>
+	<string>Resume playback on startup</string>
+	<key>settings.playOnStart.hint</key>
+	<string>Automatically resumes the last saved track when Side B opens.</string>
 	<key>settings.playlists</key>
 	<string>Playlists</string>
+	<key>settings.preventDuplicates</key>
+	<string>Prevent duplicates when enqueueing</string>
+	<key>settings.preventDuplicates.hint</key>
+	<string>Skips songs that are already in the queue when adding new tracks.</string>
+	<key>settings.privacy.cacheIdentity</key>
+	<string>Cache identifier</string>
+	<key>settings.privacy.footer</key>
+	<string>Side B connects directly to streaming endpoints. No telemetry or credentials are sent to third parties.</string>
+	<key>settings.privacy.sessionStorage</key>
+	<string>Session storage</string>
+	<key>settings.resetSkipped</key>
+	<string>Reset</string>
 	<key>settings.restoreOrder</key>
 	<string>Restore Side B order</string>
 	<key>settings.restoreSources</key>
 	<string>Restore sources</string>
 	<key>settings.retryLibrary</key>
 	<string>Retry library</string>
+	<key>settings.search.clear</key>
+	<string>Clear search</string>
+	<key>settings.search.matches</key>
+	<string>Matching settings</string>
+	<key>settings.search.noResults</key>
+	<string>No results</string>
 	<key>settings.search.showVideos</key>
 	<string>Show videos in search</string>
 	<key>settings.search.showVideos.hint</key>
@@ -1963,6 +2027,14 @@ History: %@</string>
 	<string>Search Home categories</string>
 	<key>settings.searchPlaceholder</key>
 	<string>Search settings...</string>
+	<key>settings.section.account</key>
+	<string>Account</string>
+	<key>settings.section.app</key>
+	<string>App</string>
+	<key>settings.section.content</key>
+	<string>Content</string>
+	<key>settings.shortcuts.searchSettings</key>
+	<string>Search Settings</string>
 	<key>settings.showAll</key>
 	<string>Show all categories</string>
 	<key>settings.sidebarBottomContent.cardTitle</key>
@@ -1977,6 +2049,10 @@ History: %@</string>
 	<string>Queue (Up next)</string>
 	<key>settings.sidebarLayout</key>
 	<string>Collection view</string>
+	<key>settings.skippedVersion</key>
+	<string>Skipped version</string>
+	<key>settings.skippedVersion.hint</key>
+	<string>You skipped version %@. Reset it to be notified again.</string>
 	<key>settings.source.forgottenFavorites</key>
 	<string>Forgotten favorites</string>
 	<key>settings.source.fromCommunity</key>
@@ -2001,10 +2077,74 @@ History: %@</string>
 	<string>Recommended for you</string>
 	<key>settings.sourcesHint</key>
 	<string>Sources are used from top to bottom, up to six pages.</string>
+	<key>settings.stickyShuffle</key>
+	<string>Keep shuffle across sessions and queues</string>
+	<key>settings.stickyShuffle.hint</key>
+	<string>Keep shuffle enabled when switching albums, playlists, or restarting the app.</string>
+	<key>settings.storage.artworkCache</key>
+	<string>Animated artwork</string>
+	<key>settings.storage.artworkCache.hint</key>
+	<string>Cached motion artwork videos.</string>
+	<key>settings.storage.clear</key>
+	<string>Clear</string>
+	<key>settings.storage.clearing</key>
+	<string>Clearing…</string>
+	<key>settings.storage.database</key>
+	<string>Local database</string>
+	<key>settings.storage.database.hint</key>
+	<string>Lyrics cache, internal settings and local metadata (SQLite).</string>
+	<key>settings.storage.empty</key>
+	<string>Empty</string>
+	<key>settings.storage.error</key>
+	<string>Couldn’t read or clear part of the local cache.</string>
+	<key>settings.storage.imageCache</key>
+	<string>Image cache</string>
+	<key>settings.storage.imageCache.hint</key>
+	<string>Album covers and thumbnails stored on disk.</string>
+	<key>settings.storage.openFolder</key>
+	<string>Data folder</string>
+	<key>settings.storage.openFolder.hint</key>
+	<string>Reveal in Finder the local folder where Side B stores its database and state.</string>
+	<key>settings.storage.openFolderAction</key>
+	<string>Show in Finder</string>
+	<key>settings.storage.playbackState</key>
+	<string>Playback state</string>
+	<key>settings.storage.playbackState.hint</key>
+	<string>Last saved queue per account.</string>
+	<key>settings.storage.refresh</key>
+	<string>Refresh</string>
+	<key>settings.storage.total</key>
+	<string>Total space used</string>
+	<key>settings.storage.visualProviderCache</key>
+	<string>Visual provider</string>
+	<key>settings.storage.visualProviderCache.hint</key>
+	<string>Visual clips cached by the external visual provider.</string>
+	<key>settings.subtitle.account</key>
+	<string>Your session and privacy.</string>
+	<key>settings.subtitle.appearance</key>
+	<string>Sidebar, backgrounds and animated artwork.</string>
+	<key>settings.subtitle.general</key>
+	<string>Interface language, startup, search and updates.</string>
+	<key>settings.subtitle.homeFeed</key>
+	<string>Choose and order the sources and categories shown on Home.</string>
+	<key>settings.subtitle.playback</key>
+	<string>Playback queue, audio and sidebar content.</string>
+	<key>settings.subtitle.shortcuts</key>
+	<string>Keyboard shortcuts to control Side B.</string>
+	<key>settings.subtitle.storage</key>
+	<string>Disk usage, local caches and data folder.</string>
+	<key>settings.subtitle.visualProviders</key>
+	<string>Synced lyrics, credits and visuals from external providers.</string>
 	<key>settings.title</key>
 	<string>Settings</string>
 	<key>settings.up</key>
 	<string>Move %@ up</string>
+	<key>settings.updates.available</key>
+	<string>New version %@ is available.</string>
+	<key>settings.updates.checking</key>
+	<string>Checking for newer versions…</string>
+	<key>settings.updates.upToDate</key>
+	<string>Your application is up to date.</string>
 	<key>settings.youtubeOrder</key>
 	<string>Use YouTube order</string>
 	<key>sidebar.albums</key>

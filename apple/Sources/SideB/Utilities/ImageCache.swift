@@ -191,6 +191,20 @@ actor ImageCache {
         self.rawDataInFlight.removeAll()
     }
 
+    /// Vacía la caché en memoria y elimina los archivos en disco, devolviendo los bytes restantes.
+    @discardableResult
+    func clearDiskCache() async -> UInt64 {
+        clearMemoryCache()
+        diskEvictionTask?.cancel()
+        diskEvictionTask = nil
+        estimatedDiskCacheSize = 0
+        writesSinceDiskEvictionCheck = 0
+        let url = diskCacheURL
+        return await Task.detached(priority: .utility) {
+            AppStorageManager.clearDirectoryContents(at: url)
+        }.value
+    }
+
     // MARK: - Disk Helpers
 
     nonisolated private func cacheKey(for url: URL) -> String {

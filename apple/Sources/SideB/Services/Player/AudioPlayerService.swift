@@ -47,14 +47,62 @@ public final class AudioPlayerService {
     }
     private var storedExponentialVolume = false
     private var exponentialVolumeKey: String { "\(preferencePrefix).exponentialVolume" }
-    private var outputVolume: Float { Self.outputVolume(forSlider: storedVolume, exponential: storedExponentialVolume) }
+
+    /// Normalización de sonoridad por pista usando `loudnessDb` de YouTube Music (solo atenuación, sin clipping).
+    public var normalizeVolume: Bool {
+        get { storedNormalizeVolume }
+        set {
+            guard newValue != storedNormalizeVolume else { return }
+            storedNormalizeVolume = newValue
+            preferences.set(newValue, forKey: normalizeVolumeKey)
+            player.volume = outputVolume
+        }
+    }
+    private var storedNormalizeVolume = true
+    private var normalizeVolumeKey: String { "\(preferencePrefix).normalizeVolume" }
+    private var currentTrackLoudnessDb: Double?
+
+    private var outputVolume: Float {
+        Self.outputVolume(
+            forSlider: storedVolume,
+            exponential: storedExponentialVolume,
+            loudnessDb: currentTrackLoudnessDb,
+            normalizeVolume: storedNormalizeVolume
+        )
+    }
 
     /// Extra attenuation of up to 30 dB, as in Windows: gain = 10^(-30 (1 - v) / 20). 0 stays silent
     /// and 1 stays at full scale; linear (unchanged) when `exponential` is false.
-    static func outputVolume(forSlider volume: Float, exponential: Bool) -> Float {
+    nonisolated static func outputVolume(forSlider volume: Float, exponential: Bool) -> Float {
         let v = min(1, max(0, volume))
         guard exponential, v > 0 else { return v }
         return v * Float(pow(10.0, -30.0 * Double(1 - v) / 20.0))
+    }
+
+    /// Factor de atenuación lineal basado en `loudnessDb` de YouTube Music (relativo a -14 LUFS).
+    /// Valores positivos indican pistas más fuertes que el objetivo y se atenúan `10^(-loudnessDb/20)`;
+    /// valores <= 0 o inválidos mantienen 1.0 para no amplificar sobre 0 dBFS ni producir clipping en AVPlayer.
+    nonisolated static func loudnessMultiplier(loudnessDb: Double?, normalize: Bool) -> Float {
+        guard normalize, let db = loudnessDb, db.isFinite, db > 0 else { return 1.0 }
+        let clampedDb = min(db, 24.0)
+        return Float(pow(10.0, -clampedDb / 20.0))
+    }
+
+    nonisolated static func outputVolume(
+        forSlider volume: Float,
+        exponential: Bool,
+        loudnessDb: Double?,
+        normalizeVolume: Bool
+    ) -> Float {
+        let base = outputVolume(forSlider: volume, exponential: exponential)
+        let multiplier = loudnessMultiplier(loudnessDb: loudnessDb, normalize: normalizeVolume)
+        return min(1, max(0, base * multiplier))
+    }
+
+    /// Actualiza la sonoridad de la pista activa y reaplica el volumen en vivo.
+    public func setCurrentTrackLoudnessDb(_ loudnessDb: Double?) {
+        currentTrackLoudnessDb = loudnessDb?.isFinite == true ? loudnessDb : nil
+        player.volume = outputVolume
     }
     private var previousVolume: Float = 0.75
     private let preferences: UserDefaults
@@ -137,6 +185,7 @@ public final class AudioPlayerService {
             if value.isFinite && value > 0 { previousVolume = min(1, value) }
         }
         storedExponentialVolume = preferences.bool(forKey: exponentialVolumeKey)
+        storedNormalizeVolume = preferences.object(forKey: normalizeVolumeKey) as? Bool ?? true
         player.volume = outputVolume
     }
 
@@ -149,7 +198,13 @@ public final class AudioPlayerService {
     /// Carga una URL de streaming directa (AAC m4a) y comienza la reproducción inmediata.
     /// Si se proporciona `expectedDuration` (o si la URL contiene el parámetro `dur`),
     /// se previene el bug conocido de CoreMedia que duplica la duración (2x) en streams fMP4 con sidx.
-    public func play(urlString: String, headers: [String: String] = [:], expectedDuration: Double? = nil, playbackID: UUID = UUID()) {
+    public func play(
+        urlString: String,
+        headers: [String: String] = [:],
+        expectedDuration: Double? = nil,
+        loudnessDb: Double? = nil,
+        playbackID: UUID = UUID()
+    ) {
         guard let url = URL(string: urlString) else {
             print("[AudioPlayerService] URL inválida: \(urlString)")
             onPlaybackFailed?(playbackID)
@@ -157,6 +212,7 @@ public final class AudioPlayerService {
         }
 
         invalidateSeek(playbackID: playbackID, mediaSeconds: 0)
+        setCurrentTrackLoudnessDb(loudnessDb)
 
         self.currentUrl = urlString
         self.isBuffering = true
@@ -281,6 +337,7 @@ public final class AudioPlayerService {
         self.duration = 0.0
         self.currentUrl = nil
         self.expectedDuration = nil
+        setCurrentTrackLoudnessDb(nil)
     }
 
     // MARK: - Observadores y Manejo de Fin de Pista

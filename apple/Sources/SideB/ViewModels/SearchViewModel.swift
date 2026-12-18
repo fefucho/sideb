@@ -171,11 +171,18 @@ public final class SearchViewModel {
     }
     @ObservationIgnored private var previewCache: [String: PreviewCacheEntry] = [:]
     @ObservationIgnored private let recentStore: SearchRecentStore
-    public init(recentStore: SearchRecentStore? = nil) { self.recentStore = recentStore ?? .shared }
+    @ObservationIgnored private let appPreferences: AppPreferences
+    public init(recentStore: SearchRecentStore? = nil, appPreferences: AppPreferences? = nil) {
+        self.recentStore = recentStore ?? .shared
+        self.appPreferences = appPreferences ?? .shared
+    }
     /// Local recents shown in the quick search (queries, opened entities and played songs).
     var localRecents: SearchRecentStore { recentStore }
     /// An artist, album or playlist opened from search; songs are recorded when playback starts.
-    func recordOpened(_ card: BrowseCardRecord) { recentStore.recordEntity(card) }
+    func recordOpened(_ card: BrowseCardRecord) {
+        guard appPreferences.enableHistory else { return }
+        recentStore.recordEntity(card)
+    }
 
     // MARK: Preview
 
@@ -337,7 +344,13 @@ public final class SearchViewModel {
         isFilterLoading = false
 
         commitTask = Task {
-            await loadMixed(query: trimmed, core: core, generation: generation, recordHistory: origin.recordsHistory, ignoreSpelling: ignoresSpelling)
+            await loadMixed(
+                query: trimmed,
+                core: core,
+                generation: generation,
+                recordHistory: origin.recordsHistory && appPreferences.enableHistory,
+                ignoreSpelling: ignoresSpelling
+            )
             guard !Task.isCancelled, generation == queryGeneration else { return }
             isCommittedLoading = false
             loadSelectedFilter(core: core)

@@ -89,11 +89,19 @@ struct FullscreenBackdrop: View {
     let thumbnail: String?
     let trackID: String?
 
+    @AppStorage(HomeAppearance.fullscreenBackdropKey, store: HomeAppearance.preferences)
+    private var fullscreenBackdropRaw = FullscreenBackdropStyle.artwork.rawValue
+
+    private var usesArtworkBackdrop: Bool {
+        FullscreenBackdropStyle.resolve(fullscreenBackdropRaw) != .solid
+    }
+
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 Color.sidebDarkBackground
-                if let thumbnail,
+                if usesArtworkBackdrop,
+                   let thumbnail,
                    let url = ImageURLHelper.optimizedThumbnailURL(from: thumbnail, targetPixelSize: 300) {
                     CachedAsyncImage(url: url, targetSize: CGSize(width: 300, height: 300)) { image in
                         image.resizable()
@@ -106,7 +114,7 @@ struct FullscreenBackdrop: View {
                         Color.sidebDarkBackground
                     }
                     .id("blur_\(trackID ?? url.absoluteString)")
-                } else {
+                } else if usesArtworkBackdrop {
                     LinearGradient(
                         colors: [Color(red: 0.07, green: 0.07, blue: 0.08), Color.sidebDarkBackground],
                         startPoint: .top, endPoint: .bottom)

@@ -3,6 +3,7 @@ import Foundation
 /// Installation-wide appearance, independent of account and Home recommendations.
 enum HomeAppearance {
     static let solidBackgroundKey = "sideb.home.solidBackground.v1"
+    static let fullscreenBackdropKey = "sideb.fullscreen.backdrop.v1"
     static let animatedArtworkKey = "sideb.artwork.animated.v1"
     static let albumCardStyleKey = "sideb.home.albumCardStyle.v1"
     static let contentBorderKey = "sideb.content.border.v1"
@@ -48,4 +49,22 @@ enum ContentBorderStyle: String, CaseIterable, Identifiable {
     }
 
     var title: String { L10n.text("settings.contentBorder.\(rawValue)") }
+}
+
+/// Estilo de fondo en la vista de pantalla completa. Independiente de cuenta.
+enum FullscreenBackdropStyle: String, CaseIterable, Identifiable {
+    case artwork, solid
+    var id: String { rawValue }
+    static let `default`: Self = .artwork
+
+    static func resolve(_ raw: String?) -> Self {
+        raw.flatMap(Self.init(rawValue:)) ?? .default
+    }
+
+    var title: String {
+        switch self {
+        case .artwork: return L10n.text("settings.homeBackground.ambient")
+        case .solid: return L10n.text("settings.homeBackground.solid")
+        }
+    }
 }
