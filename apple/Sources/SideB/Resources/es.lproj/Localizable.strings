@@ -1855,6 +1855,8 @@ Historial: %@</string>
 	<string>General</string>
 	<key>settings.category.homeFeed</key>
 	<string>Feed de Inicio</string>
+	<key>settings.category.lyrics</key>
+	<string>Letras</string>
 	<key>settings.category.playback</key>
 	<string>Reproducción</string>
 	<key>settings.category.shortcuts</key>
@@ -1905,6 +1907,36 @@ Historial: %@</string>
 	<string>Idioma de la aplicación</string>
 	<key>settings.libraryError</key>
 	<string>No se pudo actualizar la biblioteca.</string>
+	<key>settings.lyrics.defaultSource</key>
+	<string>Fuente preferida</string>
+	<key>settings.lyrics.defaultSource.auto</key>
+	<string>Automática</string>
+	<key>settings.lyrics.defaultSource.hint</key>
+	<string>Se usa en las canciones donde no elegiste otra fuente desde el menú de letras. El orden de búsqueda se ajusta en Proveedores visuales.</string>
+	<key>settings.lyrics.display</key>
+	<string>Presentación</string>
+	<key>settings.lyrics.fontSize</key>
+	<string>Tamaño de letra</string>
+	<key>settings.lyrics.fontSize.hint</key>
+	<string>Tamaño inicial en pantalla completa. El panel lateral usa su propio tamaño.</string>
+	<key>settings.lyrics.mode</key>
+	<string>Modo</string>
+	<key>settings.lyrics.mode.hint</key>
+	<string>Cómo se abren las letras de cada canción.</string>
+	<key>settings.lyrics.romanization</key>
+	<string>Mostrar romanización</string>
+	<key>settings.lyrics.romanization.hint</key>
+	<string>Muestra la transcripción fonética para letras en otros alfabetos.</string>
+	<key>settings.lyrics.sourceGroup</key>
+	<string>Fuente</string>
+	<key>settings.lyrics.translations</key>
+	<string>Mostrar traducciones</string>
+	<key>settings.lyrics.translations.hint</key>
+	<string>Muestra la traducción debajo de cada línea cuando la fuente la incluye.</string>
+	<key>settings.lyrics.wordMotion</key>
+	<string>Animación palabra por palabra</string>
+	<key>settings.lyrics.wordMotion.hint</key>
+	<string>Ilumina cada palabra al cantarse cuando la fuente lo permite.</string>
 	<key>settings.noCategories</key>
 	<string>No hay categorías con ese nombre.</string>
 	<key>settings.orderCustom</key>

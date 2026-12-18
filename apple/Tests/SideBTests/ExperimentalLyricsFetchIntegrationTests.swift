@@ -17,9 +17,9 @@ enum ExperimentalLyricsFetchFixture {
                 words: withWords ? [KaraokeWordInfo(text: text, startMs: starts[index], endMs: ends[index])] : [],
                 translation: index == 0 ? "Synthetic translation" : nil,
                 role: index == 2 ? "background" : "lead", agent: "v\(index % 2)",
-                groupId: "fixture:\(index)", section: "Synthetic section")
+                groupId: "fixture:\(index)", section: "Synthetic section", romanized: nil)
         }
-        return KaraokeLyricsInfo(provider: "Synthetic numeric cues", isSynced: true, instrumental: false, lines: lines)
+        return KaraokeLyricsInfo(provider: "Synthetic numeric cues", isSynced: true, instrumental: false, lines: lines, singers: [:])
     }
 
     @MainActor
@@ -99,7 +99,7 @@ struct ExperimentalLyricsFetchIntegrationTests {
     func zeroAndMissingBounds() async throws {
         let makeLine: (UInt64?, UInt64?, String) -> KaraokeLineInfo = { start, end, text in
             KaraokeLineInfo(timeMs: start, endTimeMs: end, text: text, words: [], translation: nil,
-                role: nil, agent: nil, groupId: nil, section: nil)
+                role: nil, agent: nil, groupId: nil, section: nil, romanized: nil)
         }
         let core = ExperimentalLyricsFetchCore(info: KaraokeLyricsInfo(provider: "Synthetic edge cues",
             isSynced: true, instrumental: false, lines: [
@@ -107,7 +107,7 @@ struct ExperimentalLyricsFetchIntegrationTests {
                 makeLine(1000, nil, "Unknown end"),
                 makeLine(nil, 0, "Zero end without start"),
                 makeLine(nil, nil, "Untimed text")
-            ]))
+            ], singers: [:]))
         let request = ExperimentalLyricsRequest(playbackID: UUID(), sessionID: UUID(), videoID: "synthetic-edges",
             title: "Synthetic edges", artist: "Fixture artist", album: nil, durationSeconds: nil)
         let result = try await ExperimentalLyricsController.fetch(request, forceRefresh: true, core: core)

@@ -32,6 +32,8 @@ struct ExperimentalLyricLine: Equatable, Sendable {
     let agent: String?
     let groupID: String?
     let section: String?
+    /// Romanized text from the provider (KPOE `transliteration`), shown under the line when enabled.
+    let romanized: String?
     /// Prepared once, never by the animation frame. Nil means honest line-level fallback.
     let karaokeSegments: [ExperimentalLyricSegment]?
     let effectiveStartMS: Double?
@@ -40,7 +42,7 @@ struct ExperimentalLyricLine: Equatable, Sendable {
     init(startMS: Double?, endMS: Double?, text: String,
          words: [ExperimentalLyricWord] = [], translation: String? = nil,
          role: String? = nil, agent: String? = nil, groupID: String? = nil,
-         section: String? = nil) {
+         section: String? = nil, romanized: String? = nil) {
         self.startMS = startMS.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         self.endMS = endMS.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         self.text = text
@@ -50,6 +52,7 @@ struct ExperimentalLyricLine: Equatable, Sendable {
         self.agent = agent
         self.groupID = groupID
         self.section = section
+        self.romanized = romanized.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         self.karaokeSegments = Self.reconcile(text: text, words: words)
         // Frame sampling must not filter/map every word in the entire document.
         let validWords = words.filter(\.isValid)
@@ -229,7 +232,8 @@ struct ExperimentalLyricsDocument: Equatable, Sendable {
     }
 
     /// Even positions in the sorted singer list stay leading (v1, v3…); odd ones trail
-    /// (v2, v4…). Background voices without their own singer inherit their lead's side.
+    /// (v2, v4…). Background voices of a group always sit on their lead's side, even with an
+    /// agent of their own, so a group never splits across columns (same rule as Windows `karaoke.ts`).
     private static func makeOppositeSide(lines: [ExperimentalLyricLine],
                                          groups: [ExperimentalLyricsPresentationGroup],
                                          singerNumbers: [Int]) -> Set<Int> {
@@ -244,7 +248,7 @@ struct ExperimentalLyricsDocument: Equatable, Sendable {
         for group in groups {
             guard let lead = group.leadLineIndex else { continue }
             let leadOpposite = ownSide(lead) ?? false
-            for index in group.backgroundLineIndices where ownSide(index) == nil {
+            for index in group.backgroundLineIndices {
                 if leadOpposite { result.insert(index) } else { result.remove(index) }
             }
         }
@@ -253,6 +257,7 @@ struct ExperimentalLyricsDocument: Equatable, Sendable {
 
     var hasWordTimings: Bool { lines.contains(where: \.hasWordTiming) }
     var hasLineTimings: Bool { lines.contains { $0.effectiveStartMS != nil } }
+    var hasRomanization: Bool { lines.contains { $0.romanized != nil } }
     var hasTranslations: Bool { lines.contains { !($0.translation?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) } }
 
     func presentationAnchorIndex(for lineIndex: Int) -> Int? {

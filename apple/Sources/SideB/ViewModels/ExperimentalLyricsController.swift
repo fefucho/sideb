@@ -189,9 +189,11 @@ final class ExperimentalLyricsController {
                         role: line.role,
                         agent: line.agent,
                         groupID: line.groupId,
-                        section: line.section
+                        section: line.section,
+                        romanized: line.romanized
                     )
-                }
+                },
+                singers: result.singers
             )
         }
     }

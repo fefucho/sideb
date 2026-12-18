@@ -4917,10 +4917,17 @@ public struct KaraokeLineInfo {
     public var agent: String?
     public var groupId: String?
     public var section: String?
+    /**
+     * Romanized text of the line (KPOE `transliteration`), when the provider has it.
+     */
+    public var romanized: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(timeMs: UInt64?, endTimeMs: UInt64?, text: String, words: [KaraokeWordInfo], translation: String?, role: String?, agent: String?, groupId: String?, section: String?) {
+    public init(timeMs: UInt64?, endTimeMs: UInt64?, text: String, words: [KaraokeWordInfo], translation: String?, role: String?, agent: String?, groupId: String?, section: String?, 
+        /**
+         * Romanized text of the line (KPOE `transliteration`), when the provider has it.
+         */romanized: String?) {
         self.timeMs = timeMs
         self.endTimeMs = endTimeMs
         self.text = text
@@ -4930,6 +4937,7 @@ public struct KaraokeLineInfo {
         self.agent = agent
         self.groupId = groupId
         self.section = section
+        self.romanized = romanized
     }
 }
 
@@ -4964,6 +4972,9 @@ extension KaraokeLineInfo: Equatable, Hashable {
         if lhs.section != rhs.section {
             return false
         }
+        if lhs.romanized != rhs.romanized {
+            return false
+        }
         return true
     }
 
@@ -4977,6 +4988,7 @@ extension KaraokeLineInfo: Equatable, Hashable {
         hasher.combine(agent)
         hasher.combine(groupId)
         hasher.combine(section)
+        hasher.combine(romanized)
     }
 }
 
@@ -4996,7 +5008,8 @@ public struct FfiConverterTypeKaraokeLineInfo: FfiConverterRustBuffer {
                 role: FfiConverterOptionString.read(from: &buf), 
                 agent: FfiConverterOptionString.read(from: &buf), 
                 groupId: FfiConverterOptionString.read(from: &buf), 
-                section: FfiConverterOptionString.read(from: &buf)
+                section: FfiConverterOptionString.read(from: &buf), 
+                romanized: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -5010,6 +5023,7 @@ public struct FfiConverterTypeKaraokeLineInfo: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.agent, into: &buf)
         FfiConverterOptionString.write(value.groupId, into: &buf)
         FfiConverterOptionString.write(value.section, into: &buf)
+        FfiConverterOptionString.write(value.romanized, into: &buf)
     }
 }
 
@@ -5034,14 +5048,22 @@ public struct KaraokeLyricsInfo {
     public var isSynced: Bool
     public var instrumental: Bool
     public var lines: [KaraokeLineInfo]
+    /**
+     * Singer names by agent id (`v1`, `v2`…) from TTML `<ttm:agent><ttm:name>`; empty when unknown.
+     */
+    public var singers: [String: String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(provider: String, isSynced: Bool, instrumental: Bool, lines: [KaraokeLineInfo]) {
+    public init(provider: String, isSynced: Bool, instrumental: Bool, lines: [KaraokeLineInfo], 
+        /**
+         * Singer names by agent id (`v1`, `v2`…) from TTML `<ttm:agent><ttm:name>`; empty when unknown.
+         */singers: [String: String]) {
         self.provider = provider
         self.isSynced = isSynced
         self.instrumental = instrumental
         self.lines = lines
+        self.singers = singers
     }
 }
 
@@ -5061,6 +5083,9 @@ extension KaraokeLyricsInfo: Equatable, Hashable {
         if lhs.lines != rhs.lines {
             return false
         }
+        if lhs.singers != rhs.singers {
+            return false
+        }
         return true
     }
 
@@ -5069,6 +5094,7 @@ extension KaraokeLyricsInfo: Equatable, Hashable {
         hasher.combine(isSynced)
         hasher.combine(instrumental)
         hasher.combine(lines)
+        hasher.combine(singers)
     }
 }
 
@@ -5083,7 +5109,8 @@ public struct FfiConverterTypeKaraokeLyricsInfo: FfiConverterRustBuffer {
                 provider: FfiConverterString.read(from: &buf), 
                 isSynced: FfiConverterBool.read(from: &buf), 
                 instrumental: FfiConverterBool.read(from: &buf), 
-                lines: FfiConverterSequenceTypeKaraokeLineInfo.read(from: &buf)
+                lines: FfiConverterSequenceTypeKaraokeLineInfo.read(from: &buf), 
+                singers: FfiConverterDictionaryStringString.read(from: &buf)
         )
     }
 
@@ -5092,6 +5119,7 @@ public struct FfiConverterTypeKaraokeLyricsInfo: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isSynced, into: &buf)
         FfiConverterBool.write(value.instrumental, into: &buf)
         FfiConverterSequenceTypeKaraokeLineInfo.write(value.lines, into: &buf)
+        FfiConverterDictionaryStringString.write(value.singers, into: &buf)
     }
 }
 

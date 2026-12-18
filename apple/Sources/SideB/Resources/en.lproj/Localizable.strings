@@ -1855,6 +1855,8 @@ History: %@</string>
 	<string>General</string>
 	<key>settings.category.homeFeed</key>
 	<string>Home Feed</string>
+	<key>settings.category.lyrics</key>
+	<string>Lyrics</string>
 	<key>settings.category.playback</key>
 	<string>Playback</string>
 	<key>settings.category.shortcuts</key>
@@ -1905,6 +1907,36 @@ History: %@</string>
 	<string>App language</string>
 	<key>settings.libraryError</key>
 	<string>Couldn’t update your library.</string>
+	<key>settings.lyrics.defaultSource</key>
+	<string>Preferred source</string>
+	<key>settings.lyrics.defaultSource.auto</key>
+	<string>Automatic</string>
+	<key>settings.lyrics.defaultSource.hint</key>
+	<string>Used for songs where you did not pick another source from the lyrics menu. The lookup order is set in Visual Providers.</string>
+	<key>settings.lyrics.display</key>
+	<string>Display</string>
+	<key>settings.lyrics.fontSize</key>
+	<string>Text size</string>
+	<key>settings.lyrics.fontSize.hint</key>
+	<string>Starting size in full screen. The side panel uses its own size.</string>
+	<key>settings.lyrics.mode</key>
+	<string>Mode</string>
+	<key>settings.lyrics.mode.hint</key>
+	<string>How lyrics open for each song.</string>
+	<key>settings.lyrics.romanization</key>
+	<string>Show romanization</string>
+	<key>settings.lyrics.romanization.hint</key>
+	<string>Shows phonetic transliteration for lyrics in other scripts.</string>
+	<key>settings.lyrics.sourceGroup</key>
+	<string>Source</string>
+	<key>settings.lyrics.translations</key>
+	<string>Show translations</string>
+	<key>settings.lyrics.translations.hint</key>
+	<string>Shows the translation under each line when the source includes it.</string>
+	<key>settings.lyrics.wordMotion</key>
+	<string>Word-by-word animation</string>
+	<key>settings.lyrics.wordMotion.hint</key>
+	<string>Lights up each word as it is sung when the source allows it.</string>
 	<key>settings.noCategories</key>
 	<string>No categories match that name.</string>
 	<key>settings.orderCustom</key>

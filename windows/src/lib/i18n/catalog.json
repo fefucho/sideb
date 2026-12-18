@@ -3715,6 +3715,10 @@
     "es": "Feed de Inicio",
     "en": "Home Feed"
   },
+  "settings.category.lyrics": {
+    "es": "Letras",
+    "en": "Lyrics"
+  },
   "settings.category.playback": {
     "es": "Reproducción",
     "en": "Playback"
@@ -3814,6 +3818,66 @@
   "settings.libraryError": {
     "es": "No se pudo actualizar la biblioteca.",
     "en": "Couldn’t update your library."
+  },
+  "settings.lyrics.defaultSource": {
+    "es": "Fuente preferida",
+    "en": "Preferred source"
+  },
+  "settings.lyrics.defaultSource.auto": {
+    "es": "Automática",
+    "en": "Automatic"
+  },
+  "settings.lyrics.defaultSource.hint": {
+    "es": "Se usa en las canciones donde no elegiste otra fuente desde el menú de letras. El orden de búsqueda se ajusta en Proveedores visuales.",
+    "en": "Used for songs where you did not pick another source from the lyrics menu. The lookup order is set in Visual Providers."
+  },
+  "settings.lyrics.display": {
+    "es": "Presentación",
+    "en": "Display"
+  },
+  "settings.lyrics.fontSize": {
+    "es": "Tamaño de letra",
+    "en": "Text size"
+  },
+  "settings.lyrics.fontSize.hint": {
+    "es": "Tamaño inicial en pantalla completa. El panel lateral usa su propio tamaño.",
+    "en": "Starting size in full screen. The side panel uses its own size."
+  },
+  "settings.lyrics.mode": {
+    "es": "Modo",
+    "en": "Mode"
+  },
+  "settings.lyrics.mode.hint": {
+    "es": "Cómo se abren las letras de cada canción.",
+    "en": "How lyrics open for each song."
+  },
+  "settings.lyrics.romanization": {
+    "es": "Mostrar romanización",
+    "en": "Show romanization"
+  },
+  "settings.lyrics.romanization.hint": {
+    "es": "Muestra la transcripción fonética para letras en otros alfabetos.",
+    "en": "Shows phonetic transliteration for lyrics in other scripts."
+  },
+  "settings.lyrics.sourceGroup": {
+    "es": "Fuente",
+    "en": "Source"
+  },
+  "settings.lyrics.translations": {
+    "es": "Mostrar traducciones",
+    "en": "Show translations"
+  },
+  "settings.lyrics.translations.hint": {
+    "es": "Muestra la traducción debajo de cada línea cuando la fuente la incluye.",
+    "en": "Shows the translation under each line when the source includes it."
+  },
+  "settings.lyrics.wordMotion": {
+    "es": "Animación palabra por palabra",
+    "en": "Word-by-word animation"
+  },
+  "settings.lyrics.wordMotion.hint": {
+    "es": "Ilumina cada palabra al cantarse cuando la fuente lo permite.",
+    "en": "Lights up each word as it is sung when the source allows it."
   },
   "settings.noCategories": {
     "es": "No hay categorías con ese nombre.",

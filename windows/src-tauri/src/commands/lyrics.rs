@@ -142,7 +142,7 @@ impl From<sideb_core::KaraokeLyricsInfo> for KaraokeLyricsDto {
             is_synced: info.is_synced,
             instrumental: info.instrumental,
             offset_ms: 0,
-            singers: BTreeMap::new(),
+            singers: info.singers.into_iter().collect(),
             lines: info
                 .lines
                 .into_iter()
@@ -164,7 +164,7 @@ impl From<sideb_core::KaraokeLyricsInfo> for KaraokeLyricsDto {
                     agent: line.agent,
                     group_id: line.group_id,
                     section: line.section,
-                    romanized: None,
+                    romanized: line.romanized,
                 })
                 .collect(),
         }
@@ -379,6 +379,7 @@ mod tests {
                     agent: Some("v2".into()),
                     group_id: Some("g1".into()),
                     section: Some("chorus".into()),
+                    romanized: Some("Si".into()),
                 },
                 sideb_core::KaraokeLineInfo {
                     time_ms: None,
@@ -390,8 +391,10 @@ mod tests {
                     agent: None,
                     group_id: None,
                     section: None,
+                    romanized: None,
                 },
             ],
+            singers: std::collections::HashMap::from([("v2".to_owned(), "Guest".to_owned())]),
         }))
         .unwrap();
         let decoded: serde_json::Value =
@@ -408,6 +411,8 @@ mod tests {
         assert_eq!(line["agent"], "v2");
         assert_eq!(line["groupId"], "g1");
         assert_eq!(line["section"], "chorus");
+        assert_eq!(line["romanized"], "Si");
+        assert_eq!(decoded["singers"]["v2"], "Guest");
         assert!(decoded["lines"][1]["timeMs"].is_null());
         assert_eq!(decoded["isSynced"], true);
         assert_eq!(decoded["instrumental"], false);
@@ -454,6 +459,7 @@ mod tests {
             is_synced: false,
             instrumental: true,
             lines: vec![],
+            singers: Default::default(),
         }))
         .unwrap();
         assert_eq!(json["instrumental"], true);

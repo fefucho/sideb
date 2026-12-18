@@ -113,7 +113,7 @@ struct LyricsDuetPresentationTests {
         #expect(plain.singerNumbers.isEmpty)
     }
 
-    @Test("El coro de fondo hereda el lado de su voz principal salvo cantante propio")
+    @Test("El coro de fondo siempre queda del lado de su voz principal, aun con cantante propio (como Windows)")
     func backgroundInheritsLead() throws {
         let document = ExperimentalLyricsDocument(provider: "fixture", instrumental: false, lines: [
             line("Uno", agent: "v1", start: 0, group: "g1"),
@@ -125,7 +125,8 @@ struct LyricsDuetPresentationTests {
         ])
         #expect(document.isOppositeSide(lineIndex: 2))
         #expect(document.isOppositeSide(lineIndex: 3))
-        #expect(!document.isOppositeSide(lineIndex: 4))
+        // «(uno)» canta v1 pero acompaña a v2: el grupo no se parte en dos columnas.
+        #expect(document.isOppositeSide(lineIndex: 4))
         #expect(!document.isOppositeSide(lineIndex: 5))
         let second = try #require(document.presentationGroups.first { $0.leadLineIndex == 1 })
         #expect(document.isOppositeSide(group: second))
@@ -186,10 +187,10 @@ struct LyricsDuetPresentationTests {
     func fetchedAgentsBuildDuet() async throws {
         let info = KaraokeLyricsInfo(provider: "Synthetic duet", isSynced: true, instrumental: false, lines: [
             KaraokeLineInfo(timeMs: 0, endTimeMs: 900, text: "Uno", words: [], translation: nil,
-                            role: nil, agent: "v1", groupId: nil, section: nil),
+                            role: nil, agent: "v1", groupId: nil, section: nil, romanized: nil),
             KaraokeLineInfo(timeMs: 1000, endTimeMs: 1900, text: "Dos", words: [], translation: nil,
-                            role: nil, agent: "v2", groupId: nil, section: nil)
-        ])
+                            role: nil, agent: "v2", groupId: nil, section: nil, romanized: " ")
+        ], singers: [:])
         let core = LyricsDuetSettingsCore(info: info)
         let request = ExperimentalLyricsRequest(playbackID: UUID(), sessionID: UUID(), videoID: "duet",
             title: "Dúo", artist: "Ana & Bruno", album: "Álbum", durationSeconds: 10)
@@ -197,6 +198,69 @@ struct LyricsDuetPresentationTests {
         let document = try #require(result)
         #expect(document.isDuet)
         #expect(document.oppositeSideLineIndices == [1])
+        #expect(!document.hasRomanization, "una romanización vacía no cuenta")
+    }
+
+    @Test("El adaptador del core trae la romanización y los nombres de cantantes")
+    @MainActor
+    func fetchedRomanizationAndSingers() async throws {
+        let info = KaraokeLyricsInfo(provider: "Synthetic KPOE", isSynced: true, instrumental: false, lines: [
+            KaraokeLineInfo(timeMs: 0, endTimeMs: 900, text: "사랑해", words: [], translation: "Te quiero",
+                            role: nil, agent: "v1", groupId: nil, section: nil, romanized: "saranghae"),
+            KaraokeLineInfo(timeMs: 1000, endTimeMs: 1900, text: "Dos", words: [], translation: nil,
+                            role: nil, agent: "v2", groupId: nil, section: nil, romanized: nil)
+        ], singers: ["v1": "Ana", "v2": "Bruno"])
+        let core = LyricsDuetSettingsCore(info: info)
+        let request = ExperimentalLyricsRequest(playbackID: UUID(), sessionID: UUID(), videoID: "kpoe",
+            title: "Canción", artist: "Ana & Bruno", album: nil, durationSeconds: 10)
+        let document = try #require(try await ExperimentalLyricsController.fetch(request, forceRefresh: false, core: core))
+        #expect(document.hasRomanization)
+        #expect(document.lines[0].romanized == "saranghae")
+        #expect(document.lines[1].romanized == nil)
+        #expect(document.singerTurnLabel(at: 0) == "Ana")
+        #expect(document.singerTurnLabel(at: 1) == "Bruno")
+    }
+}
+
+@Suite("Preferencias globales de letras (paridad Windows sideb.lyrics.v1)", .serialized)
+struct LyricsPreferencesTests {
+    private func defaults() -> UserDefaults {
+        let name = "sideb.tests.lyrics.\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: name)!
+        store.removePersistentDomain(forName: name)
+        return store
+    }
+
+    @Test("Sin valores guardados valen los predeterminados de Windows")
+    func defaultsMatchWindows() {
+        let store = defaults()
+        #expect(LyricsPreferences.defaultSource(store) == "auto")
+        #expect(LyricsPreferences.mode(store) == .karaoke)
+        #expect(LyricsPreferences.wordMotion(store))
+        #expect(LyricsPreferences.showTranslations(store))
+        #expect(LyricsPreferences.showRomanization(store))
+        #expect(LyricsPreferences.fontSize(store) == 36)
+    }
+
+    @Test("Valores guardados, fuente desconocida y tamaño fuera de rango")
+    func storedValues() {
+        let store = defaults()
+        store.set("lrclib", forKey: LyricsPreferences.Key.defaultSource)
+        store.set("reading", forKey: LyricsPreferences.Key.mode)
+        store.set(false, forKey: LyricsPreferences.Key.showRomanization)
+        store.set(31.0, forKey: LyricsPreferences.Key.fontSize)
+        #expect(LyricsPreferences.defaultSource(store) == "lrclib")
+        #expect(LyricsPreferences.mode(store) == .reading)
+        #expect(!LyricsPreferences.showRomanization(store))
+        #expect(LyricsPreferences.fontSize(store) == 32)
+        store.set("spotify", forKey: LyricsPreferences.Key.defaultSource)
+        store.set(90.0, forKey: LyricsPreferences.Key.fontSize)
+        #expect(LyricsPreferences.defaultSource(store) == "auto")
+        #expect(LyricsPreferences.fontSize(store) == 48)
+        #expect(LyricsPreferences.clampedFontSize(.nan) == 36)
+        #expect(LyricsPreferences.clampedFontSize(3) == 20)
+        #expect(LyricsPreferences.sourceIDs.first == "auto")
+        #expect(LyricsPreferences.sourceIDs.count == 10)
     }
 }
 

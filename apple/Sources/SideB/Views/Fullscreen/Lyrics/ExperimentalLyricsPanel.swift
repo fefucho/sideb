@@ -29,8 +29,11 @@ struct ExperimentalLyricsPanel: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var clock = ExperimentalLyricsClock()
     @State private var presentation: LyricsPresentationSettings
-    @State private var showTranslation = true
-    @State private var wordMotion = true
+    // Every track starts from the global lyrics preferences (Settings → Lyrics); the menu
+    // toggles change the current track only, as on Windows.
+    @State private var showTranslation = LyricsPreferences.showTranslations()
+    @State private var showRomanization = LyricsPreferences.showRomanization()
+    @State private var wordMotion = LyricsPreferences.wordMotion()
     @State private var offsetMS: Double = 0
     @State private var cachedItems: (document: ExperimentalLyricsDocument, duration: Double, items: [ExperimentalLyricsDisplayItem])
     @State private var recenterRevision: UInt64 = 0
@@ -112,7 +115,12 @@ struct ExperimentalLyricsPanel: View {
             presentation.experimentalScroll.documentChanged(newOccurrence: newOccurrence)
             presentation.followState.documentChanged(newOccurrence: newOccurrence)
             visibleItemIDs.removeAll()
-            if newOccurrence { offsetMS = initialOffsetMS }
+            if newOccurrence {
+                offsetMS = initialOffsetMS
+                showTranslation = LyricsPreferences.showTranslations()
+                showRomanization = LyricsPreferences.showRomanization()
+                wordMotion = LyricsPreferences.wordMotion()
+            }
             startClock(recenterAfterUpdate: true)
         }
         .onChange(of: duration) { _, next in
@@ -166,6 +174,9 @@ struct ExperimentalLyricsPanel: View {
                 .help(L10n.text("lyrics.experimental.wordMotion.help"))
             if document.hasTranslations {
                 Toggle(L10n.text("lyrics.experimental.translation"), isOn: $showTranslation)
+            }
+            if document.hasRomanization {
+                Toggle(L10n.text("lyrics.experimental.romanization"), isOn: $showRomanization)
             }
             if document.hasLineTimings {
                 Section(L10n.text("lyrics.experimental.offset")) {
@@ -327,6 +338,7 @@ struct ExperimentalLyricsPanel: View {
                 .onChange(of: geometry.size) { _, _ in recenterForLayout(using: proxy) }
                 .onChange(of: fontSize) { _, _ in recenterForLayout(using: proxy) }
                 .onChange(of: showTranslation) { _, _ in recenterForLayout(using: proxy) }
+                .onChange(of: showRomanization) { _, _ in recenterForLayout(using: proxy) }
                 .onChange(of: mode) { _, _ in recenterForLayout(using: proxy) }
                 .onChange(of: recenterRevision) { _, _ in recenterForLayout(using: proxy) }
                 .onAppear {
@@ -357,7 +369,7 @@ struct ExperimentalLyricsPanel: View {
                         isPast: isPast(index, focused: focused), distance: distance,
                         backgroundVoice: group.backgroundLineIndices.contains(index),
                         karaoke: mode == .karaoke, offsetMS: offsetMS,
-                        fontSize: fontSize, showTranslation: showTranslation,
+                        fontSize: fontSize, showTranslation: showTranslation, showRomanization: showRomanization,
                         reduceMotion: reduceMotion, increasedContrast: contrast == .increased,
                         wordMotion: wordMotion, isFollowing: isFollowing, onSeek: onSeek
                     )
@@ -560,6 +572,7 @@ private struct ExperimentalLyricsRow: View {
     let offsetMS: Double
     let fontSize: CGFloat
     let showTranslation: Bool
+    var showRomanization = false
     let reduceMotion: Bool
     let increasedContrast: Bool
     let wordMotion: Bool
@@ -590,6 +603,12 @@ private struct ExperimentalLyricsRow: View {
                                        fontSize: rowFontSize, wordMotion: wordMotion, alignment: side.text)
             } else {
                 LyricsPhraseText(text: line.text, fontSize: rowFontSize, karaoke: karaoke, alignment: side.text)
+            }
+            if showRomanization, let romanized = line.romanized {
+                Text(romanized)
+                    .font(.system(size: max(13, rowFontSize * 0.62), weight: .semibold))
+                    .foregroundStyle(.white.opacity(increasedContrast ? 0.95 : 0.72))
+                    .multilineTextAlignment(side.text)
             }
             if showTranslation, let translation = line.translation, !translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(translation)

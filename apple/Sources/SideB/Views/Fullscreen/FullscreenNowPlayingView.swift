@@ -70,7 +70,9 @@ struct FullscreenNowPlayingView: View, Animatable {
         // first layout re-centers the list and shows up as a jump when the panel opens.
         let lateral = (presentationMode ?? viewModel.playbackPresentation.mode) == .sidebar
         let settings = LyricsPresentationSettings()
-        if lateral { settings.fontSize = PlaybackSidebarLayout.lyricsFontSize }
+        // Settings → Lyrics supplies the starting mode and size; the lateral panel keeps its fixed size.
+        settings.mode = LyricsPreferences.mode()
+        settings.fontSize = lateral ? PlaybackSidebarLayout.lyricsFontSize : LyricsPreferences.fontSize()
         _lyricsPresentation = State(initialValue: settings)
     }
 
@@ -98,7 +100,8 @@ struct FullscreenNowPlayingView: View, Animatable {
         guard let data = lyricSourcesJSON.data(using: .utf8) else { return [:] }
         return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
     }
-    private var lyricSource: String { lyricSources[viewModel.currentTrack?.videoId ?? ""] ?? "auto" }
+    /// A per-track choice wins; otherwise the preferred source from Settings → Lyrics.
+    private var lyricSource: String { lyricSources[viewModel.currentTrack?.videoId ?? ""] ?? LyricsPreferences.defaultSource() }
     private func chooseLyricSource(_ source: String) {
         guard let id = viewModel.currentTrack?.videoId else { return }
         var sources = lyricSources; sources[id] = source

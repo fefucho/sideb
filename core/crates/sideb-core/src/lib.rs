@@ -111,6 +111,8 @@ pub struct KaraokeLineInfo {
     pub agent: Option<String>,
     pub group_id: Option<String>,
     pub section: Option<String>,
+    /// Romanized text of the line (KPOE `transliteration`), when the provider has it.
+    pub romanized: Option<String>,
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
@@ -119,6 +121,8 @@ pub struct KaraokeLyricsInfo {
     pub is_synced: bool,
     pub instrumental: bool,
     pub lines: Vec<KaraokeLineInfo>,
+    /// Singer names by agent id (`v1`, `v2`…) from TTML `<ttm:agent><ttm:name>`; empty when unknown.
+    pub singers: std::collections::HashMap<String, String>,
 }
 
 impl From<lyrics::Lyrics> for KaraokeLyricsInfo {
@@ -155,8 +159,10 @@ impl From<lyrics::karaoke::Document> for KaraokeLyricsInfo {
                     agent: line.agent,
                     group_id: line.group_id,
                     section: line.section,
+                    romanized: line.romanized,
                 })
                 .collect(),
+            singers: value.singers.into_iter().collect(),
         }
     }
 }
