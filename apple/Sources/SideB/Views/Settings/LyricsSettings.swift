@@ -13,7 +13,7 @@ struct LyricsSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             SettingsGroup(title: L10n.text("settings.lyrics.display")) {
-                SettingsRow(title: L10n.text("settings.lyrics.mode"), subtitle: L10n.text("settings.lyrics.mode.hint")) {
+                SettingsRow(title: L10n.text("settings.lyrics.mode"), subtitle: L10n.text("settings.lyrics.mode.hint"), settingID: "lyrics-mode") {
                     Picker(L10n.text("settings.lyrics.mode"), selection: $mode) {
                         Text(L10n.text("lyrics.experimental.mode.karaoke")).tag(ExperimentalLyricsMode.karaoke.rawValue)
                         Text(L10n.text("lyrics.experimental.mode.reading")).tag(ExperimentalLyricsMode.reading.rawValue)
@@ -22,7 +22,7 @@ struct LyricsSettings: View {
                     .pickerStyle(.menu)
                     .fixedSize()
                 }
-                SettingsRow(title: L10n.text("settings.lyrics.fontSize"), subtitle: L10n.text("settings.lyrics.fontSize.hint")) {
+                SettingsRow(title: L10n.text("settings.lyrics.fontSize"), subtitle: L10n.text("settings.lyrics.fontSize.hint"), settingID: "lyrics-font-size") {
                     HStack(spacing: 8) {
                         Slider(value: Binding(get: { LyricsPreferences.clampedFontSize(fontSize) },
                                               set: { fontSize = LyricsPreferences.clampedFontSize($0) }),
@@ -37,19 +37,19 @@ struct LyricsSettings: View {
                             .accessibilityHidden(true)
                     }
                 }
-                SettingsRow(title: L10n.text("settings.lyrics.wordMotion"), subtitle: L10n.text("settings.lyrics.wordMotion.hint")) {
+                SettingsRow(title: L10n.text("settings.lyrics.wordMotion"), subtitle: L10n.text("settings.lyrics.wordMotion.hint"), settingID: "lyrics-word-motion") {
                     SettingsSwitch(title: L10n.text("settings.lyrics.wordMotion"), isOn: $wordMotion)
                 }
-                SettingsRow(title: L10n.text("settings.lyrics.translations"), subtitle: L10n.text("settings.lyrics.translations.hint")) {
+                SettingsRow(title: L10n.text("settings.lyrics.translations"), subtitle: L10n.text("settings.lyrics.translations.hint"), settingID: "lyrics-translations") {
                     SettingsSwitch(title: L10n.text("settings.lyrics.translations"), isOn: $showTranslations)
                 }
-                SettingsRow(title: L10n.text("settings.lyrics.romanization"), subtitle: L10n.text("settings.lyrics.romanization.hint")) {
+                SettingsRow(title: L10n.text("settings.lyrics.romanization"), subtitle: L10n.text("settings.lyrics.romanization.hint"), settingID: "lyrics-romanization") {
                     SettingsSwitch(title: L10n.text("settings.lyrics.romanization"), isOn: $showRomanization)
                 }
             }
 
             SettingsGroup(title: L10n.text("settings.lyrics.sourceGroup"), footer: L10n.text("settings.lyrics.defaultSource.hint")) {
-                SettingsRow(title: L10n.text("settings.lyrics.defaultSource")) {
+                SettingsRow(title: L10n.text("settings.lyrics.defaultSource"), settingID: "lyrics-default-source") {
                     Picker(L10n.text("settings.lyrics.defaultSource"), selection: Binding(
                         get: { LyricsPreferences.sourceIDs.contains(defaultSource) ? defaultSource : "auto" },
                         set: { defaultSource = $0 }

@@ -27,6 +27,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     case general
     case playback
+    case lyrics
     case appearance
     case shortcuts
     case homeFeed
@@ -38,7 +39,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 
     var section: SettingsSection {
         switch self {
-        case .general, .playback, .appearance, .shortcuts: return .app
+        case .general, .playback, .lyrics, .appearance, .shortcuts: return .app
         case .homeFeed, .visualProviders: return .content
         case .account, .storage: return .account
         }
@@ -48,6 +49,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general: return "settings.category.general"
         case .playback: return "settings.category.playback"
+        case .lyrics: return "settings.category.lyrics"
         case .appearance: return "settings.category.appearance"
         case .visualProviders: return "settings.category.visualProviders"
         case .homeFeed: return "settings.category.homeFeed"
@@ -61,6 +63,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general: return "settings.subtitle.general"
         case .playback: return "settings.subtitle.playback"
+        case .lyrics: return "settings.subtitle.lyrics"
         case .appearance: return "settings.subtitle.appearance"
         case .visualProviders: return "settings.subtitle.visualProviders"
         case .homeFeed: return "settings.subtitle.homeFeed"
@@ -81,6 +84,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general: return "gearshape"
         case .playback: return "play.circle"
+        case .lyrics: return "text.quote"
         case .appearance: return "circle.lefthalf.filled"
         case .shortcuts: return "command"
         case .homeFeed: return "house"
@@ -442,6 +446,8 @@ struct SettingsModalView: View {
                         generalSettingsView
                     case .playback:
                         playbackSettingsView
+                    case .lyrics:
+                        LyricsSettings()
                     case .appearance:
                         appearanceSettingsView
                     case .visualProviders:

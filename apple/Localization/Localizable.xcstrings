@@ -18103,6 +18103,23 @@
         }
       }
     },
+    "settings.subtitle.lyrics": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo, tamaño, traducción, romanización y fuente preferida."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode, size, translation, romanization and preferred source."
+          }
+        }
+      }
+    },
     "settings.subtitle.playback": {
       "extractionState": "manual",
       "localizations": {

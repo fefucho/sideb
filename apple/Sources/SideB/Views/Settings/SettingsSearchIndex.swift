@@ -207,6 +207,50 @@ enum SettingsSearchEngine {
             keywords: ["categorias", "categories", "orden", "estantes", "inicio"]
         ),
 
+        // Letras
+        SettingsSearchItem(
+            id: "lyrics-mode",
+            category: .lyrics,
+            titleKey: "settings.lyrics.mode",
+            subtitleKey: "settings.lyrics.mode.hint",
+            keywords: ["letras", "lyrics", "karaoke", "lectura", "reading", "modo"]
+        ),
+        SettingsSearchItem(
+            id: "lyrics-font-size",
+            category: .lyrics,
+            titleKey: "settings.lyrics.fontSize",
+            subtitleKey: "settings.lyrics.fontSize.hint",
+            keywords: ["letras", "lyrics", "tamano", "size", "fuente", "texto"]
+        ),
+        SettingsSearchItem(
+            id: "lyrics-word-motion",
+            category: .lyrics,
+            titleKey: "settings.lyrics.wordMotion",
+            subtitleKey: "settings.lyrics.wordMotion.hint",
+            keywords: ["letras", "lyrics", "animacion", "palabra", "word", "karaoke"]
+        ),
+        SettingsSearchItem(
+            id: "lyrics-translations",
+            category: .lyrics,
+            titleKey: "settings.lyrics.translations",
+            subtitleKey: "settings.lyrics.translations.hint",
+            keywords: ["letras", "lyrics", "traduccion", "translation"]
+        ),
+        SettingsSearchItem(
+            id: "lyrics-romanization",
+            category: .lyrics,
+            titleKey: "settings.lyrics.romanization",
+            subtitleKey: "settings.lyrics.romanization.hint",
+            keywords: ["letras", "lyrics", "romanizacion", "romanization", "fonetica", "transliteration", "kpop"]
+        ),
+        SettingsSearchItem(
+            id: "lyrics-default-source",
+            category: .lyrics,
+            titleKey: "settings.lyrics.defaultSource",
+            subtitleKey: "settings.lyrics.defaultSource.hint",
+            keywords: ["letras", "lyrics", "fuente", "source", "proveedor", "provider", "lrclib", "unison"]
+        ),
+
         // Proveedores visuales
         SettingsSearchItem(
             id: "visual-providers",

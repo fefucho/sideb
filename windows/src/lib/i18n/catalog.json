@@ -4259,6 +4259,10 @@
     "es": "Elegí y ordená las fuentes y categorías que aparecen en Inicio.",
     "en": "Choose and order the sources and categories shown on Home."
   },
+  "settings.subtitle.lyrics": {
+    "es": "Modo, tamaño, traducción, romanización y fuente preferida.",
+    "en": "Mode, size, translation, romanization and preferred source."
+  },
   "settings.subtitle.playback": {
     "es": "Cola de reproducción, audio y contenido de la barra lateral.",
     "en": "Playback queue, audio and sidebar content."

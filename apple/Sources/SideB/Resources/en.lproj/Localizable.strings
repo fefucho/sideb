@@ -2127,6 +2127,8 @@ History: %@</string>
 	<string>Interface language, startup, search and updates.</string>
 	<key>settings.subtitle.homeFeed</key>
 	<string>Choose and order the sources and categories shown on Home.</string>
+	<key>settings.subtitle.lyrics</key>
+	<string>Mode, size, translation, romanization and preferred source.</string>
 	<key>settings.subtitle.playback</key>
 	<string>Playback queue, audio and sidebar content.</string>
 	<key>settings.subtitle.shortcuts</key>

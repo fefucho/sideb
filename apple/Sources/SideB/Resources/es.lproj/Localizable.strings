@@ -2127,6 +2127,8 @@ Historial: %@</string>
 	<string>Idioma de la interfaz, inicio, búsqueda y actualizaciones.</string>
 	<key>settings.subtitle.homeFeed</key>
 	<string>Elegí y ordená las fuentes y categorías que aparecen en Inicio.</string>
+	<key>settings.subtitle.lyrics</key>
+	<string>Modo, tamaño, traducción, romanización y fuente preferida.</string>
 	<key>settings.subtitle.playback</key>
 	<string>Cola de reproducción, audio y contenido de la barra lateral.</string>
 	<key>settings.subtitle.shortcuts</key>

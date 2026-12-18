@@ -4,10 +4,12 @@ import Testing
 struct SettingsModalTests {
     @Test func allCategoriesAreDefinedWithUniqueIdentifiers() {
         let categories = SettingsCategory.allCases
-        #expect(categories.count == 8)
+        #expect(categories.count == 9)
 
         let ids = Set(categories.map(\.id))
-        #expect(ids.count == 8)
+        #expect(ids.count == 9)
+        #expect(ids.contains("lyrics"))
+        #expect(SettingsCategory.lyrics.section == .app)
         #expect(ids.contains("general"))
         #expect(ids.contains("playback"))
         #expect(ids.contains("appearance"))
