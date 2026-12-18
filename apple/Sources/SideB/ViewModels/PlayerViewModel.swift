@@ -346,6 +346,7 @@ public final class PlayerViewModel {
     private let searchRecents: SearchRecentStore
     private let playbackStore: PlaybackStateStore
     private let playlistCatalog: PlaylistCatalog
+    private let appPreferences: AppPreferences
     private var currentPlaybackIdentity: String?
     private var isSwitchingPlaybackSession = false
 
@@ -354,12 +355,14 @@ public final class PlayerViewModel {
     }
 
     init(rustCore: SideBCore?, audioService: AudioPlayerService, playbackStore: PlaybackStateStore,
-         playlistCatalog: PlaylistCatalog? = nil, searchRecents: SearchRecentStore? = nil) {
+         playlistCatalog: PlaylistCatalog? = nil, searchRecents: SearchRecentStore? = nil,
+         appPreferences: AppPreferences? = nil) {
         self.rustCore = rustCore
         self.audioService = audioService
         self.playbackStore = playbackStore
         self.searchRecents = searchRecents ?? .shared
         self.playlistCatalog = playlistCatalog ?? .shared
+        self.appPreferences = appPreferences ?? .shared
         setupRemoteCommands()
         setupTrackEndListener()
         setupPlaybackProgressListener()
@@ -375,9 +378,30 @@ public final class PlayerViewModel {
             self.failSearchRecentIntent()
         }
         queueManager.onStateChange = { [weak self] in self?.schedulePlaybackSave() }
+        queueManager.onUserShuffleChange = { [weak self] enabled in
+            self?.appPreferences.persistedShuffleEnabled = enabled
+        }
         if rustCore != nil {
             hydrateLikedSongs()
         }
+    }
+
+    /// Determina si la cola actual puede extenderse automáticamente vía Automix/Radio.
+    /// Las radios iniciadas explícitamente siempre continúan aunque `autoplay` esté desactivado.
+    var canAutoplayCurrentQueue: Bool {
+        if case .radio? = queueManager.context { return true }
+        return appPreferences.autoplay
+    }
+
+    private var shouldKeepStickyShuffle: Bool {
+        appPreferences.stickyShuffle && (queueManager.isShuffle || appPreferences.persistedShuffleEnabled)
+    }
+
+    /// Retoma automáticamente la última pista restaurada al abrir la app cuando `playOnStart` está activo.
+    public func resumeOnStartIfNeeded() {
+        guard appPreferences.playOnStart, !isJamSessionActive, currentTrack != nil,
+              !isPlaying, !isLoadingStream else { return }
+        playCurrentTrack()
     }
 
     private func playbackSnapshot() -> SavedPlaybackState {
@@ -519,7 +543,7 @@ public final class PlayerViewModel {
     }
 
     private func checkAndRecordPlaybackHistory(current: Double, duration: Double) {
-        guard !hasRecordedHistoryForCurrentTrack, let track = currentTrack, let core = rustCore else { return }
+        guard appPreferences.enableHistory, !hasRecordedHistoryForCurrentTrack, let track = currentTrack, let core = rustCore else { return }
         // Umbral de reproducción: a la mitad del tema o a los 30 segundos (lo menor)
         let threshold = min(30.0, max(1.0, duration > 1.0 ? duration / 2.0 : 30.0))
         if current >= threshold {
@@ -637,6 +661,7 @@ public final class PlayerViewModel {
     /// Reproduce una canción e inicia una radio dinámica de YouTube Music (reemplazo limpio de cola).
     public func playWithRadio(_ song: SongItemRecord, albumBrowseId: String? = nil, artistBrowseId: String? = nil) {
         if deferForJamExit(subject: song.title, { [weak self] in self?.playWithRadio(song, albumBrowseId: albumBrowseId, artistBrowseId: artistBrowseId) }) { return }
+        let keepShuffle = shouldKeepStickyShuffle
         cancelInFlightRadioTasks()
         self.currentPlaylistBrowseId = nil
         let radioTitle = L10n.text("player.radioFor", args: [song.title])
@@ -647,6 +672,9 @@ public final class PlayerViewModel {
             contextTitle: radioTitle,
             radioSeed: "RDAMVM\(song.videoId)"
         )
+        if keepShuffle {
+            queueManager.setShuffle(true)
+        }
         
         // Arrancar reproducción de inmediato (cero latencia de UI)
         playSongNow(song, overrideAlbumBrowseId: albumBrowseId, overrideArtistBrowseId: artistBrowseId)
@@ -672,6 +700,7 @@ public final class PlayerViewModel {
         cancelSearchRecentIntent()
         if !restart, currentTrack?.videoId == song.videoId, errorMessage == nil,
            isLoadingStream || audioService.isPlaying {
+            guard appPreferences.enableHistory else { return }
             let intent = searchRecents.beginTrack(song)
             if audioService.isPlayingItem(playbackID: currentPlaybackToken) {
                 searchRecents.confirmTrack(intent, videoId: song.videoId)
@@ -686,7 +715,7 @@ public final class PlayerViewModel {
         } else {
             playWithRadio(song)
         }
-        guard currentTrack?.videoId == song.videoId, errorMessage == nil,
+        guard appPreferences.enableHistory, currentTrack?.videoId == song.videoId, errorMessage == nil,
               isLoadingStream || audioService.isPlaying else { return }
         searchRecentIntent = (searchRecents.beginTrack(song), currentPlaybackToken, song.videoId)
     }
@@ -804,6 +833,8 @@ public final class PlayerViewModel {
     public func playAlbum(browseId: String, title: String, tracks: [SongItemRecord], startingAt: Int = 0, artistBrowseId: String? = nil, shuffle: Bool = false) {
         guard !tracks.isEmpty else { return }
         if deferForJamExit(subject: title, { [weak self] in self?.playAlbum(browseId: browseId, title: title, tracks: tracks, startingAt: startingAt, artistBrowseId: artistBrowseId, shuffle: shuffle) }) { return }
+        let keepShuffle = !shuffle && shouldKeepStickyShuffle
+        if shuffle { appPreferences.persistedShuffleEnabled = true }
         cancelInFlightRadioTasks()
         self.currentAlbumBrowseId = browseId
         self.currentArtistBrowseId = artistBrowseId
@@ -816,6 +847,9 @@ public final class PlayerViewModel {
             contextTitle: L10n.text("queue.albumContext", args: [title]),
             shuffle: shuffle
         )
+        if keepShuffle {
+            queueManager.setShuffle(true)
+        }
         
         if let selected = queueManager.currentTrack {
             playSongNow(selected, overrideAlbumBrowseId: browseId, overrideArtistBrowseId: artistBrowseId)
@@ -891,23 +925,33 @@ public final class PlayerViewModel {
 
     private func beginPlaylist(browseId: String, title: String, tracks: [SongItemRecord], startingAt: Int, shuffle: Bool,
                                continuation: String? = nil) {
+        let keepShuffle = !shuffle && shouldKeepStickyShuffle
+        if shuffle { appPreferences.persistedShuffleEnabled = true }
         currentAlbumBrowseId = nil
         currentArtistBrowseId = nil
         currentPlaylistBrowseId = browseId
         queueManager.replaceQueue(with: tracks, startingAt: startingAt,
             context: .playlist(browseId: browseId, title: title), contextTitle: L10n.text("queue.playlistContext", args: [title]),
             continuation: continuation, shuffle: shuffle)
+        if keepShuffle {
+            queueManager.setShuffle(true)
+        }
         if let selected = queueManager.currentTrack { playSongNow(selected) }
     }
 
     public func playCollection(tracks: [SongItemRecord], title: String, artistBrowseId: String? = nil, shuffle: Bool = false, startingAt: Int = 0) {
         guard !tracks.isEmpty else { return }
         if deferForJamExit(subject: title, { [weak self] in self?.playCollection(tracks: tracks, title: title, artistBrowseId: artistBrowseId, shuffle: shuffle, startingAt: startingAt) }) { return }
+        let keepShuffle = !shuffle && shouldKeepStickyShuffle
+        if shuffle { appPreferences.persistedShuffleEnabled = true }
         cancelInFlightRadioTasks()
         currentAlbumBrowseId = nil
         currentPlaylistBrowseId = nil
         currentArtistBrowseId = artistBrowseId
         queueManager.replaceQueue(with: tracks, startingAt: startingAt, context: .custom(title: title), shuffle: shuffle)
+        if keepShuffle {
+            queueManager.setShuffle(true)
+        }
         if let selected = queueManager.currentTrack {
             playSongNow(selected, overrideArtistBrowseId: artistBrowseId)
         }
@@ -1027,8 +1071,12 @@ public final class PlayerViewModel {
             playWithRadio(tracks[0])
             return
         }
+        let filtered = appPreferences.preventDuplicates && !queueManager.queue.isEmpty
+            ? queueManager.filterDuplicatesForEnqueue(tracks)
+            : tracks
+        guard !filtered.isEmpty else { return }
         if queueManager.queue.isEmpty { cancelInFlightRadioTasks() }
-        if next { queueManager.playNext(tracks) } else { queueManager.addTracksToQueue(tracks) }
+        if next { queueManager.playNext(filtered) } else { queueManager.addTracksToQueue(filtered) }
         if currentTrack == nil, let selected = queueManager.currentTrack {
             playSongNow(selected)
             checkAutomixTrigger()
@@ -1042,7 +1090,11 @@ public final class PlayerViewModel {
     public func enqueueQueueRecommendation(id: String, sessionID: UUID, next: Bool) {
         guard !isJamSessionActive else { return }
         guard queueManager.recommendationSessionID == sessionID,
-              queueManager.recommendationEntries.contains(where: { $0.id == id }) else { return }
+              let entry = queueManager.recommendationEntries.first(where: { $0.id == id }) else { return }
+        if appPreferences.preventDuplicates && queueManager.queue.contains(where: { $0.videoId == entry.track.videoId }) {
+            queueManager.removeRecommendation(id: id)
+            return
+        }
         queueManager.enqueueRecommendation(id: id, next: next)
         if currentTrack == nil, let selected = queueManager.currentTrack {
             playSongNow(selected)
@@ -1150,6 +1202,7 @@ public final class PlayerViewModel {
                     urlString: playbackInfo.streamUrl,
                     headers: playbackInfo.headers,
                     expectedDuration: expectedSecs,
+                    loudnessDb: playbackInfo.loudnessDb,
                     playbackID: token
                 )
                 self.applyPendingLyricSeek(playbackID: token, videoID: song.videoId)
@@ -1193,10 +1246,19 @@ public final class PlayerViewModel {
             checkAutomixTrigger()
             return
         }
-        if let next = queueManager.nextTrack(isManualSkip: isManualSkip) {
+        if let next = queueManager.nextTrack(isManualSkip: isManualSkip, allowRecommendations: canAutoplayCurrentQueue) {
             playSongNow(next, deferStreamResolution: isManualSkip)
             checkAutomixTrigger()
         } else if queueManager.isNearTail {
+            let hasPlaylistContinuation: Bool = {
+                if case .playlist = queueManager.context,
+                   let continuation = queueManager.continuationToken,
+                   !continuation.isEmpty {
+                    return true
+                }
+                return false
+            }()
+            guard hasPlaylistContinuation || canAutoplayCurrentQueue else { return }
             pendingTailSkipToken = currentPlaybackToken
             if isManualSkip {
                 // El usuario pidió avanzar aunque la página siguiente aún no llegó.
@@ -1208,9 +1270,7 @@ public final class PlayerViewModel {
                 streamInfo = nil
                 isLoadingStream = false
             }
-            if case .playlist = queueManager.context,
-               let continuation = queueManager.continuationToken,
-               !continuation.isEmpty {
+            if hasPlaylistContinuation {
                 extendPlaylistIfNeeded()
             } else {
                 extendRadioIfNeeded()
@@ -1377,7 +1437,7 @@ public final class PlayerViewModel {
             return
         }
         if index == queueManager.currentIndex {
-            if let next = queueManager.advanceAfterRemovingCurrent() {
+            if let next = queueManager.advanceAfterRemovingCurrent(allowRecommendations: canAutoplayCurrentQueue) {
                 playSongNow(next)
                 checkAutomixTrigger()
             } else {
@@ -1386,7 +1446,7 @@ public final class PlayerViewModel {
                 currentTrack = nil
                 currentPlaybackToken = UUID()
                 updateNowPlayingInfo()
-                if queueManager.continuationToken != nil || !radioExhausted {
+                if queueManager.continuationToken != nil || (!radioExhausted && canAutoplayCurrentQueue) {
                     pendingTailSkipToken = currentPlaybackToken
                     if queueManager.continuationToken != nil { extendPlaylistIfNeeded() }
                     else { extendRadioIfNeeded() }
@@ -1770,7 +1830,8 @@ public final class PlayerViewModel {
         }
 
         // 2. Extender vía Automix
-        guard !queueManager.isLoadingAutoplay, !queueManager.isLoadingRadio,
+        guard canAutoplayCurrentQueue,
+              !queueManager.isLoadingAutoplay, !queueManager.isLoadingRadio,
               queueManager.recommendationEntries.count < 3, !radioExhausted else { return }
         extendRadioIfNeeded()
     }
@@ -1880,6 +1941,7 @@ public final class PlayerViewModel {
 
     public func extendRadioIfNeeded() {
         guard !isJamSessionActive else { return }
+        guard canAutoplayCurrentQueue else { return }
         if providerActionQueueToken == queueManager.queueToken,
            (queueManager.continuationToken != nil || queueManager.radioContinuationToken != nil) {
             extendProviderActionIfNeeded(); return

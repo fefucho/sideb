@@ -95,16 +95,21 @@ struct SideBApp: App {
                     } else {
                         switchPersonalSession(to: "guest")
                     }
+                    playerViewModel.resumeOnStartIfNeeded()
                     Task {
                         // Esperar 2 segundos tras el bootstrap para no competir con el arranque de la app
                         try? await Task.sleep(for: .seconds(2))
-                        await UpdateService.shared.checkForUpdates(manual: false)
+                        if UpdateService.shared.autoCheckUpdates {
+                            await UpdateService.shared.checkForUpdates(manual: false)
+                        }
 
                         // Comprobación periódica cada 24 horas en segundo plano
                         while !Task.isCancelled {
                             try? await Task.sleep(for: .seconds(86400))
                             guard !Task.isCancelled else { break }
-                            await UpdateService.shared.checkForUpdates(manual: false)
+                            if UpdateService.shared.autoCheckUpdates {
+                                await UpdateService.shared.checkForUpdates(manual: false)
+                            }
                         }
                     }
                 }
@@ -700,12 +705,14 @@ struct WindowRootView: View {
         .jamInviteBanner(player: playerViewModel)
         .jamExitConfirmation(player: playerViewModel)
         .background {
-            Button("") {
-                openNavigationSearch()
+            if !isHomeSettingsPresented {
+                Button("") {
+                    openNavigationSearch()
+                }
+                .keyboardShortcut("f", modifiers: .command)
+                .opacity(0)
+                .allowsHitTesting(false)
             }
-            .keyboardShortcut("f", modifiers: .command)
-            .opacity(0)
-            .allowsHitTesting(false)
         }
         .background {
             ZStack {

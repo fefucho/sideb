@@ -1841,6 +1841,14 @@ Historial: %@</string>
 	<string>Mostrá la animación del álbum cuando esté disponible.</string>
 	<key>settings.appearance</key>
 	<string>Apariencia</string>
+	<key>settings.autoCheckUpdates</key>
+	<string>Comprobar actualizaciones automáticamente</string>
+	<key>settings.autoCheckUpdates.hint</key>
+	<string>Busca en segundo plano si hay una nueva versión disponible en GitHub Releases.</string>
+	<key>settings.autoplay</key>
+	<string>Reproducción automática (Radio)</string>
+	<key>settings.autoplay.hint</key>
+	<string>Continúa con canciones similares al terminar la cola actual. Las radios iniciadas manualmente siempre continúan.</string>
 	<key>settings.categories</key>
 	<string>Categorías de Inicio</string>
 	<key>settings.categoriesHint</key>
@@ -1859,6 +1867,8 @@ Historial: %@</string>
 	<string>Reproducción</string>
 	<key>settings.category.shortcuts</key>
 	<string>Atajos de teclado</string>
+	<key>settings.category.storage</key>
+	<string>Almacenamiento</string>
 	<key>settings.category.visualProviders</key>
 	<string>Proveedores visuales</string>
 	<key>settings.close</key>
@@ -1879,6 +1889,10 @@ Historial: %@</string>
 	<string>Arrastrar para ordenar %@</string>
 	<key>settings.dragAX</key>
 	<string>Arrastrar para ordenar %@; también podés usar Subir y Bajar</string>
+	<key>settings.enableHistory</key>
+	<string>Guardar historial de reproducción y búsqueda</string>
+	<key>settings.enableHistory.hint</key>
+	<string>Desactivalo para escuchar y buscar sin registrar actividad en tu historial.</string>
 	<key>settings.enableSource</key>
 	<string>Activá una fuente para mostrar destacados de este tipo.</string>
 	<key>settings.exponentialVolume</key>
@@ -1889,8 +1903,32 @@ Historial: %@</string>
 	<string>Destacados</string>
 	<key>settings.featuredKind</key>
 	<string>Tipo de recomendaciones de Inicio</string>
+	<key>settings.fullscreenBackdrop</key>
+	<string>Fondo en pantalla completa</string>
+	<key>settings.fullscreenBackdrop.hint</key>
+	<string>Usá la carátula difuminada o un fondo oscuro liso.</string>
 	<key>settings.general</key>
 	<string>General</string>
+	<key>settings.group.audio</key>
+	<string>Audio</string>
+	<key>settings.group.caches</key>
+	<string>Cachés locales</string>
+	<key>settings.group.language</key>
+	<string>Idioma</string>
+	<key>settings.group.localFiles</key>
+	<string>Datos de la aplicación</string>
+	<key>settings.group.playbackBehavior</key>
+	<string>Comportamiento de reproducción</string>
+	<key>settings.group.privacy</key>
+	<string>Privacidad</string>
+	<key>settings.group.sources</key>
+	<string>Fuentes de recomendación</string>
+	<key>settings.group.startup</key>
+	<string>Inicio</string>
+	<key>settings.group.storageOverview</key>
+	<string>Uso en disco</string>
+	<key>settings.group.updates</key>
+	<string>Actualizaciones</string>
 	<key>settings.home</key>
 	<string>Inicio</string>
 	<key>settings.homeBackground</key>
@@ -1907,20 +1945,46 @@ Historial: %@</string>
 	<string>No se pudo actualizar la biblioteca.</string>
 	<key>settings.noCategories</key>
 	<string>No hay categorías con ese nombre.</string>
+	<key>settings.normalizeVolume</key>
+	<string>Normalizar volumen</string>
+	<key>settings.normalizeVolume.hint</key>
+	<string>Atenúa pistas con sonoridad alta usando los metadatos de volumen de YouTube Music.</string>
 	<key>settings.orderCustom</key>
 	<string>Orden personalizado</string>
 	<key>settings.orderSideB</key>
 	<string>Orden de Side B</string>
 	<key>settings.orderYouTube</key>
 	<string>Orden de YouTube</string>
+	<key>settings.playOnStart</key>
+	<string>Reanudar reproducción al abrir</string>
+	<key>settings.playOnStart.hint</key>
+	<string>Retoma automáticamente la última pista guardada cuando abrís Side B.</string>
 	<key>settings.playlists</key>
 	<string>Listas</string>
+	<key>settings.preventDuplicates</key>
+	<string>Evitar duplicados al encolar</string>
+	<key>settings.preventDuplicates.hint</key>
+	<string>Omite canciones que ya están presentes en la cola al agregar nuevas pistas.</string>
+	<key>settings.privacy.cacheIdentity</key>
+	<string>Identificador de caché</string>
+	<key>settings.privacy.footer</key>
+	<string>Side B se conecta directamente a los servidores de streaming. Ningún dato de navegación ni credencial se envía a servidores de terceros.</string>
+	<key>settings.privacy.sessionStorage</key>
+	<string>Almacenamiento de sesión</string>
+	<key>settings.resetSkipped</key>
+	<string>Restablecer</string>
 	<key>settings.restoreOrder</key>
 	<string>Restaurar orden de Side B</string>
 	<key>settings.restoreSources</key>
 	<string>Restaurar fuentes</string>
 	<key>settings.retryLibrary</key>
 	<string>Reintentar biblioteca</string>
+	<key>settings.search.clear</key>
+	<string>Borrar búsqueda</string>
+	<key>settings.search.matches</key>
+	<string>Ajustes coincidentes</string>
+	<key>settings.search.noResults</key>
+	<string>Sin resultados</string>
 	<key>settings.search.showVideos</key>
 	<string>Mostrar videos en búsquedas</string>
 	<key>settings.search.showVideos.hint</key>
@@ -1931,6 +1995,14 @@ Historial: %@</string>
 	<string>Buscar categoría de Inicio</string>
 	<key>settings.searchPlaceholder</key>
 	<string>Buscar en configuración...</string>
+	<key>settings.section.account</key>
+	<string>Cuenta</string>
+	<key>settings.section.app</key>
+	<string>Aplicación</string>
+	<key>settings.section.content</key>
+	<string>Contenido</string>
+	<key>settings.shortcuts.searchSettings</key>
+	<string>Buscar en Configuración</string>
 	<key>settings.showAll</key>
 	<string>Mostrar todas las categorías</string>
 	<key>settings.sidebarBottomContent.cardTitle</key>
@@ -1945,6 +2017,10 @@ Historial: %@</string>
 	<string>Cola (A continuación)</string>
 	<key>settings.sidebarLayout</key>
 	<string>Vista de tu colección</string>
+	<key>settings.skippedVersion</key>
+	<string>Versión omitida</string>
+	<key>settings.skippedVersion.hint</key>
+	<string>Omitiste la versión %@. Restablecela para recibir el aviso de nuevo.</string>
 	<key>settings.source.forgottenFavorites</key>
 	<string>Favoritos olvidados</string>
 	<key>settings.source.fromCommunity</key>
@@ -1969,10 +2045,74 @@ Historial: %@</string>
 	<string>Recomendados para vos</string>
 	<key>settings.sourcesHint</key>
 	<string>Las fuentes se usan de arriba abajo, hasta completar un máximo de seis páginas.</string>
+	<key>settings.stickyShuffle</key>
+	<string>Mantener aleatorio entre sesiones y colas</string>
+	<key>settings.stickyShuffle.hint</key>
+	<string>Conserva la reproducción aleatoria activa al cambiar de álbum, lista o reiniciar la app.</string>
+	<key>settings.storage.artworkCache</key>
+	<string>Carátulas animadas</string>
+	<key>settings.storage.artworkCache.hint</key>
+	<string>Videos en caché de carátulas en movimiento.</string>
+	<key>settings.storage.clear</key>
+	<string>Vaciar</string>
+	<key>settings.storage.clearing</key>
+	<string>Vaciando…</string>
+	<key>settings.storage.database</key>
+	<string>Base de datos local</string>
+	<key>settings.storage.database.hint</key>
+	<string>Caché de letras, configuración interna y metadatos locales (SQLite).</string>
+	<key>settings.storage.empty</key>
+	<string>Vacía</string>
+	<key>settings.storage.error</key>
+	<string>No se pudo leer o vaciar parte de la caché local.</string>
+	<key>settings.storage.imageCache</key>
+	<string>Caché de imágenes</string>
+	<key>settings.storage.imageCache.hint</key>
+	<string>Portadas y miniaturas guardadas en disco.</string>
+	<key>settings.storage.openFolder</key>
+	<string>Carpeta de datos</string>
+	<key>settings.storage.openFolder.hint</key>
+	<string>Mostrá en Finder la ubicación local donde Side B guarda su base de datos y estado.</string>
+	<key>settings.storage.openFolderAction</key>
+	<string>Mostrar en Finder</string>
+	<key>settings.storage.playbackState</key>
+	<string>Estado de reproducción</string>
+	<key>settings.storage.playbackState.hint</key>
+	<string>Última cola guardada por cuenta.</string>
+	<key>settings.storage.refresh</key>
+	<string>Actualizar</string>
+	<key>settings.storage.total</key>
+	<string>Espacio total ocupado</string>
+	<key>settings.storage.visualProviderCache</key>
+	<string>Proveedor visual</string>
+	<key>settings.storage.visualProviderCache.hint</key>
+	<string>Clips visuales descargados por el proveedor externo.</string>
+	<key>settings.subtitle.account</key>
+	<string>Tu sesión y privacidad.</string>
+	<key>settings.subtitle.appearance</key>
+	<string>Barra lateral, fondos y carátulas animadas.</string>
+	<key>settings.subtitle.general</key>
+	<string>Idioma de la interfaz, inicio, búsqueda y actualizaciones.</string>
+	<key>settings.subtitle.homeFeed</key>
+	<string>Elegí y ordená las fuentes y categorías que aparecen en Inicio.</string>
+	<key>settings.subtitle.playback</key>
+	<string>Cola de reproducción, audio y contenido de la barra lateral.</string>
+	<key>settings.subtitle.shortcuts</key>
+	<string>Atajos de teclado para controlar Side B.</string>
+	<key>settings.subtitle.storage</key>
+	<string>Uso en disco, cachés locales y carpeta de datos.</string>
+	<key>settings.subtitle.visualProviders</key>
+	<string>Letras sincronizadas, créditos y material visual de proveedores externos.</string>
 	<key>settings.title</key>
 	<string>Configuración</string>
 	<key>settings.up</key>
 	<string>Subir %@</string>
+	<key>settings.updates.available</key>
+	<string>Nueva versión %@ disponible.</string>
+	<key>settings.updates.checking</key>
+	<string>Buscando nuevas versiones…</string>
+	<key>settings.updates.upToDate</key>
+	<string>Tu aplicación está al día.</string>
 	<key>settings.youtubeOrder</key>
 	<string>Usar orden de YouTube</string>
 	<key>sidebar.albums</key>

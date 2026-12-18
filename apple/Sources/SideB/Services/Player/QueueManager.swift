@@ -87,6 +87,7 @@ public final class QueueManager {
 
     // MARK: - Estado de Cola
     public var onStateChange: (() -> Void)?
+    public var onUserShuffleChange: ((Bool) -> Void)?
     public private(set) var queue: [SongItemRecord] = [] { didSet { stateChanged() } }
     public private(set) var currentIndex: Int = 0 { didSet { stateChanged() } }
     public var context: QueueContext? = nil { didSet { contextLocalizationKey = nil; contextLocalizationArguments = []; stateChanged() } }
@@ -153,7 +154,13 @@ public final class QueueManager {
         return occurrenceIDs[currentIndex]
     }
 
-    public func toggleShuffle() { setShuffle(!isShuffle) }
+    public func toggleShuffle() {
+        let previous = isShuffle
+        setShuffle(!isShuffle)
+        if isShuffle != previous {
+            onUserShuffleChange?(isShuffle)
+        }
+    }
 
     /// Cambia el orden sin reemplazar la cola ni perder la identidad de la actual.
     public func setShuffle(_ enabled: Bool, seed: UInt64? = nil) {
@@ -481,9 +488,15 @@ public final class QueueManager {
 
     public func occurrenceIndex(id: String) -> Int? { refreshOccurrenceIndicesIfNeeded(); return cachedOccurrenceIndices[id] }
 
+    /// Filtra pistas cuyo `videoId` ya existe en la cola activa o se repite en el lote entrante.
+    public func filterDuplicatesForEnqueue(_ tracks: [SongItemRecord]) -> [SongItemRecord] {
+        var seen = Set(queue.map(\.videoId))
+        return tracks.filter { seen.insert($0.videoId).inserted }
+    }
+
     @discardableResult
-    public func advanceAfterRemovingCurrent() -> SongItemRecord? {
-        guard queue.indices.contains(currentIndex) else { return promoteRecommendation() }
+    public func advanceAfterRemovingCurrent(allowRecommendations: Bool = true) -> SongItemRecord? {
+        guard queue.indices.contains(currentIndex) else { return allowRecommendations ? promoteRecommendation() : nil }
         beginMutation(); defer { endMutation() }
         let old = currentIndex, removedID = occurrenceIDs[old]
         detachDependents(of: removedID); queue.remove(at: old); occurrenceIDs.remove(at: old)
@@ -493,7 +506,7 @@ public final class QueueManager {
         if old < visibleCount { visibleCount -= 1 }
         currentIndex = min(old, queue.count)
         if old < queue.count { return queue[currentIndex] }
-        return promoteRecommendation()
+        return allowRecommendations ? promoteRecommendation() : nil
     }
 
     private func promoteRecommendation() -> SongItemRecord? {
@@ -653,7 +666,7 @@ public final class QueueManager {
 
     // MARK: - Navegación entre Pistas
 
-    public func nextTrack(isManualSkip: Bool = false) -> SongItemRecord? {
+    public func nextTrack(isManualSkip: Bool = false, allowRecommendations: Bool = true) -> SongItemRecord? {
         if isRepeat && !isManualSkip { return currentTrack }
         guard currentIndex + 1 < queue.count else {
             if isRepeat && !queue.isEmpty {
@@ -662,7 +675,7 @@ public final class QueueManager {
                 extendVisibleBatch()
                 return queue[0]
             }
-            guard !isRepeat, let promoted = promoteRecommendation() else { return nil }
+            guard !isRepeat, allowRecommendations, let promoted = promoteRecommendation() else { return nil }
             return promoted
         }
         beginMutation(); defer { endMutation() }

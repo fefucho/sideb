@@ -51,8 +51,18 @@ public final class UpdateService: NSObject, @unchecked Sendable {
 
     private var downloadTask: URLSessionDownloadTask?
     private var downloadContinuation: CheckedContinuation<URL, Error>?
+    @ObservationIgnored private let preferences: UserDefaults
+    private var storedSkippedVersion: String?
+    private var storedAutoCheckUpdates: Bool = true
 
-    public override init() {
+    public override convenience init() {
+        self.init(preferences: .standard)
+    }
+
+    init(preferences: UserDefaults) {
+        self.preferences = preferences
+        self.storedSkippedVersion = preferences.string(forKey: Self.skippedVersionKey)
+        self.storedAutoCheckUpdates = preferences.object(forKey: Self.autoCheckUpdatesKey) as? Bool ?? true
         super.init()
         // Cargar repositorios personalizados si están en Info.plist
         if let customOwner = Bundle.main.infoDictionary?["GitHubRepoOwner"] as? String, !customOwner.isEmpty {
@@ -63,23 +73,34 @@ public final class UpdateService: NSObject, @unchecked Sendable {
         }
     }
 
-    private let skippedVersionKey = "SideB_SkippedVersion"
-    private let lastCheckDateKey = "SideB_LastUpdateCheckDate"
+    private static let skippedVersionKey = "SideB_SkippedVersion"
+    private static let lastCheckDateKey = "SideB_LastUpdateCheckDate"
+    private static let autoCheckUpdatesKey = "SideB_AutoCheckUpdates"
+
+    public var autoCheckUpdates: Bool {
+        get { storedAutoCheckUpdates }
+        set {
+            guard newValue != storedAutoCheckUpdates else { return }
+            storedAutoCheckUpdates = newValue
+            preferences.set(newValue, forKey: Self.autoCheckUpdatesKey)
+        }
+    }
 
     public var skippedVersion: String? {
-        get { UserDefaults.standard.string(forKey: skippedVersionKey) }
+        get { storedSkippedVersion }
         set {
+            storedSkippedVersion = newValue
             if let value = newValue {
-                UserDefaults.standard.set(value, forKey: skippedVersionKey)
+                preferences.set(value, forKey: Self.skippedVersionKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: skippedVersionKey)
+                preferences.removeObject(forKey: Self.skippedVersionKey)
             }
         }
     }
 
     public var lastCheckDate: Date? {
-        get { UserDefaults.standard.object(forKey: lastCheckDateKey) as? Date }
-        set { UserDefaults.standard.set(newValue, forKey: lastCheckDateKey) }
+        get { preferences.object(forKey: Self.lastCheckDateKey) as? Date }
+        set { preferences.set(newValue, forKey: Self.lastCheckDateKey) }
     }
 
     /// Oculta el diálogo y guarda la versión para no volver a alertar automáticamente.

@@ -16,15 +16,15 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .app: return settingsText("Aplicación", "App")
-        case .content: return settingsText("Contenido", "Content")
-        case .account: return settingsText("Cuenta", "Account")
+        case .app: return L10n.text("settings.section.app")
+        case .content: return L10n.text("settings.section.content")
+        case .account: return L10n.text("settings.section.account")
         }
     }
 }
 
 /// Categorías del panel de configuración de Side B
-enum SettingsCategory: String, CaseIterable, Identifiable {
+enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     case general
     case playback
     case appearance
@@ -32,6 +32,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     case homeFeed
     case visualProviders
     case account
+    case storage
 
     var id: String { rawValue }
 
@@ -39,54 +40,41 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         switch self {
         case .general, .playback, .appearance, .shortcuts: return .app
         case .homeFeed, .visualProviders: return .content
-        case .account: return .account
+        case .account, .storage: return .account
         }
     }
 
-    var title: String {
+    var titleKey: String {
         switch self {
-        case .general: return L10n.text("settings.category.general")
-        case .playback: return L10n.text("settings.category.playback")
-        case .appearance: return L10n.text("settings.category.appearance")
-        case .visualProviders: return L10n.text("settings.category.visualProviders")
-        case .homeFeed: return L10n.text("settings.category.homeFeed")
-        case .account: return L10n.text("settings.category.account")
-        case .shortcuts: return L10n.text("settings.category.shortcuts")
+        case .general: return "settings.category.general"
+        case .playback: return "settings.category.playback"
+        case .appearance: return "settings.category.appearance"
+        case .visualProviders: return "settings.category.visualProviders"
+        case .homeFeed: return "settings.category.homeFeed"
+        case .account: return "settings.category.account"
+        case .storage: return "settings.category.storage"
+        case .shortcuts: return "settings.category.shortcuts"
         }
     }
 
-    var subtitle: String {
+    var subtitleKey: String {
         switch self {
-        case .general:
-            return settingsText(
-                "Idioma de la interfaz, búsqueda y actualizaciones.",
-                "Interface language, search and updates.")
-        case .playback:
-            return settingsText(
-                "Cola de reproducción y contenido de la barra lateral.",
-                "Playback queue and sidebar content.")
-        case .appearance:
-            return settingsText(
-                "Barra lateral, fondos y carátulas animadas.",
-                "Sidebar, backgrounds and animated artwork.")
-        case .visualProviders:
-            return settingsText(
-                "Letras sincronizadas, créditos y material visual de proveedores externos.",
-                "Synced lyrics, credits and visuals from external providers.")
-        case .homeFeed:
-            return settingsText(
-                "Elegí y ordená las fuentes y categorías que aparecen en Inicio.",
-                "Choose and order the sources and categories shown on Home.")
-        case .account:
-            return settingsText(
-                "Tu sesión, privacidad y almacenamiento local.",
-                "Your session, privacy and local storage.")
-        case .shortcuts:
-            return settingsText(
-                "Atajos de teclado para controlar Side B.",
-                "Keyboard shortcuts to control Side B.")
+        case .general: return "settings.subtitle.general"
+        case .playback: return "settings.subtitle.playback"
+        case .appearance: return "settings.subtitle.appearance"
+        case .visualProviders: return "settings.subtitle.visualProviders"
+        case .homeFeed: return "settings.subtitle.homeFeed"
+        case .account: return "settings.subtitle.account"
+        case .storage: return "settings.subtitle.storage"
+        case .shortcuts: return "settings.subtitle.shortcuts"
         }
     }
+
+    var title: String { L10n.text(titleKey) }
+    var subtitle: String { L10n.text(subtitleKey) }
+
+    func title(language: AppLanguage) -> String { L10n.text(titleKey, language: language) }
+    func subtitle(language: AppLanguage) -> String { L10n.text(subtitleKey, language: language) }
 
     /// Nombre de SF Symbol. Siempre contorno, sin relleno, para mantener un trazo uniforme.
     var icon: String {
@@ -98,8 +86,26 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .homeFeed: return "house"
         case .visualProviders: return "quote.bubble"
         case .account: return "person.crop.circle"
+        case .storage: return "internaldrive"
         }
     }
+}
+
+private struct HighlightedSettingIDKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+private extension EnvironmentValues {
+    var highlightedSettingID: String? {
+        get { self[HighlightedSettingIDKey.self] }
+        set { self[HighlightedSettingIDKey.self] = newValue }
+    }
+}
+
+private struct SettingsScrollRequest: Equatable {
+    let token = UUID()
+    let targetID: String
+    let anchor: UnitPoint
 }
 
 /// Panel de Configuración: barra lateral por secciones y listas agrupadas al estilo de Música.
@@ -112,12 +118,21 @@ struct SettingsModalView: View {
     var onLoginRequested: (() -> Void)? = nil
     let onClose: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var selectedCategory: SettingsCategory = .general
     @State private var searchQuery: String = ""
+    @FocusState private var isSearchFocused: Bool
+    @State private var highlightedSettingID: String?
+    @State private var highlightClearTask: Task<Void, Never>?
+    @State private var scrollRequest: SettingsScrollRequest?
 
     // App Preferences
     @AppStorage(HomeAppearance.solidBackgroundKey, store: HomeAppearance.preferences)
     private var useSolidHomeBackground = false
+
+    @AppStorage(HomeAppearance.fullscreenBackdropKey, store: HomeAppearance.preferences)
+    private var fullscreenBackdropRaw = FullscreenBackdropStyle.artwork.rawValue
 
     @AppStorage(HomeAppearance.albumCardStyleKey, store: HomeAppearance.preferences)
     private var albumCardStyleRawValue = HomeAlbumCardStyle.tinted.rawValue
@@ -137,20 +152,33 @@ struct SettingsModalView: View {
     @AppStorage(SidebarBottomContentPreferences.preferenceKey, store: HomeAppearance.preferences)
     private var sidebarBottomContentRaw = SidebarBottomContent.queue.rawValue
 
-    // States for Cache & Home customization
-    @State private var animatedArtworkCacheBytes: UInt64?
-    @State private var animatedArtworkCacheError = false
+    // States for Storage, Updates & Home customization
+    private enum StorageClearTarget: Equatable {
+        case artwork, visualProvider, images
+    }
+    @State private var storageUsage: AppStorageUsage?
+    @State private var isLoadingStorage = false
+    @State private var clearingTarget: StorageClearTarget?
+    @State private var storageError = false
     @State private var isCheckingUpdates = false
     @State private var categoryFilterText = ""
     @State private var draggingSource: String?
     @State private var draggingCategory: String?
 
+    private var appPreferences: AppPreferences { AppPreferences.shared }
+    private var audioService: AudioPlayerService { playerViewModel?.audioService ?? AudioPlayerService.shared }
+    private var updateService: UpdateService { UpdateService.shared }
+
+    private var trimmedQuery: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var matchingCategories: [SettingsCategory] {
-        let query = searchQuery.trimmingCharacters(in: .whitespaces)
-        if query.isEmpty { return SettingsCategory.allCases }
-        return SettingsCategory.allCases.filter {
-            $0.title.localizedStandardContains(query) || $0.subtitle.localizedStandardContains(query)
-        }
+        SettingsSearchEngine.matchingCategories(query: searchQuery)
+    }
+
+    private var matchingSettingItems: [SettingsSearchItem] {
+        Array(SettingsSearchEngine.matchingSettings(query: searchQuery).prefix(8))
     }
 
     private var rules: [HomeRecommendationSourceRule] {
@@ -172,7 +200,7 @@ struct SettingsModalView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebarView
-                .frame(width: 244)
+                .frame(width: 248)
 
             Divider().opacity(0.25)
 
@@ -188,11 +216,70 @@ struct SettingsModalView: View {
                 .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
         )
         .shadow(color: .black.opacity(0.40), radius: 24, x: 0, y: 12)
-        .onExitCommand(perform: onClose)
-        .task(id: rustCore != nil) {
-            guard let rustCore else { return }
-            animatedArtworkCacheBytes = try? await AnimatedArtworkManager.shared.size(core: rustCore)
+        .background {
+            Button("") {
+                isSearchFocused = true
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            .opacity(0)
+            .allowsHitTesting(false)
         }
+        .onExitCommand {
+            if isSearchFocused && !searchQuery.isEmpty {
+                searchQuery = ""
+            } else {
+                onClose()
+            }
+        }
+        .onDisappear {
+            highlightClearTask?.cancel()
+            highlightClearTask = nil
+        }
+        .task(id: selectedCategory == .storage) {
+            if selectedCategory == .storage {
+                await refreshStorageUsage()
+            }
+        }
+    }
+
+    // MARK: - Search Navigation
+
+    private func selectCategory(_ category: SettingsCategory) {
+        clearHighlight()
+        selectedCategory = category
+        scrollRequest = SettingsScrollRequest(targetID: "settings-top", anchor: .top)
+    }
+
+    private func jumpToSetting(_ item: SettingsSearchItem) {
+        clearHighlight()
+        selectedCategory = item.category
+        let targetID = item.id
+        scrollRequest = SettingsScrollRequest(targetID: targetID, anchor: .center)
+        highlightClearTask = Task { @MainActor in
+            await Task.yield()
+            if reduceMotion {
+                highlightedSettingID = targetID
+            } else {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    highlightedSettingID = targetID
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(1800))
+            guard !Task.isCancelled else { return }
+            if reduceMotion {
+                highlightedSettingID = nil
+            } else {
+                withAnimation(.easeOut(duration: 0.3)) {
+                    highlightedSettingID = nil
+                }
+            }
+        }
+    }
+
+    private func clearHighlight() {
+        highlightClearTask?.cancel()
+        highlightClearTask = nil
+        highlightedSettingID = nil
     }
 
     // MARK: - Sidebar
@@ -236,15 +323,34 @@ struct SettingsModalView: View {
                                         category: category,
                                         isSelected: selectedCategory == category
                                     ) {
-                                        selectedCategory = category
+                                        selectCategory(category)
                                     }
                                 }
                             }
                         }
                     }
 
+                    if !trimmedQuery.isEmpty && !matchingSettingItems.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Divider()
+                                .opacity(0.2)
+                                .padding(.horizontal, 4)
+                                .padding(.bottom, 6)
+                            Text(L10n.text("settings.search.matches"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, 10)
+                                .padding(.bottom, 3)
+                            ForEach(matchingSettingItems) { item in
+                                SettingsSearchMatchRow(item: item) {
+                                    jumpToSetting(item)
+                                }
+                            }
+                        }
+                    }
+
                     if matchingCategories.isEmpty {
-                        Text(settingsText("Sin resultados", "No results"))
+                        Text(L10n.text("settings.search.noResults"))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 10)
@@ -266,72 +372,119 @@ struct SettingsModalView: View {
             TextField(L10n.text("settings.searchPlaceholder"), text: $searchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
+                .focused($isSearchFocused)
+                .onSubmit {
+                    guard !trimmedQuery.isEmpty else { return }
+                    if let firstItem = matchingSettingItems.first {
+                        jumpToSetting(firstItem)
+                    } else if let firstCategory = matchingCategories.first {
+                        selectCategory(firstCategory)
+                    }
+                }
             if !searchQuery.isEmpty {
                 Button {
                     searchQuery = ""
+                    isSearchFocused = true
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("settings.search.clear"))
+            } else {
+                Text("⌘F")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 9)
         .frame(height: 28)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.07))
+                .fill(Color.primary.opacity(isSearchFocused ? 0.10 : 0.07))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(isSearchFocused ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: 1)
         )
     }
 
     // MARK: - Detail
 
     private var detailView: some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 26) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(selectedCategory.title)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(selectedCategory.subtitle)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                }
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 26) {
+                    Color.clear
+                        .frame(height: 0)
+                        .id("settings-top")
 
-                switch selectedCategory {
-                case .general:
-                    generalSettingsView
-                case .playback:
-                    playbackSettingsView
-                case .appearance:
-                    appearanceSettingsView
-                case .visualProviders:
-                    visualProvidersSettingsView
-                case .homeFeed:
-                    homeFeedSettingsView
-                case .account:
-                    accountSettingsView
-                case .shortcuts:
-                    shortcutsSettingsView
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(selectedCategory.title)
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(selectedCategory.subtitle)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    switch selectedCategory {
+                    case .general:
+                        generalSettingsView
+                    case .playback:
+                        playbackSettingsView
+                    case .appearance:
+                        appearanceSettingsView
+                    case .visualProviders:
+                        visualProvidersSettingsView
+                    case .homeFeed:
+                        homeFeedSettingsView
+                    case .account:
+                        accountSettingsView
+                    case .storage:
+                        storageSettingsView
+                    case .shortcuts:
+                        shortcutsSettingsView
+                    }
+                }
+                .frame(maxWidth: detailMaxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 36)
+                .padding(.top, 34)
+                .padding(.bottom, 32)
+            }
+            .environment(\.highlightedSettingID, highlightedSettingID)
+            .onChange(of: scrollRequest) { _, request in
+                guard let request else { return }
+                Task { @MainActor in
+                    await Task.yield()
+                    if reduceMotion {
+                        proxy.scrollTo(request.targetID, anchor: request.anchor)
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.28)) {
+                            proxy.scrollTo(request.targetID, anchor: request.anchor)
+                        }
+                    }
                 }
             }
-            .frame(maxWidth: detailMaxWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.horizontal, 36)
-            .padding(.top, 34)
-            .padding(.bottom, 32)
         }
-        .id(selectedCategory)
     }
 
     // MARK: - General
 
     private var generalSettingsView: some View {
         VStack(alignment: .leading, spacing: 24) {
-            SettingsGroup(title: settingsText("Idioma", "Language")) {
-                SettingsRow(title: L10n.text("settings.language")) {
+            SettingsGroup(title: L10n.text("settings.group.language")) {
+                SettingsRow(title: L10n.text("settings.language"), settingID: "language") {
                     Picker(L10n.text("settings.language"), selection: Binding(
                         get: { L10n.language },
                         set: { AppLanguageStore.shared.setLanguage($0) }
@@ -346,10 +499,24 @@ struct SettingsModalView: View {
                 }
             }
 
+            SettingsGroup(title: L10n.text("settings.group.startup")) {
+                SettingsRow(
+                    title: L10n.text("settings.playOnStart"),
+                    subtitle: L10n.text("settings.playOnStart.hint"),
+                    settingID: "play-on-start"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.playOnStart"), isOn: Binding(
+                        get: { appPreferences.playOnStart },
+                        set: { appPreferences.playOnStart = $0 }
+                    ))
+                }
+            }
+
             SettingsGroup(title: L10n.text("menu.search")) {
                 SettingsRow(
                     title: L10n.text("settings.search.showVideos"),
-                    subtitle: L10n.text("settings.search.showVideos.hint")
+                    subtitle: L10n.text("settings.search.showVideos.hint"),
+                    settingID: "search-videos"
                 ) {
                     SettingsSwitch(title: L10n.text("settings.search.showVideos"), isOn: Binding(
                         get: { SearchPreferences.shared.showVideos },
@@ -358,15 +525,16 @@ struct SettingsModalView: View {
                 }
             }
 
-            SettingsGroup(title: settingsText("Actualizaciones", "Updates")) {
+            SettingsGroup(title: L10n.text("settings.group.updates")) {
                 SettingsRow(
-                    title: L10n.text("update.installed") + ": Side B " + UpdateService.shared.currentVersion,
-                    subtitle: updateStatusSummary
+                    title: L10n.text("update.installed") + ": Side B " + updateService.currentVersion,
+                    subtitle: updateStatusSummary,
+                    settingID: "check-updates"
                 ) {
                     Button {
                         isCheckingUpdates = true
                         Task {
-                            await UpdateService.shared.checkForUpdates(manual: true)
+                            await updateService.checkForUpdates(manual: true)
                             isCheckingUpdates = false
                         }
                     } label: {
@@ -380,18 +548,41 @@ struct SettingsModalView: View {
                     }
                     .disabled(isCheckingUpdates)
                 }
+
+                SettingsRow(
+                    title: L10n.text("settings.autoCheckUpdates"),
+                    subtitle: L10n.text("settings.autoCheckUpdates.hint"),
+                    settingID: "auto-updates"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.autoCheckUpdates"), isOn: Binding(
+                        get: { updateService.autoCheckUpdates },
+                        set: { updateService.autoCheckUpdates = $0 }
+                    ))
+                }
+
+                if let skipped = updateService.skippedVersion {
+                    SettingsRow(
+                        title: L10n.text("settings.skippedVersion"),
+                        subtitle: L10n.text("settings.skippedVersion.hint", args: [skipped]),
+                        settingID: "skipped-version"
+                    ) {
+                        Button(L10n.text("settings.resetSkipped")) {
+                            updateService.resetSkippedVersion()
+                        }
+                    }
+                }
             }
         }
     }
 
     private var updateStatusSummary: String {
-        switch UpdateService.shared.state {
+        switch updateService.state {
         case .idle, .upToDate:
-            return L10n.language == .es ? "Tu aplicación está al día." : "Your application is up to date."
+            return L10n.text("settings.updates.upToDate")
         case .checking:
-            return L10n.language == .es ? "Buscando nuevas versiones..." : "Checking for newer versions..."
+            return L10n.text("settings.updates.checking")
         case .available(let info):
-            return L10n.language == .es ? "Nueva versión \(info.version) disponible." : "New version \(info.version) is available."
+            return L10n.text("settings.updates.available", args: [info.version])
         case .failed(let msg):
             return msg
         default:
@@ -403,11 +594,46 @@ struct SettingsModalView: View {
 
     private var playbackSettingsView: some View {
         VStack(alignment: .leading, spacing: 24) {
+            SettingsGroup(title: L10n.text("settings.group.playbackBehavior")) {
+                SettingsRow(
+                    title: L10n.text("settings.autoplay"),
+                    subtitle: L10n.text("settings.autoplay.hint"),
+                    settingID: "autoplay"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.autoplay"), isOn: Binding(
+                        get: { appPreferences.autoplay },
+                        set: { appPreferences.autoplay = $0 }
+                    ))
+                }
+
+                SettingsRow(
+                    title: L10n.text("settings.stickyShuffle"),
+                    subtitle: L10n.text("settings.stickyShuffle.hint"),
+                    settingID: "sticky-shuffle"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.stickyShuffle"), isOn: Binding(
+                        get: { appPreferences.stickyShuffle },
+                        set: { appPreferences.stickyShuffle = $0 }
+                    ))
+                }
+
+                SettingsRow(
+                    title: L10n.text("settings.preventDuplicates"),
+                    subtitle: L10n.text("settings.preventDuplicates.hint"),
+                    settingID: "prevent-duplicates"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.preventDuplicates"), isOn: Binding(
+                        get: { appPreferences.preventDuplicates },
+                        set: { appPreferences.preventDuplicates = $0 }
+                    ))
+                }
+            }
+
             SettingsGroup(
                 title: L10n.text("queue.settings.title"),
                 footer: L10n.text("queue.selection.hint")
             ) {
-                SettingsRow(title: L10n.text("queue.selection.label")) {
+                SettingsRow(title: L10n.text("queue.selection.label"), settingID: "queue-selection") {
                     Picker(L10n.text("queue.selection.label"), selection: Binding(
                         get: { QueueRecommendationSelection.resolve(queueSelectionRaw).rawValue },
                         set: { queueSelectionRaw = $0 }
@@ -422,11 +648,35 @@ struct SettingsModalView: View {
                 }
             }
 
+            SettingsGroup(title: L10n.text("settings.group.audio")) {
+                SettingsRow(
+                    title: L10n.text("settings.normalizeVolume"),
+                    subtitle: L10n.text("settings.normalizeVolume.hint"),
+                    settingID: "normalize-volume"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.normalizeVolume"), isOn: Binding(
+                        get: { audioService.normalizeVolume },
+                        set: { audioService.normalizeVolume = $0 }
+                    ))
+                }
+
+                SettingsRow(
+                    title: L10n.text("settings.exponentialVolume"),
+                    subtitle: L10n.text("settings.exponentialVolume.hint"),
+                    settingID: "exponential-volume"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.exponentialVolume"), isOn: Binding(
+                        get: { audioService.exponentialVolume },
+                        set: { audioService.exponentialVolume = $0 }
+                    ))
+                }
+            }
+
             SettingsGroup(
                 title: L10n.text("settings.sidebarBottomContent.cardTitle"),
                 footer: L10n.text("settings.sidebarBottomContent.hint")
             ) {
-                SettingsRow(title: L10n.text("settings.sidebarBottomContent.label")) {
+                SettingsRow(title: L10n.text("settings.sidebarBottomContent.label"), settingID: "sidebar-bottom") {
                     Picker(L10n.text("settings.sidebarBottomContent.label"), selection: Binding(
                         get: { SidebarBottomContent.resolve(sidebarBottomContentRaw).rawValue },
                         set: { sidebarBottomContentRaw = $0 }
@@ -448,7 +698,7 @@ struct SettingsModalView: View {
     private var appearanceSettingsView: some View {
         VStack(alignment: .leading, spacing: 24) {
             SettingsGroup(title: L10n.text("settings.appearance")) {
-                SettingsRow(title: L10n.text("settings.sidebarLayout")) {
+                SettingsRow(title: L10n.text("settings.sidebarLayout"), settingID: "sidebar-layout") {
                     Picker(L10n.text("settings.sidebarLayout"), selection: Binding(
                         get: { SidebarStyle.resolve(sidebarStyleRawValue).rawValue },
                         set: { sidebarStyleRawValue = $0 }
@@ -464,7 +714,8 @@ struct SettingsModalView: View {
 
                 SettingsRow(
                     title: L10n.text("settings.homeBackground"),
-                    subtitle: L10n.text("settings.homeBackground.hint")
+                    subtitle: L10n.text("settings.homeBackground.hint"),
+                    settingID: "home-background"
                 ) {
                     Picker(L10n.text("settings.homeBackground"), selection: $useSolidHomeBackground) {
                         Text(L10n.text("settings.homeBackground.ambient")).tag(false)
@@ -476,8 +727,27 @@ struct SettingsModalView: View {
                 }
 
                 SettingsRow(
+                    title: L10n.text("settings.fullscreenBackdrop"),
+                    subtitle: L10n.text("settings.fullscreenBackdrop.hint"),
+                    settingID: "fullscreen-backdrop"
+                ) {
+                    Picker(L10n.text("settings.fullscreenBackdrop"), selection: Binding(
+                        get: { FullscreenBackdropStyle.resolve(fullscreenBackdropRaw).rawValue },
+                        set: { fullscreenBackdropRaw = $0 }
+                    )) {
+                        ForEach(FullscreenBackdropStyle.allCases) { style in
+                            Text(style.title).tag(style.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                }
+
+                SettingsRow(
                     title: L10n.text("settings.contentBorder"),
-                    subtitle: L10n.text("settings.contentBorder.hint")
+                    subtitle: L10n.text("settings.contentBorder.hint"),
+                    settingID: "content-border"
                 ) {
                     Picker(L10n.text("settings.contentBorder"), selection: Binding(
                         get: { ContentBorderStyle.resolve(contentBorderRaw).rawValue },
@@ -492,7 +762,8 @@ struct SettingsModalView: View {
 
                 SettingsRow(
                     title: L10n.text("settings.albumCardStyle"),
-                    subtitle: L10n.text("settings.albumCardStyle.hint")
+                    subtitle: L10n.text("settings.albumCardStyle.hint"),
+                    settingID: "album-card-style"
                 ) {
                     Picker(L10n.text("settings.albumCardStyle"), selection: Binding(
                         get: { HomeAlbumCardStyle(rawValue: albumCardStyleRawValue)?.rawValue ?? HomeAlbumCardStyle.tinted.rawValue },
@@ -510,45 +781,12 @@ struct SettingsModalView: View {
             SettingsGroup(title: L10n.text("settings.animatedArtwork")) {
                 SettingsRow(
                     title: L10n.text("settings.animatedArtwork"),
-                    subtitle: L10n.text("settings.animatedArtwork.hint")
+                    subtitle: L10n.text("settings.animatedArtwork.hint"),
+                    settingID: "animated-artwork"
                 ) {
                     SettingsSwitch(title: L10n.text("settings.animatedArtwork"), isOn: $animatedArtworkEnabled)
                 }
-
-                SettingsRow(
-                    title: settingsText("Caché de carátulas en disco", "Disk Artwork Cache"),
-                    subtitle: animatedArtworkCacheError
-                        ? L10n.text("settings.animatedArtwork.cacheFailure")
-                        : animatedArtworkCacheSizeText
-                ) {
-                    Button(animatedArtworkCacheLabel) {
-                        Task { await clearAnimatedArtworkCache() }
-                    }
-                    .disabled(rustCore == nil || AnimatedArtworkManager.shared.isClearing)
-                }
             }
-        }
-    }
-
-    private var animatedArtworkCacheSizeText: String {
-        animatedArtworkCacheBytes.map { String(format: "%.1f MB", Double($0) / (1024 * 1024)) } ?? "—"
-    }
-
-    private var animatedArtworkCacheLabel: String {
-        if AnimatedArtworkManager.shared.isClearing { return L10n.text("settings.animatedArtwork.cacheClearing") }
-        let size = animatedArtworkCacheBytes.map { String(format: "%.1f", Double($0) / (1024 * 1024)) } ?? "—"
-        return L10n.text("settings.animatedArtwork.clearCache", args: [size])
-    }
-
-    @MainActor
-    private func clearAnimatedArtworkCache() async {
-        guard let rustCore else { return }
-        animatedArtworkCacheError = false
-        do {
-            animatedArtworkCacheBytes = try await AnimatedArtworkManager.shared.clear(core: rustCore)
-            animatedArtworkCacheError = animatedArtworkCacheBytes != 0
-        } catch {
-            animatedArtworkCacheError = true
         }
     }
 
@@ -558,6 +796,7 @@ struct SettingsModalView: View {
         VStack(alignment: .leading, spacing: 24) {
             SettingsGroup {
                 VisualProviderSettings()
+                    .settingsSearchHighlight(id: "visual-providers")
             }
             LyricsSourcesSettings(rustCore: rustCore)
         }
@@ -568,7 +807,7 @@ struct SettingsModalView: View {
     private var homeFeedSettingsView: some View {
         VStack(alignment: .leading, spacing: 24) {
             SettingsGroup(title: L10n.text("settings.featured")) {
-                SettingsRow(title: L10n.text("settings.featuredKind")) {
+                SettingsRow(title: L10n.text("settings.featuredKind"), settingID: "home-featured") {
                     Picker(L10n.text("settings.featuredKind"), selection: Binding(
                         get: { homeViewModel.featuredCollectionKind },
                         set: { homeViewModel.setFeaturedCollectionKind($0) }
@@ -598,7 +837,7 @@ struct SettingsModalView: View {
     private var sourcesGroup: some View {
         let currentRules = rules
         return SettingsGroup(
-            title: settingsText("Fuentes de recomendación", "Recommendation Sources"),
+            title: L10n.text("settings.group.sources"),
             footer: L10n.text("settings.sourcesHint")
         ) {
             ForEach(Array(currentRules.enumerated()), id: \.element.id) { index, rule in
@@ -624,6 +863,7 @@ struct SettingsModalView: View {
                 .controlSize(.small)
             }
         }
+        .settingsSearchHighlight(id: "home-sources")
     }
 
     private var categoriesGroup: some View {
@@ -662,6 +902,7 @@ struct SettingsModalView: View {
             }
             .controlSize(.small)
         }
+        .settingsSearchHighlight(id: "home-categories")
     }
 
     private var orderDescription: String {
@@ -827,7 +1068,7 @@ struct SettingsModalView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(account.name ?? "Usuario")
+                            Text(account.name ?? L10n.text("account.user"))
                                 .font(.system(size: 15, weight: .semibold))
                             if let handle = account.handle {
                                 Text(handle)
@@ -877,18 +1118,27 @@ struct SettingsModalView: View {
             }
 
             SettingsGroup(
-                title: settingsText("Privacidad y almacenamiento", "Privacy & Storage"),
-                footer: settingsText(
-                    "Side B se conecta directamente a los servidores de streaming. Ningún dato de navegación ni credencial se envía a servidores de terceros.",
-                    "Side B connects directly to streaming endpoints. No telemetry or credentials are sent to third parties.")
+                title: L10n.text("settings.group.privacy"),
+                footer: L10n.text("settings.privacy.footer")
             ) {
-                SettingsRow(title: settingsText("Almacenamiento de sesión", "Session Storage")) {
+                SettingsRow(
+                    title: L10n.text("settings.enableHistory"),
+                    subtitle: L10n.text("settings.enableHistory.hint"),
+                    settingID: "enable-history"
+                ) {
+                    SettingsSwitch(title: L10n.text("settings.enableHistory"), isOn: Binding(
+                        get: { appPreferences.enableHistory },
+                        set: { appPreferences.enableHistory = $0 }
+                    ))
+                }
+
+                SettingsRow(title: L10n.text("settings.privacy.sessionStorage"), settingID: "session-storage") {
                     Text("Apple Keychain")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
 
-                SettingsRow(title: settingsText("Identificador de caché", "Cache Identifier")) {
+                SettingsRow(title: L10n.text("settings.privacy.cacheIdentity"), settingID: "cache-identity") {
                     Text(cookieStorage?.homeCacheIdentity() ?? "guest")
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -896,6 +1146,230 @@ struct SettingsModalView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Almacenamiento
+
+    private struct StorageSegment: Identifiable {
+        let id: String
+        let label: String
+        let bytes: UInt64
+        let color: Color
+    }
+
+    private var storageSegments: [StorageSegment] {
+        let usage = storageUsage ?? .empty
+        let dataBytes = usage.databaseBytes.addingReportingOverflow(usage.playbackStateBytes).partialValue
+        return [
+            StorageSegment(id: "artwork", label: L10n.text("settings.storage.artworkCache"), bytes: usage.animatedArtworkBytes, color: Color(red: 0.83, green: 0.61, blue: 0.33)),
+            StorageSegment(id: "visual", label: L10n.text("settings.storage.visualProviderCache"), bytes: usage.visualProviderBytes, color: Color(red: 0.48, green: 0.61, blue: 0.88)),
+            StorageSegment(id: "images", label: L10n.text("settings.storage.imageCache"), bytes: usage.imageCacheBytes, color: Color(red: 0.82, green: 0.42, blue: 0.44)),
+            StorageSegment(id: "data", label: L10n.text("settings.storage.database"), bytes: dataBytes, color: Color(red: 0.49, green: 0.51, blue: 0.58)),
+        ]
+    }
+
+    private var storageSettingsView: some View {
+        let emptyLabel = L10n.text("settings.storage.empty")
+        return VStack(alignment: .leading, spacing: 24) {
+            SettingsGroup(title: L10n.text("settings.group.storageOverview")) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.text("settings.storage.total"))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                            Text(AppStorageManager.formatBytes(storageUsage?.totalBytes))
+                                .font(.system(size: 22, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                        }
+                        Spacer()
+                        Button {
+                            Task { await refreshStorageUsage() }
+                        } label: {
+                            if isLoadingStorage {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .frame(minWidth: 72)
+                            } else {
+                                Text(L10n.text("settings.storage.refresh"))
+                            }
+                        }
+                        .disabled(isLoadingStorage || clearingTarget != nil)
+                    }
+
+                    storageUsageBar
+
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
+                        ForEach(storageSegments) { segment in
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(segment.color)
+                                    .frame(width: 8, height: 8)
+                                Text(segment.label)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Text(AppStorageManager.formatBytes(storageUsage == nil ? nil : segment.bytes, emptyLabel: emptyLabel))
+                                    .font(.system(size: 11.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                }
+                .settingsSearchHighlight(id: "storage-overview")
+            }
+
+            SettingsGroup(title: L10n.text("settings.group.caches")) {
+                SettingsRow(
+                    title: L10n.text("settings.storage.artworkCache"),
+                    subtitle: L10n.text("settings.storage.artworkCache.hint"),
+                    settingID: "storage-artwork"
+                ) {
+                    HStack(spacing: 10) {
+                        Text(AppStorageManager.formatBytes(storageUsage?.animatedArtworkBytes, emptyLabel: emptyLabel))
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Button(clearingTarget == .artwork ? L10n.text("settings.storage.clearing") : L10n.text("settings.storage.clear")) {
+                            Task { await clearStorage(.artwork) }
+                        }
+                        .disabled(clearingTarget != nil || AnimatedArtworkManager.shared.isClearing || (storageUsage?.animatedArtworkBytes ?? 0) == 0)
+                    }
+                }
+
+                SettingsRow(
+                    title: L10n.text("settings.storage.visualProviderCache"),
+                    subtitle: L10n.text("settings.storage.visualProviderCache.hint"),
+                    settingID: "storage-visual-provider"
+                ) {
+                    HStack(spacing: 10) {
+                        Text(AppStorageManager.formatBytes(storageUsage?.visualProviderBytes, emptyLabel: emptyLabel))
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Button(clearingTarget == .visualProvider ? L10n.text("settings.storage.clearing") : L10n.text("settings.storage.clear")) {
+                            Task { await clearStorage(.visualProvider) }
+                        }
+                        .disabled(clearingTarget != nil || (storageUsage?.visualProviderBytes ?? 0) == 0)
+                    }
+                }
+
+                SettingsRow(
+                    title: L10n.text("settings.storage.imageCache"),
+                    subtitle: L10n.text("settings.storage.imageCache.hint"),
+                    settingID: "storage-images"
+                ) {
+                    HStack(spacing: 10) {
+                        Text(AppStorageManager.formatBytes(storageUsage?.imageCacheBytes, emptyLabel: emptyLabel))
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                        Button(clearingTarget == .images ? L10n.text("settings.storage.clearing") : L10n.text("settings.storage.clear")) {
+                            Task { await clearStorage(.images) }
+                        }
+                        .disabled(clearingTarget != nil || (storageUsage?.imageCacheBytes ?? 0) == 0)
+                    }
+                }
+            }
+
+            SettingsGroup(title: L10n.text("settings.group.localFiles")) {
+                SettingsRow(
+                    title: L10n.text("settings.storage.database"),
+                    subtitle: L10n.text("settings.storage.database.hint"),
+                    settingID: "storage-database"
+                ) {
+                    Text(AppStorageManager.formatBytes(storageUsage?.databaseBytes, emptyLabel: emptyLabel))
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+
+                SettingsRow(
+                    title: L10n.text("settings.storage.playbackState"),
+                    subtitle: L10n.text("settings.storage.playbackState.hint"),
+                    settingID: "storage-playback-state"
+                ) {
+                    Text(AppStorageManager.formatBytes(storageUsage?.playbackStateBytes, emptyLabel: emptyLabel))
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+
+                SettingsRow(
+                    title: L10n.text("settings.storage.openFolder"),
+                    subtitle: L10n.text("settings.storage.openFolder.hint"),
+                    settingID: "storage-folder"
+                ) {
+                    Button(L10n.text("settings.storage.openFolderAction")) {
+                        AppStorageManager.revealDataFolder()
+                    }
+                }
+            }
+
+            if storageError {
+                Text(L10n.text("settings.storage.error"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private var storageUsageBar: some View {
+        let total = max(Double(storageUsage?.totalBytes ?? 0), 1)
+        let activeSegments = storageSegments.filter { $0.bytes > 0 }
+        return GeometryReader { proxy in
+            HStack(spacing: 2) {
+                ForEach(activeSegments) { segment in
+                    let fraction = max(Double(segment.bytes) / total, 0.02)
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(segment.color)
+                        .frame(width: max(4, proxy.size.width * fraction))
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: 8)
+        .background(
+            Capsule()
+                .fill(Color.primary.opacity(0.08))
+        )
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
+
+    @MainActor
+    private func refreshStorageUsage() async {
+        guard !isLoadingStorage else { return }
+        isLoadingStorage = true
+        storageError = false
+        storageUsage = await AppStorageManager.measure(core: rustCore)
+        isLoadingStorage = false
+    }
+
+    @MainActor
+    private func clearStorage(_ target: StorageClearTarget) async {
+        guard clearingTarget == nil else { return }
+        clearingTarget = target
+        storageError = false
+        do {
+            switch target {
+            case .artwork:
+                let remaining = try await AppStorageManager.clearAnimatedArtworkCache(core: rustCore)
+                if remaining > 0 { storageError = true }
+            case .visualProvider:
+                let remaining = await AppStorageManager.clearVisualProviderCache()
+                if remaining > 0 { storageError = true }
+            case .images:
+                let remaining = await AppStorageManager.clearImageCache()
+                if remaining > 0 { storageError = true }
+            }
+        } catch {
+            storageError = true
+        }
+        clearingTarget = nil
+        storageUsage = await AppStorageManager.measure(core: rustCore)
     }
 
     // MARK: - Atajos
@@ -910,9 +1384,11 @@ struct SettingsModalView: View {
                 shortcutRow(label: settingsText("Subir / Bajar volumen", "Volume Up / Down"), keys: ["⌘", "↑ / ↓"])
                 shortcutRow(label: settingsText("Silenciar / Restaurar volumen", "Mute / Unmute"), keys: ["⌘", "M"])
             }
+            .settingsSearchHighlight(id: "shortcuts-list")
 
             SettingsGroup(title: settingsText("Navegación y ventana", "Navigation & Window")) {
                 shortcutRow(label: settingsText("Abrir Configuración", "Open Settings"), keys: ["⌘", ","])
+                shortcutRow(label: L10n.text("settings.shortcuts.searchSettings"), keys: ["⌘", "F"])
                 shortcutRow(label: settingsText("Búsqueda rápida", "Quick Search"), keys: ["⌘", "K"])
                 shortcutRow(label: settingsText("Nueva lista de reproducción", "New Playlist"), keys: ["⌘", "N"])
                 shortcutRow(label: settingsText("Mostrar / Ocultar barra lateral", "Toggle Sidebar"), keys: ["⌘", "S"])
@@ -935,7 +1411,7 @@ struct SettingsModalView: View {
     }
 }
 
-// MARK: - Sidebar item
+// MARK: - Sidebar items
 
 private struct SettingsSidebarItem: View {
     let category: SettingsCategory
@@ -970,6 +1446,74 @@ private struct SettingsSidebarItem: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct SettingsSearchMatchRow: View {
+    let item: SettingsSearchItem
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title())
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(item.category.title)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(isHovering ? 0.07 : 0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+    }
+}
+
+// MARK: - Search anchor & highlight modifier
+
+private struct SettingsSearchHighlightModifier: ViewModifier {
+    let settingID: String?
+    @Environment(\.highlightedSettingID) private var highlightedSettingID
+
+    private var isHighlighted: Bool {
+        guard let settingID else { return false }
+        return highlightedSettingID == settingID
+    }
+
+    func body(content: Content) -> some View {
+        if let settingID {
+            content
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.accentColor.opacity(isHighlighted ? 0.16 : 0))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(Color.accentColor.opacity(isHighlighted ? 0.55 : 0), lineWidth: 1)
+                        )
+                        .padding(.horizontal, -6)
+                        .padding(.vertical, -4)
+                )
+                .id(settingID)
+        } else {
+            content
+        }
+    }
+}
+
+private extension View {
+    func settingsSearchHighlight(id: String?) -> some View {
+        modifier(SettingsSearchHighlightModifier(settingID: id))
     }
 }
 
@@ -1030,6 +1574,7 @@ struct SettingsGroup<Content: View>: View {
 struct SettingsRow<Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
+    var settingID: String? = nil
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
@@ -1048,6 +1593,7 @@ struct SettingsRow<Trailing: View>: View {
             Spacer(minLength: 16)
             trailing()
         }
+        .settingsSearchHighlight(id: settingID)
     }
 }
 

@@ -3687,6 +3687,22 @@
     "es": "Apariencia",
     "en": "Appearance"
   },
+  "settings.autoCheckUpdates": {
+    "es": "Comprobar actualizaciones automáticamente",
+    "en": "Check for updates automatically"
+  },
+  "settings.autoCheckUpdates.hint": {
+    "es": "Busca en segundo plano si hay una nueva versión disponible en GitHub Releases.",
+    "en": "Checks in the background for new versions on GitHub Releases."
+  },
+  "settings.autoplay": {
+    "es": "Reproducción automática (Radio)",
+    "en": "Autoplay (Radio)"
+  },
+  "settings.autoplay.hint": {
+    "es": "Continúa con canciones similares al terminar la cola actual. Las radios iniciadas manualmente siempre continúan.",
+    "en": "Continue with similar songs when the current queue ends. Manually started radios always continue."
+  },
   "settings.categories": {
     "es": "Categorías de Inicio",
     "en": "Home categories"
@@ -3722,6 +3738,10 @@
   "settings.category.shortcuts": {
     "es": "Atajos de teclado",
     "en": "Keyboard Shortcuts"
+  },
+  "settings.category.storage": {
+    "es": "Almacenamiento",
+    "en": "Storage"
   },
   "settings.category.visualProviders": {
     "es": "Proveedores visuales",
@@ -3763,6 +3783,14 @@
     "es": "Arrastrar para ordenar %@; también podés usar Subir y Bajar",
     "en": "Drag to reorder %@; you can also use Move up and Move down"
   },
+  "settings.enableHistory": {
+    "es": "Guardar historial de reproducción y búsqueda",
+    "en": "Save playback & search history"
+  },
+  "settings.enableHistory.hint": {
+    "es": "Desactivalo para escuchar y buscar sin registrar actividad en tu historial.",
+    "en": "Turn off to listen and search without recording activity in your history."
+  },
   "settings.enableSource": {
     "es": "Activá una fuente para mostrar destacados de este tipo.",
     "en": "Enable a source to show featured collections of this type."
@@ -3783,9 +3811,57 @@
     "es": "Tipo de recomendaciones de Inicio",
     "en": "Home recommendation type"
   },
+  "settings.fullscreenBackdrop": {
+    "es": "Fondo en pantalla completa",
+    "en": "Fullscreen background"
+  },
+  "settings.fullscreenBackdrop.hint": {
+    "es": "Usá la carátula difuminada o un fondo oscuro liso.",
+    "en": "Use blurred artwork or a solid dark background."
+  },
   "settings.general": {
     "es": "General",
     "en": "General"
+  },
+  "settings.group.audio": {
+    "es": "Audio",
+    "en": "Audio"
+  },
+  "settings.group.caches": {
+    "es": "Cachés locales",
+    "en": "Local caches"
+  },
+  "settings.group.language": {
+    "es": "Idioma",
+    "en": "Language"
+  },
+  "settings.group.localFiles": {
+    "es": "Datos de la aplicación",
+    "en": "Application data"
+  },
+  "settings.group.playbackBehavior": {
+    "es": "Comportamiento de reproducción",
+    "en": "Playback behavior"
+  },
+  "settings.group.privacy": {
+    "es": "Privacidad",
+    "en": "Privacy"
+  },
+  "settings.group.sources": {
+    "es": "Fuentes de recomendación",
+    "en": "Recommendation Sources"
+  },
+  "settings.group.startup": {
+    "es": "Inicio",
+    "en": "Startup"
+  },
+  "settings.group.storageOverview": {
+    "es": "Uso en disco",
+    "en": "Disk usage"
+  },
+  "settings.group.updates": {
+    "es": "Actualizaciones",
+    "en": "Updates"
   },
   "settings.home": {
     "es": "Inicio",
@@ -3819,6 +3895,14 @@
     "es": "No hay categorías con ese nombre.",
     "en": "No categories match that name."
   },
+  "settings.normalizeVolume": {
+    "es": "Normalizar volumen",
+    "en": "Normalize volume"
+  },
+  "settings.normalizeVolume.hint": {
+    "es": "Atenúa pistas con sonoridad alta usando los metadatos de volumen de YouTube Music.",
+    "en": "Attenuates louder tracks using YouTube Music loudness metadata."
+  },
   "settings.orderCustom": {
     "es": "Orden personalizado",
     "en": "Custom order"
@@ -3835,6 +3919,38 @@
     "es": "Listas",
     "en": "Playlists"
   },
+  "settings.playOnStart": {
+    "es": "Reanudar reproducción al abrir",
+    "en": "Resume playback on startup"
+  },
+  "settings.playOnStart.hint": {
+    "es": "Retoma automáticamente la última pista guardada cuando abrís Side B.",
+    "en": "Automatically resumes the last saved track when Side B opens."
+  },
+  "settings.preventDuplicates": {
+    "es": "Evitar duplicados al encolar",
+    "en": "Prevent duplicates when enqueueing"
+  },
+  "settings.preventDuplicates.hint": {
+    "es": "Omite canciones que ya están presentes en la cola al agregar nuevas pistas.",
+    "en": "Skips songs that are already in the queue when adding new tracks."
+  },
+  "settings.privacy.cacheIdentity": {
+    "es": "Identificador de caché",
+    "en": "Cache identifier"
+  },
+  "settings.privacy.footer": {
+    "es": "Side B se conecta directamente a los servidores de streaming. Ningún dato de navegación ni credencial se envía a servidores de terceros.",
+    "en": "Side B connects directly to streaming endpoints. No telemetry or credentials are sent to third parties."
+  },
+  "settings.privacy.sessionStorage": {
+    "es": "Almacenamiento de sesión",
+    "en": "Session storage"
+  },
+  "settings.resetSkipped": {
+    "es": "Restablecer",
+    "en": "Reset"
+  },
   "settings.restoreOrder": {
     "es": "Restaurar orden de Side B",
     "en": "Restore Side B order"
@@ -3846,6 +3962,18 @@
   "settings.retryLibrary": {
     "es": "Reintentar biblioteca",
     "en": "Retry library"
+  },
+  "settings.search.clear": {
+    "es": "Borrar búsqueda",
+    "en": "Clear search"
+  },
+  "settings.search.matches": {
+    "es": "Ajustes coincidentes",
+    "en": "Matching settings"
+  },
+  "settings.search.noResults": {
+    "es": "Sin resultados",
+    "en": "No results"
   },
   "settings.search.showVideos": {
     "es": "Mostrar videos en búsquedas",
@@ -3866,6 +3994,22 @@
   "settings.searchPlaceholder": {
     "es": "Buscar en configuración...",
     "en": "Search settings..."
+  },
+  "settings.section.account": {
+    "es": "Cuenta",
+    "en": "Account"
+  },
+  "settings.section.app": {
+    "es": "Aplicación",
+    "en": "App"
+  },
+  "settings.section.content": {
+    "es": "Contenido",
+    "en": "Content"
+  },
+  "settings.shortcuts.searchSettings": {
+    "es": "Buscar en Configuración",
+    "en": "Search Settings"
   },
   "settings.showAll": {
     "es": "Mostrar todas las categorías",
@@ -3894,6 +4038,14 @@
   "settings.sidebarLayout": {
     "es": "Vista de tu colección",
     "en": "Collection view"
+  },
+  "settings.skippedVersion": {
+    "es": "Versión omitida",
+    "en": "Skipped version"
+  },
+  "settings.skippedVersion.hint": {
+    "es": "Omitiste la versión %@. Restablecela para recibir el aviso de nuevo.",
+    "en": "You skipped version %@. Reset it to be notified again."
   },
   "settings.source.forgottenFavorites": {
     "es": "Favoritos olvidados",
@@ -3943,6 +4095,122 @@
     "es": "Las fuentes se usan de arriba abajo, hasta completar un máximo de seis páginas.",
     "en": "Sources are used from top to bottom, up to six pages."
   },
+  "settings.stickyShuffle": {
+    "es": "Mantener aleatorio entre sesiones y colas",
+    "en": "Keep shuffle across sessions and queues"
+  },
+  "settings.stickyShuffle.hint": {
+    "es": "Conserva la reproducción aleatoria activa al cambiar de álbum, lista o reiniciar la app.",
+    "en": "Keep shuffle enabled when switching albums, playlists, or restarting the app."
+  },
+  "settings.storage.artworkCache": {
+    "es": "Carátulas animadas",
+    "en": "Animated artwork"
+  },
+  "settings.storage.artworkCache.hint": {
+    "es": "Videos en caché de carátulas en movimiento.",
+    "en": "Cached motion artwork videos."
+  },
+  "settings.storage.clear": {
+    "es": "Vaciar",
+    "en": "Clear"
+  },
+  "settings.storage.clearing": {
+    "es": "Vaciando…",
+    "en": "Clearing…"
+  },
+  "settings.storage.database": {
+    "es": "Base de datos local",
+    "en": "Local database"
+  },
+  "settings.storage.database.hint": {
+    "es": "Caché de letras, configuración interna y metadatos locales (SQLite).",
+    "en": "Lyrics cache, internal settings and local metadata (SQLite)."
+  },
+  "settings.storage.empty": {
+    "es": "Vacía",
+    "en": "Empty"
+  },
+  "settings.storage.error": {
+    "es": "No se pudo leer o vaciar parte de la caché local.",
+    "en": "Couldn’t read or clear part of the local cache."
+  },
+  "settings.storage.imageCache": {
+    "es": "Caché de imágenes",
+    "en": "Image cache"
+  },
+  "settings.storage.imageCache.hint": {
+    "es": "Portadas y miniaturas guardadas en disco.",
+    "en": "Album covers and thumbnails stored on disk."
+  },
+  "settings.storage.openFolder": {
+    "es": "Carpeta de datos",
+    "en": "Data folder"
+  },
+  "settings.storage.openFolder.hint": {
+    "es": "Mostrá en Finder la ubicación local donde Side B guarda su base de datos y estado.",
+    "en": "Reveal in Finder the local folder where Side B stores its database and state."
+  },
+  "settings.storage.openFolderAction": {
+    "es": "Mostrar en Finder",
+    "en": "Show in Finder"
+  },
+  "settings.storage.playbackState": {
+    "es": "Estado de reproducción",
+    "en": "Playback state"
+  },
+  "settings.storage.playbackState.hint": {
+    "es": "Última cola guardada por cuenta.",
+    "en": "Last saved queue per account."
+  },
+  "settings.storage.refresh": {
+    "es": "Actualizar",
+    "en": "Refresh"
+  },
+  "settings.storage.total": {
+    "es": "Espacio total ocupado",
+    "en": "Total space used"
+  },
+  "settings.storage.visualProviderCache": {
+    "es": "Proveedor visual",
+    "en": "Visual provider"
+  },
+  "settings.storage.visualProviderCache.hint": {
+    "es": "Clips visuales descargados por el proveedor externo.",
+    "en": "Visual clips cached by the external visual provider."
+  },
+  "settings.subtitle.account": {
+    "es": "Tu sesión y privacidad.",
+    "en": "Your session and privacy."
+  },
+  "settings.subtitle.appearance": {
+    "es": "Barra lateral, fondos y carátulas animadas.",
+    "en": "Sidebar, backgrounds and animated artwork."
+  },
+  "settings.subtitle.general": {
+    "es": "Idioma de la interfaz, inicio, búsqueda y actualizaciones.",
+    "en": "Interface language, startup, search and updates."
+  },
+  "settings.subtitle.homeFeed": {
+    "es": "Elegí y ordená las fuentes y categorías que aparecen en Inicio.",
+    "en": "Choose and order the sources and categories shown on Home."
+  },
+  "settings.subtitle.playback": {
+    "es": "Cola de reproducción, audio y contenido de la barra lateral.",
+    "en": "Playback queue, audio and sidebar content."
+  },
+  "settings.subtitle.shortcuts": {
+    "es": "Atajos de teclado para controlar Side B.",
+    "en": "Keyboard shortcuts to control Side B."
+  },
+  "settings.subtitle.storage": {
+    "es": "Uso en disco, cachés locales y carpeta de datos.",
+    "en": "Disk usage, local caches and data folder."
+  },
+  "settings.subtitle.visualProviders": {
+    "es": "Letras sincronizadas, créditos y material visual de proveedores externos.",
+    "en": "Synced lyrics, credits and visuals from external providers."
+  },
   "settings.title": {
     "es": "Configuración",
     "en": "Settings"
@@ -3950,6 +4218,18 @@
   "settings.up": {
     "es": "Subir %@",
     "en": "Move %@ up"
+  },
+  "settings.updates.available": {
+    "es": "Nueva versión %@ disponible.",
+    "en": "New version %@ is available."
+  },
+  "settings.updates.checking": {
+    "es": "Buscando nuevas versiones…",
+    "en": "Checking for newer versions…"
+  },
+  "settings.updates.upToDate": {
+    "es": "Tu aplicación está al día.",
+    "en": "Your application is up to date."
   },
   "settings.youtubeOrder": {
     "es": "Usar orden de YouTube",
