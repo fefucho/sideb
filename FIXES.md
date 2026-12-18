@@ -4,9 +4,26 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-374** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-375** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-374"></a>
+
+### [FIX-374] [Apple] - Letras: fantasma doble en la voz derecha de los duetos y caída de rendimiento en pantalla completa
+
+- Fecha: 2026-12-18 (America/Montevideo).
+- Componente: `ExperimentalKaraokeText`, `FullscreenNowPlayingView` (`LyricsOffsetCache`, nuevo).
+- Problema / causa:
+  1. **Fantasma**: en build-0243, al entrar o salir del foco, cada línea de la voz derecha de un dueto se veía duplicada; las copias coincidían en el borde derecho y se separaban hacia la izquierda. `ExperimentalKaraokeText` alternaba `if active { text.textRenderer(...) } else { text }`. Eran dos tipos de vista distintos, así que el cambio de foco reemplazaba la vista y SwiftUI hacía un crossfade de dos copias dentro de la escala de contexto animada (0,97 ↔ 1). Con el ancla en el borde (FIX-370), las copias quedaban visiblemente desfasadas; en el lado izquierdo el desfase caía sobre el final de la línea y casi no se notaba.
+  2. **Rendimiento**: FIX-370 agregó `currentLyricsOffsetMS` como propiedad calculada que lee el core (`getSetting`, SQLite vía FFI) dentro de `body`, para el panel principal y la vista previa lateral. `FullscreenNowPlayingView` es `Animatable`, así que su `body` corre en cada frame de animación y en cada tic de reproducción. Además, la fuente por canción decodificaba el JSON de `lyrics.sources` unas seis veces por `body`.
+- Cambio / motivo:
+  1. El texto karaoke siempre usa `textRenderer`: una sola identidad. El renderer ya dibuja los runs sin efectos cuando `active == false`. Las filas inactivas reciben `timeMS = 0` constante, sin redibujos por reloj.
+  2. `LyricsOffsetCache`: memo de una entrada, no observable (mismo patrón que `ExperimentalKaraokeTextCache`). Lee el desfase del core una vez por `videoID`, lo actualiza al guardar y decodifica las fuentes una vez por valor de JSON.
+- Archivos: `apple/Sources/SideB/Views/Fullscreen/Lyrics/ExperimentalKaraokeText.swift`, `apple/Sources/SideB/Views/Fullscreen/FullscreenNowPlayingView.swift`, `apple/Tests/SideBTests/LyricsDuetPresentationTests.swift`.
+- Pruebas / límites: `swift build` aprobado; `swift test --no-parallel --filter "Lyric|Karaoke|Duet"` 126 pruebas en 25 suites aprobadas, incluida la nueva `LyricsOffsetCacheTests`. Las transiciones no se pueden capturar en pruebas sin ventana (el reloj no avanza), así que el fantasma **se valida a ojo en la app**, igual que la mejora de fluidez. Build `builds/macos/build-0245` release `compiled`, fuentes estables (empaquetada con `SIDEB_SKIP_TESTS=1`: la suite completa conserva los 4 fallos ajenos de [FIX-372](#fix-372); la build-0244 se interrumpió durante esas pruebas).
+- Antecedentes: [FIX-370](#fix-370), [FIX-372](#fix-372).
+- Paridad: sólo Mac. En Windows la línea es el mismo nodo DOM, que cambia de clase, y el desfase se lee y guarda con `invoke` asíncrono, fuera del render; PAR-069 sin cambios.
 
 <a id="fix-373"></a>
 

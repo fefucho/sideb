@@ -32,24 +32,21 @@ struct ExperimentalKaraokeText: View {
             .accessibilityLabel(line.text.isEmpty ? "♪" : line.text)
     }
 
-    @ViewBuilder
     private var renderedText: some View {
         let text = contentCache.content(for: line).text
             .font(.system(size: fontSize, weight: .bold))
             .tracking(ExperimentalLyricsStyle.tracking)
             .lineSpacing(ExperimentalLyricsStyle.lineSpacing(fontSize: fontSize))
             .foregroundStyle(.white)
-        if active {
-            text.textRenderer(ExperimentalKaraokeRenderer(
-                timeMS: timeMS, active: active, reduceMotion: reduceMotion,
-                unsungOpacity: ExperimentalLyricsStyle.activeBaseOpacity(increasedContrast: increasedContrast),
-                wordMotion: wordMotion, fontSize: fontSize
-            ))
-        } else {
-            // Keep the same attributed Text and typography when a voice becomes
-            // contextual. Only the custom drawing pass is unnecessary here.
-            text
-        }
+        // One view identity for both states. Swapping between `text` and
+        // `text.textRenderer(...)` on focus changes made SwiftUI crossfade two copies
+        // inside the animated context scale, which ghosted trailing duet voices
+        // (FIX-374). Inactive rows draw their runs plainly in the renderer.
+        return text.textRenderer(ExperimentalKaraokeRenderer(
+            timeMS: active ? timeMS : 0, active: active, reduceMotion: reduceMotion,
+            unsungOpacity: ExperimentalLyricsStyle.activeBaseOpacity(increasedContrast: increasedContrast),
+            wordMotion: wordMotion, fontSize: fontSize
+        ))
     }
 }
 

@@ -96,10 +96,8 @@ struct FullscreenNowPlayingView: View, Animatable {
     @State private var geniusAnnotationColorMode = GeniusAnnotationColorMode.artwork
     @State private var isShowingExperimentalLyrics = true
     @AppStorage("lyrics.sources") private var lyricSourcesJSON = "{}"
-    private var lyricSources: [String: String] {
-        guard let data = lyricSourcesJSON.data(using: .utf8) else { return [:] }
-        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
-    }
+    @State private var lyricsOffsetCache = LyricsOffsetCache()
+    private var lyricSources: [String: String] { lyricsOffsetCache.sources(json: lyricSourcesJSON) }
     /// A per-track choice wins; otherwise the preferred source from Settings → Lyrics.
     private var lyricSource: String { lyricSources[viewModel.currentTrack?.videoId ?? ""] ?? LyricsPreferences.defaultSource() }
     private func chooseLyricSource(_ source: String) {
@@ -753,16 +751,21 @@ struct FullscreenNowPlayingView: View, Animatable {
         experimentalLyrics.refresh(fetch: fetchExperimentalLyrics)
     }
 
+    /// The body of this Animatable view runs every animation frame and playback tick,
+    /// so the persisted offset is read from the core once per track, not per body.
     private var currentLyricsOffsetMS: Double {
         guard let videoID = viewModel.currentTrack?.videoId,
               let core = viewModel.rustCore else { return 0 }
-        return ExperimentalLyricsController.savedOffsetMS(for: videoID, core: core)
+        return lyricsOffsetCache.offsetMS(for: videoID) {
+            ExperimentalLyricsController.savedOffsetMS(for: videoID, core: core)
+        }
     }
 
     private func saveCurrentLyricsOffset(_ offsetMS: Double) {
         guard let videoID = viewModel.currentTrack?.videoId,
               let core = viewModel.rustCore else { return }
         ExperimentalLyricsController.saveOffsetMS(offsetMS, for: videoID, core: core)
+        lyricsOffsetCache.store(ExperimentalLyricsController.savedOffsetMS(for: videoID, core: core), for: videoID)
     }
 
     private var experimentalLyricsRequest: ExperimentalLyricsRequest? {
@@ -1266,5 +1269,35 @@ private struct FullscreenBackVolumeFeedback: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// One-entry, non-observable memo of the per-track lyric offset and source choices. Reading it never
+/// publishes UI state; a track change misses and loads synchronously once.
+final class LyricsOffsetCache {
+    private var videoID: String?
+    private var value: Double = 0
+
+    func offsetMS(for videoID: String, load: () -> Double) -> Double {
+        if self.videoID == videoID { return value }
+        store(load(), for: videoID)
+        return value
+    }
+
+    func store(_ offsetMS: Double, for videoID: String) {
+        self.videoID = videoID
+        value = offsetMS
+    }
+
+    private var sourcesJSON: String?
+    private var sources: [String: String] = [:]
+
+    /// Per-track source choices decoded once per stored JSON value.
+    func sources(json: String) -> [String: String] {
+        if sourcesJSON == json { return sources }
+        sourcesJSON = json
+        sources = json.data(using: .utf8)
+            .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+        return sources
     }
 }

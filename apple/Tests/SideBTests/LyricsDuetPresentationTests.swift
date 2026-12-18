@@ -382,3 +382,26 @@ struct LyricsManualSearchAndOffsetTests {
         #expect(LyricsSourceOptions.labels.count == LyricsSourceOptions.providers.count - 1)
     }
 }
+
+@Suite("Lyrics offset cache")
+struct LyricsOffsetCacheTests {
+    @Test func readsTheCoreOncePerTrackAndKeepsSavedValues() {
+        let cache = LyricsOffsetCache()
+        var loads = 0
+        let load = { () -> Double in loads += 1; return 250 }
+        #expect(cache.offsetMS(for: "a", load: load) == 250)
+        #expect(cache.offsetMS(for: "a", load: load) == 250)
+        #expect(loads == 1)
+        cache.store(-500, for: "a")
+        #expect(cache.offsetMS(for: "a", load: load) == -500)
+        #expect(cache.offsetMS(for: "b", load: load) == 250)
+        #expect(loads == 2)
+    }
+
+    @Test func decodesSourceChoicesOncePerJSONValue() {
+        let cache = LyricsOffsetCache()
+        #expect(cache.sources(json: #"{"v":"lrclib"}"#) == ["v": "lrclib"])
+        #expect(cache.sources(json: "not json").isEmpty)
+        #expect(cache.sources(json: "{}").isEmpty)
+    }
+}
