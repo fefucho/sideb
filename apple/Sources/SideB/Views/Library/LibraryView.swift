@@ -138,7 +138,11 @@ struct LibraryView: View {
             }
         } else if tracks.isEmpty {
             VStack(spacing: 12) {
-                emptyState(L10n.text(libraryViewModel.songs.isEmpty && libraryViewModel.songsContinuation == nil && !libraryViewModel.hasLibraryQuery ? "library.empty.songs" : "library.search.empty"), icon: "music.note")
+                if libraryViewModel.hasLibraryQuery {
+                    noMatches(icon: "music.note")
+                } else {
+                    emptyState(L10n.text(libraryViewModel.songs.isEmpty && libraryViewModel.songsContinuation == nil ? "library.empty.songs" : "library.search.empty"), icon: "music.note")
+                }
                 if libraryViewModel.songsContinuation != nil {
                     Text(L10n.text("library.search.pending")).font(.caption).foregroundStyle(.secondary)
                     Button(L10n.text("library.search.rest")) { Task { await libraryViewModel.searchRemainingSongs(core: rustCore) } }
@@ -188,8 +192,7 @@ struct LibraryView: View {
                     let menu = AppContextMenuFactory.shared.buildArtistNSMenu(channelId: card.id, name: card.title,
                         thumbnail: card.thumbnail, radioPlaylistId: nil, origin: .library,
                         player: playerViewModel, router: router, core: rustCore)
-                    menu.addItem(.separator())
-                    menu.addItem(LibraryPinMenuItem(title: pinTitle(card)) { libraryViewModel.togglePin(card) })
+                    addPinItems(to: menu, card: card)
                     return menu
                 }
                 return libraryCardMenu(card, kind: card.kind)
@@ -205,7 +208,9 @@ struct LibraryView: View {
                 Task { await reloadSelectedTab() }
             }.frame(height: 300)
         } else if cards.isEmpty {
-            emptyState(!libraryViewModel.hasLibraryQuery ? title : L10n.text("library.search.empty"), icon: icon).frame(height: 280)
+            Group {
+                if libraryViewModel.hasLibraryQuery { noMatches(icon: icon) } else { emptyState(title, icon: icon) }
+            }.frame(height: 280)
         } else {
             if libraryViewModel.isLoading || libraryViewModel.isArtistsLoading {
                 Text(L10n.text("common.loading")).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 38.4)
@@ -268,7 +273,7 @@ struct LibraryView: View {
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.plain).mediaCardFocusControl()
             if let subtitle = card.subtitle {
-                Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text(ProviderText.line(subtitle)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                     .allowsHitTesting(false)
             }
             pinControls(card)
@@ -300,9 +305,21 @@ struct LibraryView: View {
             subtitle: card.subtitle, thumbnail: card.thumbnail, origin: .library,
             player: playerViewModel, router: router, core: rustCore)
         }
+        addPinItems(to: menu, card: card)
+        return menu
+    }
+
+    /// Fijar y, si ya está fijado, cambiarlo de lugar.
+    private func addPinItems(to menu: NSMenu, card: BrowseCardRecord) {
         menu.addItem(.separator())
         menu.addItem(LibraryPinMenuItem(title: pinTitle(card)) { libraryViewModel.togglePin(card) })
-        return menu
+        guard let index = pinIndex(card) else { return }
+        if index > 0 {
+            menu.addItem(LibraryPinMenuItem(title: L10n.text("library.pin.up", args: [card.displayTitle])) { libraryViewModel.movePin(card, by: -1) })
+        }
+        if index < libraryViewModel.pins.count - 1 {
+            menu.addItem(LibraryPinMenuItem(title: L10n.text("library.pin.down", args: [card.displayTitle])) { libraryViewModel.movePin(card, by: 1) })
+        }
     }
 
     private var cardError: String? {
@@ -327,6 +344,31 @@ struct LibraryView: View {
             Image(systemName: icon).font(.system(size: 38)).foregroundStyle(.tertiary)
             Text(title).font(.headline).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Una búsqueda sin coincidencias dice dónde se buscó y ofrece por dónde seguir (FIX-382).
+    private func noMatches(icon: String) -> some View {
+        let query = libraryViewModel.libraryQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let place = switch libraryViewModel.selectedPageTab {
+        case .all: "library.no_match.all"
+        case .songs: "library.no_match.songs"
+        case .playlists: "library.no_match.playlists"
+        case .albums: "library.no_match.albums"
+        case .artists: "library.no_match.artists"
+        }
+        return VStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 38)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Text(L10n.text(place, args: [query])).font(.headline).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).lineLimit(3)
+            HStack(spacing: 12) {
+                Button(L10n.text("library.search.clear")) { libraryViewModel.libraryQuery = "" }
+                    .buttonStyle(SideBControlStyle())
+                Button(L10n.text("library.search.youtube")) { router.navigate(to: .search(query: query)) }
+                    .buttonStyle(SideBControlStyle())
+            }
+        }
+        .padding(.horizontal, 38.4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -547,10 +589,11 @@ private extension LibraryView {
             VStack(alignment: .leading, spacing: 0) {
                 libraryPageHeader
                 VStack(alignment: .leading, spacing: 24) {
-                    if !libraryViewModel.pinnedCards.isEmpty {
+                    let pinned = libraryViewModel.pinnedCards.filter { libraryViewModel.matches($0.title, $0.subtitle) }
+                    if !pinned.isEmpty {
                         VStack(alignment: .leading, spacing: 16) {
                             Label(L10n.text("library.pinned"), systemImage: "pin.fill").font(.title3.bold())
-                            overviewCardsLayout(libraryViewModel.pinnedCards.filter { libraryViewModel.matches($0.title, $0.subtitle) }, icon: "pin")
+                            overviewCardsLayout(pinned, icon: "pin")
                         }
                     }
                     overviewSection(.playlists, cards: libraryViewModel.playlists, icon: "music.note.list")
@@ -563,7 +606,7 @@ private extension LibraryView {
                     } else if libraryViewModel.playlists.isEmpty && libraryViewModel.providerAlbums.isEmpty && libraryViewModel.artists.isEmpty && !libraryViewModel.isLoading && !libraryViewModel.isArtistsLoading {
                         Text(L10n.text("library.empty.all")).foregroundStyle(.secondary)
                     } else if libraryViewModel.hasLibraryQuery && libraryViewModel.presentedCards(libraryViewModel.playlists + libraryViewModel.providerAlbums + libraryViewModel.artists).isEmpty {
-                        Text(L10n.text("library.search.empty")).foregroundStyle(.secondary)
+                        noMatches(icon: "magnifyingglass").frame(minHeight: 260)
                     }
                 }.padding(.horizontal, 38.4).padding(.top, 20).padding(.bottom, 130)
             }
@@ -618,7 +661,7 @@ private extension LibraryView {
                         Button { openLibraryCard(card) } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(card.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                                if let subtitle = card.subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                if let subtitle = card.subtitle { Text(ProviderText.line(subtitle)).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }.buttonStyle(.plain)
                         if card.kind != "artist" {
@@ -638,13 +681,28 @@ private extension LibraryView {
     func pinTitle(_ card: BrowseCardRecord) -> String {
         L10n.text(libraryViewModel.pins.contains { $0.key == LibraryPin.key(card) } ? "library.unpin" : "library.pin", args: [card.displayTitle])
     }
-    func pinControls(_ card: BrowseCardRecord) -> some View {
-        HStack(spacing: 10) {
-            Button { libraryViewModel.togglePin(card) } label: { Image(systemName: libraryViewModel.pins.contains { $0.key == LibraryPin.key(card) } ? "pin.fill" : "pin") }
-                .buttonStyle(.plain).help(pinTitle(card)).accessibilityLabel(pinTitle(card))
-            if libraryViewModel.selectedPageTab == .all, let index = libraryViewModel.pins.firstIndex(where: { $0.key == LibraryPin.key(card) }) {
-                Button { libraryViewModel.movePin(card, by: -1) } label: { Image(systemName: "arrow.up") }.disabled(index == 0).accessibilityLabel(L10n.text("library.pin.up", args: [card.displayTitle]))
-                Button { libraryViewModel.movePin(card, by: 1) } label: { Image(systemName: "arrow.down") }.disabled(index == libraryViewModel.pins.count - 1).accessibilityLabel(L10n.text("library.pin.down", args: [card.displayTitle]))
+    func pinIndex(_ card: BrowseCardRecord) -> Int? {
+        libraryViewModel.pins.firstIndex { $0.key == LibraryPin.key(card) }
+    }
+    /// En la vista general el pin de un fijado abre su menú: desfijar o cambiarlo de lugar, sin flechas en cada tarjeta.
+    @ViewBuilder func pinControls(_ card: BrowseCardRecord) -> some View {
+        let index = pinIndex(card)
+        Group {
+            if libraryViewModel.selectedPageTab == .all, let index, libraryViewModel.pins.count > 1 {
+                Menu {
+                    Button(L10n.text("library.pin.up", args: [card.displayTitle])) { libraryViewModel.movePin(card, by: -1) }
+                        .disabled(index == 0)
+                    Button(L10n.text("library.pin.down", args: [card.displayTitle])) { libraryViewModel.movePin(card, by: 1) }
+                        .disabled(index == libraryViewModel.pins.count - 1)
+                    Divider()
+                    Button(pinTitle(card)) { libraryViewModel.togglePin(card) }
+                } label: { Image(systemName: "pin.fill") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help(L10n.text("library.pin.options", args: [card.displayTitle]))
+                    .accessibilityLabel(L10n.text("library.pin.options", args: [card.displayTitle]))
+            } else {
+                Button { libraryViewModel.togglePin(card) } label: { Image(systemName: index == nil ? "pin" : "pin.fill") }
+                    .buttonStyle(.plain).help(pinTitle(card)).accessibilityLabel(pinTitle(card))
             }
         }.font(.caption).foregroundStyle(.secondary)
     }

@@ -10,11 +10,17 @@ struct SearchFilterChips: View {
     var edgeBleed: CGFloat = 0
     let onSelect: (SearchChipRecord) -> Void
 
+    /// El filtro que vuelve a mostrar todo llega sin nombre.
+    static func title(of chip: SearchChipRecord) -> String {
+        chip.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? L10n.text("search.filter.all") : ProviderText.label(chip.title)
+    }
+
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: SideBControlMetrics.categorySpacing) {
                 ForEach(chips, id: \.id) { chip in
-                    Button(chip.title) { onSelect(chip) }
+                    Button(Self.title(of: chip)) { onSelect(chip) }
                         .buttonStyle(SideBControlStyle(size: .category, selected: chip.selected))
                         .accessibilityAddTraits(chip.selected ? .isSelected : [])
                 }

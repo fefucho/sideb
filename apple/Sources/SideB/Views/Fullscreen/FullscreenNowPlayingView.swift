@@ -72,8 +72,12 @@ struct FullscreenNowPlayingView: View, Animatable {
         let settings = LyricsPresentationSettings()
         // Settings → Lyrics supplies the starting mode and size; the lateral panel keeps its fixed size.
         settings.mode = LyricsPreferences.mode()
-        settings.fontSize = lateral ? PlaybackSidebarLayout.lyricsFontSize : LyricsPreferences.fontSize()
+        settings.fontSize = Self.lyricsFontSize(lateral: lateral)
         _lyricsPresentation = State(initialValue: settings)
+    }
+
+    private static func lyricsFontSize(lateral: Bool) -> CGFloat {
+        lateral ? PlaybackSidebarLayout.lyricsFontSize : LyricsPreferences.fontSize()
     }
 
     private var isSidebarPresentation: Bool {
@@ -116,6 +120,7 @@ struct FullscreenNowPlayingView: View, Animatable {
     @State var sidebarPreviewPresentation: LyricsPresentationSettings = {
         let settings = LyricsPresentationSettings()
         settings.fontSize = PlaybackSidebarLayout.lyricsPreviewFontSize
+        settings.fitsPanel = false
         return settings
     }()
     /// Set by the lateral scene while the footer shows the lyrics sample.
@@ -187,7 +192,7 @@ struct FullscreenNowPlayingView: View, Animatable {
             else { viewModel.dismissFullscreen() }
         }
         .onChange(of: isSidebarPresentation, initial: true) { _, isSidebar in
-            lyricsPresentation.fontSize = isSidebar ? PlaybackSidebarLayout.lyricsFontSize : ExperimentalLyricsStyle.defaultFontSize
+            lyricsPresentation.fontSize = Self.lyricsFontSize(lateral: isSidebar)
         }
         .onDisappear {
             viewModel.volumeScroll.cancel()
@@ -430,7 +435,7 @@ struct FullscreenNowPlayingView: View, Animatable {
                                 .foregroundStyle(.white.opacity(0.6))
                         }
                         if let date = song.releaseDate, !date.isEmpty {
-                            Label(date, systemImage: "calendar")
+                            Label(ProviderText.date(date), systemImage: "calendar")
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.7))
                         }
@@ -441,7 +446,7 @@ struct FullscreenNowPlayingView: View, Animatable {
                             informationCredit(L10n.text("genius.composition"), names: song.writers)
                         }
                         ForEach(Array(song.performances.enumerated()), id: \.offset) { _, item in
-                            informationCredit(item.label, names: item.artists)
+                            informationCredit(ProviderText.credit(item.label), names: item.artists)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1063,15 +1068,13 @@ struct SyncedLyricsPanel: View, Equatable {
         GeometryReader { geometry in
             let horizontalPadding = LyricsLayoutMetrics.horizontalMargin
             let textWidth = LyricsLayoutMetrics.textWidth(viewportWidth: geometry.size.width)
-            let verticalPadding = LyricsLayoutMetrics.verticalCenteringPadding(
-                viewportHeight: geometry.size.height,
-                canCenterActiveLine: canFollow
-            )
+            let verticalPadding = LyricsLayoutMetrics.verticalPadding(viewportHeight: geometry.size.height, canFollow: canFollow)
+            let fontSize = presentation.fontSize(in: geometry.size)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
-                            lyricRow(index: index, line: line, proxy: proxy)
+                            lyricRow(index: index, line: line, fontSize: fontSize, proxy: proxy)
                                 .frame(width: textWidth, alignment: .leading)
                                 .padding(.vertical, karaoke ? 10 : 8)
                                 .id(index)
@@ -1082,7 +1085,8 @@ struct SyncedLyricsPanel: View, Equatable {
                     }
                     .frame(width: textWidth, alignment: .leading)
                     .padding(.horizontal, horizontalPadding)
-                    .padding(.vertical, verticalPadding)
+                    .padding(.top, verticalPadding.top)
+                    .padding(.bottom, verticalPadding.bottom)
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
                 .scrollIndicators(.hidden)
@@ -1146,7 +1150,7 @@ struct SyncedLyricsPanel: View, Equatable {
                     }
                 }
                 .onChange(of: geometry.size) { _, _ in recenterForLayout(using: proxy) }
-                .onChange(of: presentation.fontSize) { _, _ in recenterForLayout(using: proxy) }
+                .onChange(of: fontSize) { _, _ in recenterForLayout(using: proxy) }
                 .onChange(of: karaoke) { _, _ in recenterForLayout(using: proxy) }
             }
         }
@@ -1155,10 +1159,10 @@ struct SyncedLyricsPanel: View, Equatable {
     }
 
     @ViewBuilder
-    private func lyricRow(index: Int, line: LyricLineInfo, proxy: ScrollViewProxy) -> some View {
+    private func lyricRow(index: Int, line: LyricLineInfo, fontSize: CGFloat, proxy: ScrollViewProxy) -> some View {
         let active = activeIndex == nil || index == activeIndex
         let distance = ExperimentalLyricsStyle.visualDistance(abs(index - (activeIndex ?? index)))
-        let text = LyricsPhraseText(text: line.text, fontSize: presentation.fontSize, karaoke: karaoke)
+        let text = LyricsPhraseText(text: line.text, fontSize: fontSize, karaoke: karaoke)
             .modifier(LyricsContextPresentation(karaoke: karaoke, active: active, distance: distance,
                                                isFollowing: isFollowing && canFollow, reduceMotion: reduceMotion,
                                                increasedContrast: contrast == .increased))
@@ -1199,10 +1203,10 @@ struct SyncedLyricsPanel: View, Equatable {
     private func applyImmediately(_ command: LyricsScrollCoordinator<Int>.Command, using proxy: ScrollViewProxy) {
         if command.animated && !reduceMotion {
             withAnimation(.spring(response: ExperimentalLyricsStyle.focusTransitionDuration, dampingFraction: 0.96)) {
-                proxy.scrollTo(command.target, anchor: .center)
+                proxy.scrollTo(command.target, anchor: .activeLyric)
             }
         } else {
-            proxy.scrollTo(command.target, anchor: .center)
+            proxy.scrollTo(command.target, anchor: .activeLyric)
         }
     }
 

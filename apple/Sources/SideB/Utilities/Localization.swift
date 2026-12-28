@@ -138,6 +138,6 @@ enum L10n {
         let family = HomeRecommendationSettings.categoryKey(forTitle: raw)
         let known = ["quick-picks", "speed-dial", "recommended-albums", "mixes-for-you", "listen-again",
                      "new-releases", "forgotten-favorites", "from-library", "from-community"]
-        return known.contains(family) ? text("provider.heading.\(family)") : raw
+        return known.contains(family) ? text("provider.heading.\(family)") : ProviderText.heading(raw)
     }
 }

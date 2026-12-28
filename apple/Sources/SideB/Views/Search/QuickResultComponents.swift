@@ -95,7 +95,7 @@ struct QuickResultCardRow: View {
                                         .foregroundStyle(.tertiary)
                                 }
 
-                                Text(sub)
+                                Text(ProviderText.line(sub))
                                     .font(.system(size: compact ? 11 : 12))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)

@@ -49,7 +49,7 @@ public final class PlayerViewModel {
         didSet {
             if currentTrack?.videoId != oldValue?.videoId { volumeScroll.cancel() }
             if currentTrack?.videoId != oldValue?.videoId {
-                pendingLyricSeek = nil
+                pendingSeek = nil
                 cancelRecommendationLoading()
                 recommendedData = nil
                 recommendedLoadedKey = nil
@@ -166,7 +166,7 @@ public final class PlayerViewModel {
     func beginJamSession(editor: any QueueSessionEditing, control: @escaping (JamControl) -> Void) {
         if jamSnapshot == nil {
             var snapshot = playbackSnapshot()
-            snapshot.positionSeconds = currentTrack == nil ? nil : audioService.currentTime
+            snapshot.positionSeconds = currentTrack == nil ? nil : currentTime
             jamSnapshot = snapshot
         }
         pendingJamExit = nil
@@ -315,17 +315,18 @@ public final class PlayerViewModel {
         didSet {
             if oldValue != currentPlaybackToken {
                 volumeScroll.cancel()
-                pendingLyricSeek = nil
+                pendingSeek = nil
             }
         }
     }
-    struct PendingLyricSeek: Equatable {
+    /// Where the current occurrence starts once its audio loads: a lyric, or the bar moved before playing.
+    struct PendingSeek: Equatable {
         let playbackID: UUID
         let sessionID: UUID
         let videoID: String
         let seconds: Double
     }
-    private(set) var pendingLyricSeek: PendingLyricSeek?
+    private(set) var pendingSeek: PendingSeek?
     private var searchRecentIntent: (id: UUID, playbackID: UUID, videoID: String)?
     private var pendingTailSkipToken: UUID?
     public private(set) var queueRecommendationError: String?
@@ -588,12 +589,15 @@ public final class PlayerViewModel {
         audioService.isBuffering || isLoadingStream
     }
 
+    /// The chosen position counts as the current one while the audio is not loaded yet.
     public var currentTime: Double {
-        audioService.currentTime
+        pendingSeek?.seconds ?? audioService.currentTime
     }
 
+    /// The audio rules; until it loads, the catalog already says how long the track is.
     public var duration: Double {
-        audioService.duration
+        if audioService.duration.isFinite, audioService.duration > 0 { return audioService.duration }
+        return ExperimentalLyricsRequest.durationSeconds(currentTrack?.duration).map { Double($0) } ?? 0
     }
 
     public var progressFraction: Double {
@@ -1205,15 +1209,16 @@ public final class PlayerViewModel {
                     loudnessDb: playbackInfo.loudnessDb,
                     playbackID: token
                 )
-                self.applyPendingLyricSeek(playbackID: token, videoID: song.videoId)
+                // A position chosen meanwhile wins over the saved one.
                 self.applyPendingResume(videoID: song.videoId)
+                self.applyPendingSeek(playbackID: token, videoID: song.videoId)
                 self.rememberCurrentTrackDuration(self.audioService.duration)
                 self.genius.playbackStarted(identity: token)
                 self.updateNowPlayingInfo()
             } catch {
                 guard !Task.isCancelled, self.currentPlaybackToken == token else { return }
                 self.failSearchRecentIntent()
-                self.pendingLyricSeek = nil
+                self.pendingSeek = nil
                 self.isLoadingStream = false
                 self.pendingResume = nil
                 self.errorDescriptor = AppMessage(key: "player.error.resolveStream", args: [error.localizedDescription])
@@ -2021,15 +2026,29 @@ public final class PlayerViewModel {
         guard let track = currentTrack else { return }
         if audioService.avPlayer.currentItem == nil {
             guard !isLoadingStream else { return }
-            playSongNow(track)
+            let start = pendingSeek?.seconds
+            playSongNow(track) // A new occurrence drops the previous target.
+            if let start, isLoadingStream { queueSeek(seconds: start, videoID: track.videoId) }
         } else {
             audioService.resume()
         }
     }
 
+    /// Without loaded audio the position is kept for when it plays; moving the bar never starts it.
     public func seek(toFraction fraction: Double) {
         if let jamControl { jamControl(.seek(fraction: fraction)); return }
-        audioService.seek(toFraction: fraction)
+        guard fraction.isFinite, duration > 0, let track = currentTrack else { return }
+        let seconds = min(1, max(0, fraction)) * duration
+        if audioService.avPlayer.currentItem != nil && !isLoadingStream {
+            audioService.seek(toSeconds: seconds)
+        } else {
+            queueSeek(seconds: seconds, videoID: track.videoId)
+        }
+    }
+
+    private func queueSeek(seconds: Double, videoID: String) {
+        pendingSeek = PendingSeek(playbackID: currentPlaybackToken, sessionID: accountGeneration,
+                                  videoID: videoID, seconds: seconds)
     }
 
     /// Lyrics name an absolute media cue even before duration is known. Loaded
@@ -2038,14 +2057,13 @@ public final class PlayerViewModel {
     func seekToLyric(seconds: Double) -> Bool {
         guard seconds.isFinite, seconds >= 0, let track = currentTrack else { return false }
         if audioService.avPlayer.currentItem != nil && !isLoadingStream {
-            pendingLyricSeek = nil
+            pendingSeek = nil
             return audioService.seek(toSeconds: seconds)
         }
         guard rustCore != nil else { return false }
         if !isLoadingStream { playSongNow(track) }
         guard isLoadingStream, currentTrack?.videoId == track.videoId else { return false }
-        pendingLyricSeek = PendingLyricSeek(playbackID: currentPlaybackToken, sessionID: accountGeneration,
-                                           videoID: track.videoId, seconds: seconds)
+        queueSeek(seconds: seconds, videoID: track.videoId)
         return true
     }
 
@@ -2059,9 +2077,9 @@ public final class PlayerViewModel {
         updateNowPlayingPlaybackRate()
     }
 
-    private func applyPendingLyricSeek(playbackID: UUID, videoID: String) {
-        guard let intent = pendingLyricSeek else { return }
-        pendingLyricSeek = nil
+    private func applyPendingSeek(playbackID: UUID, videoID: String) {
+        guard let intent = pendingSeek else { return }
+        pendingSeek = nil
         guard intent.playbackID == playbackID, playbackID == currentPlaybackToken,
               intent.sessionID == accountGeneration, intent.videoID == videoID,
               currentTrack?.videoId == videoID else { return }

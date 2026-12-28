@@ -21,6 +21,8 @@ final class ArtistDetailViewModel {
         do {
             let detail = try await core.getArtist(browseId: browseId)
             self.artist = detail
+            ArtistNameDirectory.remember(detail.name, for: detail.channelId)
+            ArtistNameDirectory.remember(detail.name, for: browseId)
         } catch {
             print("[ArtistDetailViewModel] Error al cargar artista \(browseId): \(error)")
             self.errorDescriptor = AppMessage(verbatim: error.localizedDescription)

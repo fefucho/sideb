@@ -6,12 +6,15 @@ import Testing
 @Test func playerTitleCycleUsesSharedTiming() {
     let short = PlayerTitleMotionCycle(overflow: 48)
     #expect(short.travelDuration == 3.5)
-    #expect(short.offset(at: 0.9) == 0)
-    #expect(short.offset(at: 2.75) == -24)
-    #expect(short.offset(at: short.duration) == -48)
+    #expect(short.offset(at: 3.9) == 0)
+    #expect(short.offset(at: 5.75) == -24)
+    #expect(short.offset(at: short.holdEnd) == -48)
+    // It comes back: the title rests at its start.
+    #expect(abs(short.offset(at: short.duration)) < 0.001)
     let long = PlayerTitleMotionCycle(overflow: 240)
     #expect(long.travelDuration == 10)
-    #expect(long.duration == 12.3)
+    let hovered = PlayerTitleMotionCycle(overflow: 48, wait: PlayerTitleMotionCycle.hoverWait)
+    #expect(abs(hovered.offset(at: 2.1) + 24) < 0.001)
 }
 
 @MainActor private func titleViewport(_ title: String, width: CGFloat = 120) -> NativePlayerTitleViewport {
@@ -32,23 +35,61 @@ import Testing
     let view = titleViewport(title)
     defer { view.tearDown() }
     #expect(view.overflow > 1)
-    view.advance(to: 2)
+    view.advance(to: 6)
     let position = view.bounds.origin
     #expect(position.x > 0)
     view.setHovered(true)
     view.configure(identity: title, enabled: true, reduceMotion: false, active: true)
     #expect(view.bounds.origin == position)
-    #expect(view.elapsed == 2)
+    #expect(view.elapsed == 6)
     view.setHovered(false)
-    #expect(view.elapsed == 2)
+    #expect(view.elapsed == 6)
     view.setHovered(true)
     view.frame.size.width = 150
     view.needsLayout = true; view.layoutSubtreeIfNeeded()
     #expect(view.bounds.origin.x == 0)
     #expect(view.elapsed == 0)
-    view.advance(to: 2)
+    view.advance(to: 6)
     view.configure(identity: "another track", enabled: true, reduceMotion: false, active: true)
     #expect(view.bounds.origin.x == 0)
+}
+
+@Test @MainActor func playerTitleMovesOncePerSongAndAgainUnderThePointer() {
+    let title = "A long title that must scroll once and then rest at its start"
+    let view = titleViewport(title)
+    defer { view.tearDown() }
+    #expect(view.hasPass)
+    view.finishRun()
+    #expect(!view.hasPass)
+    #expect(view.bounds.origin.x == 0)
+    // The same song never asks for another pass by itself.
+    view.configure(identity: title, enabled: true, reduceMotion: false, active: true)
+    #expect(!view.hasPass)
+
+    // The pointer brings the end into view and keeps it there, so its credits can be clicked.
+    view.setHovered(true)
+    #expect(view.hasPass)
+    #expect(view.cycle.wait == PlayerTitleMotionCycle.hoverWait)
+    view.finishRun()
+    #expect(abs(view.bounds.origin.x - view.overflow) < 0.5)
+    #expect(view.hasPass)
+    view.setHovered(false)
+    view.finishRun()
+    #expect(!view.hasPass)
+    #expect(view.bounds.origin.x == 0)
+
+    // Entering while it comes back lets it finish instead of freezing it half way.
+    view.setHovered(true)
+    view.setHovered(false)
+    view.advance(to: view.cycle.holdEnd + 0.2)
+    view.setHovered(true)
+    view.finishRun()
+    #expect(!view.hasPass)
+    #expect(view.bounds.origin.x == 0)
+
+    view.configure(identity: "Another song with a title that is just as long as before", enabled: true, reduceMotion: false, active: true)
+    #expect(view.hasPass)
+    #expect(view.cycle.wait == PlayerTitleMotionCycle.songWait)
 }
 
 @Test @MainActor func playerTitleMovesCreditHitTargetsAndClipsInvisibleLinks() throws {

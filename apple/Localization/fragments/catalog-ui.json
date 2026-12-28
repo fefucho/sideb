@@ -339,14 +339,6 @@
     "es": "No se pudieron cargar todos los rankings. Volvé a intentar.",
     "en": "Couldn't load all charts. Try again."
   },
-  "explore.shortcut.new_arrivals": {
-    "es": "Recién llegados",
-    "en": "Just released"
-  },
-  "explore.shortcut.global_region": {
-    "es": "Global y tu región",
-    "en": "Global and your region"
-  },
   "explore.section.new_albums_singles": {
     "es": "Álbumes y sencillos nuevos",
     "en": "New albums and singles"

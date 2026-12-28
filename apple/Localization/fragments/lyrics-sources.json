@@ -20,8 +20,8 @@
     "en": "Reorder sources to set their priority. Turn off any source you don't want queried."
   },
   "lyrics.sources.reset": {
-    "es": "Restablecer orden",
-    "en": "Reset order"
+    "es": "Restablecer fuentes",
+    "en": "Reset sources"
   },
   "lyrics.sources.preferWords": {
     "es": "Priorizar letras por palabra",

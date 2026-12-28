@@ -35,6 +35,9 @@ struct HistoryView: View {
             return L10n.text("history.yesterday")
         }
 
+        let translated = ProviderText.date(trimmed)
+        if translated != trimmed { return translated }
+
         var result = trimmed
         let dayReplacements: [(String, String, String)] = [
             ("Monday", "Lunes", "history.day.monday"), ("Tuesday", "Martes", "history.day.tuesday"),

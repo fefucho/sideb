@@ -53,6 +53,11 @@ import SideBCore
 
     private static func isMedia(_ entry: SearchSuggestionEntryRecord) -> Bool { entry.card != nil || entry.song != nil }
 
+    /// El proveedor a veces manda una fila sin título (un clip que sólo dice «ZzZ • No views»): no es un resultado.
+    private static func isNamed(_ entry: SearchSuggestionEntryRecord) -> Bool {
+        !isMedia(entry) || SearchRelevance.hasVisibleTitle(entry.song?.title ?? entry.card?.title)
+    }
+
     private static func category(of entry: SearchSuggestionEntryRecord) -> ProviderSearchCategory? {
         if let song = entry.song {
             return song.isVideo ? .videos : .songs
@@ -95,7 +100,7 @@ import SideBCore
     /// suggestion keeps the top slot and the page only replaces it when both name the same item (richer card
     /// plus its related songs). Otherwise the page's principal is an ordinary result in its group.
     private static func pageSections(_ page: SearchPageRecord, showVideos: Bool, topTitle: String,
-                                     suggestedTop: SearchSuggestionEntryRecord?,
+                                     suggestedTop: SearchSuggestionEntryRecord?, unrelated: Bool,
                                      title: (ProviderSearchCategory) -> String) -> [Section] {
         var sections: [Section] = []
         var seen = Set<String>()
@@ -108,7 +113,7 @@ import SideBCore
             let payloads = ProviderSearchProjection.songsByItemIndex(in: top)
             let primary = mediaEntry(top, roles.primaryIndex, payloads)
             let key = identity(primary)
-            if suggestedTop == nil || (key != nil && key == suggestedKey) {
+            if (!unrelated && suggestedTop == nil) || (key != nil && key == suggestedKey) {
                 if let key { seen.insert(key) }
                 sections.append(Section(id: "top", title: topTitle, style: .top, entries: [primary]))
                 for index in roles.relatedIndices where ["song", "video"].contains(top.items[index].kind) {
@@ -163,6 +168,7 @@ import SideBCore
                      recentsTitle: String, queriesTitle: String, topTitle: String,
                      title: (ProviderSearchCategory) -> String) -> QuickSearchPresentation {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let remote = remote.filter(isNamed)
         if text.isEmpty {
             let own = local.prefix(maxLocal).compactMap { suggestion(for: $0) }
             var seen = Set(own.compactMap(identity))
@@ -180,6 +186,7 @@ import SideBCore
         let media = remote.filter(isMedia)
         let suggestedTop = media.first { showVideos || !isHiddenVideo($0) }
         let found = page.map { pageSections($0, showVideos: showVideos, topTitle: topTitle, suggestedTop: suggestedTop,
+                                            unrelated: SearchRelevance.isUnrelated($0, query: text),
                                             title: title) } ?? []
         if !found.isEmpty {
             sections = found

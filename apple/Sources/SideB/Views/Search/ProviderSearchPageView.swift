@@ -29,7 +29,7 @@ enum ProviderSearchPageEntry {
     case categoryGrid(ProviderSearchPreparedSection)
     case categoryLoading(ProviderSearchPreparedSection)
     case row(ProviderSearchPreparedSection, Int)
-    case correction, loading, error, empty, more
+    case correction, noMatches(String), loading, error, empty, more
 }
 
 /// Rebuild projections only on a received page, never on scroll, hover or playback.
@@ -44,10 +44,12 @@ enum ProviderSearchPageEntry {
     private(set) var content: [AnyHashable: ProviderSearchPageEntry] = [:]
     private(set) var revision: UInt = 0
     private(set) var projectionCount = 0
+    /// Búsqueda para la que nada de la página se parece a lo escrito; sin «mejor resultado» y con un aviso.
+    private(set) var unrelatedQuery: String?
 
     func prepare(page: SearchPageRecord?, revision: UInt, expanded: Set<String>, loading: Bool,
                  error: String?, loadingMore: Bool, localization: String, showVideos: Bool = true,
-                 categories: ProviderSearchCategoryInput? = nil) {
+                 categories: ProviderSearchCategoryInput? = nil, query: String = "") {
         let footer = [String(loading), error ?? "", String(loadingMore), localization]
         let changedPage = sourceRevision != revision || showsVideos != showVideos || usesCategories != (categories != nil)
         guard changedPage || expansion != expanded || footerIdentity != footer else { return }
@@ -55,8 +57,10 @@ enum ProviderSearchPageEntry {
             sourceRevision = revision
             showsVideos = showVideos
             usesCategories = categories != nil
-            let displayed = page.map { source in
-                categories.map { ProviderSearchCategoryProjection.page(from: source, input: $0) } ?? source
+            unrelatedQuery = SearchRelevance.isUnrelated(page, query: query) ? query : nil
+            let displayed = page.map { received -> SearchPageRecord in
+                let source = unrelatedQuery == nil ? received : SearchRelevance.withoutTopResult(received)
+                return categories.map { ProviderSearchCategoryProjection.page(from: source, input: $0) } ?? source
             }
             let previous = Dictionary(uniqueKeysWithValues: sections.map { ($0.id, $0) })
             sections = (displayed?.sections ?? []).enumerated().compactMap { position, source in
@@ -76,6 +80,7 @@ enum ProviderSearchPageEntry {
             content[AnyHashable(key)] = value
         }
         if page?.correction != nil { append("correction", kind: .footer, .correction) }
+        if let unrelatedQuery, page != nil { append("no-matches", kind: .footer, .noMatches(unrelatedQuery)) }
         if loading && page == nil { append("loading", kind: .footer, height: 80, .loading) }
         for section in sections {
             let record = section.record
@@ -133,7 +138,7 @@ struct ProviderSearchPageView: View {
             loading: model.isCommittedLoading || model.isMixedLoading,
             error: pageError, loadingMore: model.isLoadingMore, localization: String(L10n.revision),
             showVideos: SearchPreferences.shared.showVideos,
-            categories: categoryMode ? model.categoryInput : nil)
+            categories: categoryMode ? model.categoryInput : nil, query: model.committedQuery)
         ProviderSearchViewport(entries: snapshot.entries, resetIdentity: AnyHashable(model.providerRequestIdentity),
             snapshotRevision: AnyHashable(snapshot.revision),
             renderRevision: AnyHashable([player.currentTrack?.videoId ?? "", String(player.isPlaying), String(describing: player.queueManager.context)]),
@@ -177,6 +182,10 @@ struct ProviderSearchPageView: View {
                         }.buttonStyle(.plain).foregroundStyle(AppTheme.accent)
                     }.font(.system(size: 13)).padding(.vertical, 12)
                 }
+            case .noMatches(let query):
+                Text(L10n.text("search.no_clear_matches", args: [query]))
+                    .font(.system(size: 13)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.vertical, 12)
             case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 80)
             case .error:
                 VStack(alignment: .leading, spacing: 8) {
@@ -218,7 +227,7 @@ struct ProviderSearchPageView: View {
 
     private func sectionHeading(_ section: SearchSectionRecord) -> some View {
         HStack {
-            if !section.title.isEmpty { Text(section.title).font(.system(size: 18, weight: .semibold)) }
+            if !section.title.isEmpty { Text(L10n.providerHeading(section.title)).font(.system(size: 18, weight: .semibold)) }
             Spacer(minLength: 8)
             if section.moreParams != nil || section.moreBrowseId != nil || section.moreQuery != nil {
                 Button(L10n.text("search.provider.show_all")) { openMore(section) }.buttonStyle(SideBControlStyle(size: .utility))
@@ -229,7 +238,7 @@ struct ProviderSearchPageView: View {
     private func sectionActions(_ section: SearchSectionRecord) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) { ForEach(Array(section.actions.enumerated()), id: \.offset) { _, action in
-                Button(action.title) { activate(action, section: section) }.buttonStyle(SideBControlStyle())
+                Button(ProviderText.label(action.title)) { activate(action, section: section) }.buttonStyle(SideBControlStyle())
             } }
             .padding(.horizontal, ProviderSearchViewport.sideMargin)
         }
@@ -374,7 +383,7 @@ struct ProviderSearchCarouselCard: View {
                     Text(card.title).font(.system(size: 14, weight: .semibold)).lineLimit(2)
                     if let subtitle = card.subtitle, !subtitle.isEmpty {
                         ContentRatedMetadata(rating: card.contentRating, fontSize: 12) {
-                            Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(ProviderText.line(subtitle)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
                         }
                     } else if card.contentRating != .unknown {
                         ContentRatingBadge(rating: card.contentRating, fontSize: 12)

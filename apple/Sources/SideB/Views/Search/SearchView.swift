@@ -722,7 +722,7 @@ struct SearchView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let subtitle = card.subtitle, !subtitle.isEmpty {
-                        ContentRatedMetadata(rating: card.contentRating, fontSize: 11) { Text(subtitle) }
+                        ContentRatedMetadata(rating: card.contentRating, fontSize: 11) { Text(ProviderText.line(subtitle)) }
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

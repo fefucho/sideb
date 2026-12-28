@@ -277,7 +277,7 @@ struct GeniusPanelView: View {
                 Text(song.title).font(.title3.weight(.semibold))
                 Text(song.artist).foregroundStyle(.secondary)
                 if let date = song.releaseDate, !date.isEmpty {
-                    Label(date, systemImage: "calendar").font(.caption)
+                    Label(ProviderText.date(date), systemImage: "calendar").font(.caption)
                 }
                 if let description = song.description, !description.isEmpty {
                     Text(description).textSelection(.enabled)
@@ -288,7 +288,7 @@ struct GeniusPanelView: View {
                 if !song.producers.isEmpty { creditRow(L10n.text("genius.production"), names: song.producers) }
                 if !song.writers.isEmpty { creditRow(L10n.text("genius.composition"), names: song.writers) }
                 ForEach(Array(song.performances.enumerated()), id: \.offset) { _, performance in
-                    creditRow(performance.label, names: performance.artists)
+                    creditRow(ProviderText.credit(performance.label), names: performance.artists)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

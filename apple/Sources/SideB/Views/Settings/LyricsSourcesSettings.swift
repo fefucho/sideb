@@ -38,6 +38,7 @@ struct LyricsSourcesSettings: View {
                 Spacer()
                 Button(L10n.text("lyrics.sources.reset")) { reset() }
                     .controlSize(.small)
+                    .help(L10n.text("lyrics.sources.resetHint"))
                     .disabled(!customized)
             }
         }

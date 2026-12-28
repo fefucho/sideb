@@ -54,6 +54,15 @@ struct SettingsModalTests {
         }
     }
 
+    @Test func aMatchInsideTheExplanationIsShown() throws {
+        let item = try #require(SettingsSearchEngine.items.first { $0.id == "external-services" })
+        let detail = try #require(SettingsSearchEngine.matchDetail(for: item, query: "ARTÍSTA", language: .es))
+        #expect(detail.hasPrefix("…") && detail.contains("artista"), "case and accents are ignored")
+        #expect(SettingsSearchEngine.matchDetail(for: item, query: "side b", language: .es) == nil, "the title already shows it")
+        #expect(SettingsSearchEngine.matchDetail(for: item, query: "github", language: .es) == nil, "a synonym has no fragment")
+        #expect(SettingsSearchEngine.excerpt("Corto y claro", around: "claro") == "Corto y claro")
+    }
+
     @Test func searchMatchesIndividualRowsCaseAndDiacriticInsensitive() {
         #expect(SettingsSearchEngine.matchingSettings(query: "   ", language: .es).isEmpty)
         #expect(SettingsSearchEngine.matchingCategories(query: "", language: .es) == SettingsCategory.allCases)
@@ -75,6 +84,9 @@ struct SettingsModalTests {
 
         let categoriesForRow = SettingsSearchEngine.matchingCategories(query: "replaygain", language: .en)
         #expect(categoriesForRow == [.playback])
+
+        #expect(SettingsSearchEngine.matchingSettings(query: "genius", language: .es).contains { $0.id == "external-services" })
+        #expect(SettingsSearchEngine.matchingCategories(query: "lrclib", language: .es) == [.lyrics])
 
         #expect(SettingsSearchEngine.matchingSettings(query: "zzzz-no-match-999", language: .es).isEmpty)
         #expect(SettingsSearchEngine.matchingCategories(query: "zzzz-no-match-999", language: .es).isEmpty)

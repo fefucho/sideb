@@ -26,11 +26,14 @@ final class SearchPreferences {
     }
 
     /// Filter occurrences before rendering, preserving the exact payload and remapping roles.
+    /// Rows without a readable title are dropped too: they cannot be chosen (FIX-392).
     static func section(_ section: SearchSectionRecord, showVideos: Bool) -> SearchSectionRecord? {
-        guard !showVideos else { return section }
+        guard !showVideos || section.items.contains(where: { !SearchRelevance.hasVisibleTitle($0.title) }) else { return section }
         let payloads = ProviderSearchProjection.songsByItemIndex(in: section)
-        let kept = section.items.indices.filter {
-            section.items[$0].kind != "video" && payloads[$0]?.isVideo != true
+        let kept = section.items.indices.filter { index in
+            let card = section.items[index]
+            guard SearchRelevance.hasVisibleTitle(payloads[index]?.title ?? card.title) else { return false }
+            return showVideos || (card.kind != "video" && payloads[index]?.isVideo != true)
         }
         guard kept.count != section.items.count else { return section }
         guard !kept.isEmpty else { return nil }
@@ -40,8 +43,8 @@ final class SearchPreferences {
         let indices = Dictionary(uniqueKeysWithValues: kept.enumerated().map { ($0.element, UInt32($0.offset)) })
         result.primaryItemIndex = section.primaryItemIndex.flatMap { indices[Int($0)] }
         result.relatedItemIndices = section.relatedItemIndices.compactMap { indices[Int($0)] }
-        // Provider actions can target media removed by this preference.
-        result.actions = []
+        // Provider actions can target media removed here.
+        if !showVideos || result.primaryItemIndex == nil { result.actions = [] }
         return result
     }
 }

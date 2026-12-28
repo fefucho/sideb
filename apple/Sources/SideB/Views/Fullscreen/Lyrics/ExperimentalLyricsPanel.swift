@@ -77,7 +77,6 @@ struct ExperimentalLyricsPanel: View {
     }
 
     private var mode: ExperimentalLyricsMode { presentation.mode }
-    private var fontSize: CGFloat { presentation.fontSize }
     private var canFollow: Bool { document.hasLineTimings }
     private var isFollowing: Bool { presentation.experimentalScroll.isFollowing }
 
@@ -249,10 +248,8 @@ struct ExperimentalLyricsPanel: View {
             let horizontalPadding = LyricsLayoutMetrics.horizontalMargin
             let textWidth = LyricsLayoutMetrics.textWidth(viewportWidth: geometry.size.width)
             let duetInset = ExperimentalLyricsDuetLayout.inset(textWidth: textWidth, isDuet: document.isDuet)
-            let verticalPadding = LyricsLayoutMetrics.verticalCenteringPadding(
-                viewportHeight: geometry.size.height,
-                canCenterActiveLine: canFollow
-            )
+            let verticalPadding = LyricsLayoutMetrics.verticalPadding(viewportHeight: geometry.size.height, canFollow: canFollow)
+            let fontSize = presentation.fontSize(in: geometry.size)
             ScrollViewReader { proxy in
                 let currentItems = currentDisplayItems
                 let isIntro = clock.interludes.contains { $0.id == clock.activeInterludeID && $0.kind == .intro }
@@ -268,7 +265,7 @@ struct ExperimentalLyricsPanel: View {
                             if let group = item.group {
                                 lyricGroup(group,
                                            distance: ExperimentalLyricsStyle.visualDistance(abs(item.ordinal - focusOrdinal)),
-                                           focused: focused, active: active, duetInset: duetInset,
+                                           focused: focused, active: active, duetInset: duetInset, fontSize: fontSize,
                                            onSeek: { seek($0, target: item.id, using: proxy) })
                                     .frame(width: textWidth,
                                            alignment: document.isOppositeSide(group: group) ? .trailing : .leading)
@@ -297,7 +294,8 @@ struct ExperimentalLyricsPanel: View {
                     }
                     .frame(width: textWidth, alignment: .leading)
                     .padding(.horizontal, horizontalPadding)
-                    .padding(.vertical, verticalPadding)
+                    .padding(.top, verticalPadding.top)
+                    .padding(.bottom, verticalPadding.bottom)
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
                 .scrollIndicators(.hidden)
@@ -354,7 +352,7 @@ struct ExperimentalLyricsPanel: View {
     }
 
     private func lyricGroup(_ group: ExperimentalLyricsPresentationGroup, distance: Int,
-                            focused: Int?, active: Set<Int>, duetInset: CGFloat,
+                            focused: Int?, active: Set<Int>, duetInset: CGFloat, fontSize: CGFloat,
                             onSeek: @escaping (Double) -> Void) -> some View {
         let lines = document.lines
         let validIndices = group.lineIndices.filter { lines.indices.contains($0) }
@@ -433,10 +431,10 @@ struct ExperimentalLyricsPanel: View {
     private func applyImmediately(_ command: LyricsScrollCoordinator<String>.Command, using proxy: ScrollViewProxy) {
         if command.animated && !reduceMotion {
             withAnimation(.spring(response: ExperimentalLyricsStyle.focusTransitionDuration, dampingFraction: 0.96)) {
-                proxy.scrollTo(command.target, anchor: .center)
+                proxy.scrollTo(command.target, anchor: .activeLyric)
             }
         } else {
-            proxy.scrollTo(command.target, anchor: .center)
+            proxy.scrollTo(command.target, anchor: .activeLyric)
         }
     }
 

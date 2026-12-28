@@ -1,5 +1,7 @@
 # Planes Apple
 
+- [PLAN-037: cambios reales del rework de Windows](PLAN-037-paridad-rework-windows.md) — FIX-427…430/PAR-071…077: textos en español, búsqueda, creador de listas, Configuración, duración antes de cargar y letras. Código escrito desde Windows, sin compilar ni probar en Mac.
+
 - [PLAN-035: Inicio con mosaico y tarjetas grandes](PLAN-035-home-mosaic-collections.md) — FIX-328/PAR-054, port de FIX-320/321 de Windows: mosaico de Acceso rápido y tarjetas de colecciones con panel claro; 352 XCTest + 647 Swift Testing aprobadas, validación en la app pendiente.
 
 - [PLAN-033: Scroll del perfil de artista](PLAN-033-artist-profile-scroll.md) — FIX-281/PAR-049, reciclado de filas/tarjetas y propiedad horizontal;54focales aprobadas, suite global/QA física pendientes.

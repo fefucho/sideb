@@ -250,6 +250,13 @@ enum SettingsSearchEngine {
             subtitleKey: "settings.lyrics.defaultSource.hint",
             keywords: ["letras", "lyrics", "fuente", "source", "proveedor", "provider", "lrclib", "unison"]
         ),
+        SettingsSearchItem(
+            id: "lyrics-sources",
+            category: .lyrics,
+            titleKey: "lyrics.sources.title",
+            subtitleKey: "lyrics.sources.hint",
+            keywords: ["letras", "lyrics", "proveedor", "provider", "orden", "order", "kugou", "netease"]
+        ),
 
         // Proveedores visuales
         SettingsSearchItem(
@@ -257,7 +264,7 @@ enum SettingsSearchEngine {
             category: .visualProviders,
             titleKey: "settings.category.visualProviders",
             subtitleKey: "settings.subtitle.visualProviders",
-            keywords: ["canvas", "spotify", "visual", "proveedor", "plugin", "token", "letras", "fuentes"]
+            keywords: ["canvas", "spotify", "visual", "proveedor", "plugin", "token"]
         ),
 
         // Cuenta
@@ -279,6 +286,13 @@ enum SettingsSearchEngine {
             category: .account,
             titleKey: "settings.privacy.cacheIdentity",
             keywords: ["identificador", "identity", "cuenta", "guest", "cache"]
+        ),
+        SettingsSearchItem(
+            id: "external-services",
+            category: .account,
+            titleKey: "settings.privacy.servicesTitle",
+            subtitleKey: "settings.privacy.services",
+            keywords: ["privacidad", "privacy", "terceros", "genius", "spotify", "apple music", "github"]
         ),
 
         // Almacenamiento
@@ -348,6 +362,25 @@ enum SettingsSearchEngine {
         }
     }
 
+    /// The piece of the explanation that matched, so the result says why it is there. `nil` when the
+    /// title already shows it or when only a synonym matched.
+    static func matchDetail(for item: SettingsSearchItem, query: String, language: AppLanguage? = nil) -> String? {
+        let needle = normalized(query)
+        guard !needle.isEmpty, !normalized(item.title(language: language)).contains(needle),
+              let subtitle = item.subtitle(language: language) else { return nil }
+        return excerpt(subtitle, around: needle)
+    }
+
+    /// Starts shortly before the match, at a whole word: a narrow row must not cut it out.
+    static func excerpt(_ text: String, around needle: String, lead: Int = 18) -> String? {
+        guard let match = text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) else { return nil }
+        guard text.distance(from: text.startIndex, to: match.lowerBound) > lead else { return text }
+        let floor = text.index(match.lowerBound, offsetBy: -lead)
+        let start = text[floor..<match.lowerBound].firstIndex(of: " ").map { text.index(after: $0) } ?? match.lowerBound
+        return "…" + String(text[start...])
+    }
+
+    /// Section descriptions are not searched: nobody could tell why the section matched.
     static func matchingCategories(query: String, language: AppLanguage? = nil) -> [SettingsCategory] {
         let needle = normalized(query)
         guard !needle.isEmpty else { return Array(SettingsCategory.allCases) }
@@ -355,8 +388,7 @@ enum SettingsSearchEngine {
         return SettingsCategory.allCases.filter { category in
             if matchedByRow.contains(category) { return true }
             let title = language.map { category.title(language: $0) } ?? category.title
-            let subtitle = language.map { category.subtitle(language: $0) } ?? category.subtitle
-            return normalized(title).contains(needle) || normalized(subtitle).contains(needle)
+            return normalized(title).contains(needle)
         }
     }
 }

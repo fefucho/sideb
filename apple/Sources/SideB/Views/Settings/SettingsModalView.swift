@@ -346,7 +346,10 @@ struct SettingsModalView: View {
                                 .padding(.horizontal, 10)
                                 .padding(.bottom, 3)
                             ForEach(matchingSettingItems) { item in
-                                SettingsSearchMatchRow(item: item) {
+                                SettingsSearchMatchRow(
+                                    item: item,
+                                    detail: SettingsSearchEngine.matchDetail(for: item, query: searchQuery)
+                                ) {
                                     jumpToSetting(item)
                                 }
                             }
@@ -447,7 +450,7 @@ struct SettingsModalView: View {
                     case .playback:
                         playbackSettingsView
                     case .lyrics:
-                        LyricsSettings()
+                        lyricsSettingsView
                     case .appearance:
                         appearanceSettingsView
                     case .visualProviders:
@@ -796,15 +799,22 @@ struct SettingsModalView: View {
         }
     }
 
+    // MARK: - Letras
+
+    private var lyricsSettingsView: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            LyricsSettings()
+            LyricsSourcesSettings(rustCore: rustCore)
+                .settingsSearchHighlight(id: "lyrics-sources")
+        }
+    }
+
     // MARK: - Proveedores visuales
 
     private var visualProvidersSettingsView: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            SettingsGroup {
-                VisualProviderSettings()
-                    .settingsSearchHighlight(id: "visual-providers")
-            }
-            LyricsSourcesSettings(rustCore: rustCore)
+        SettingsGroup {
+            VisualProviderSettings()
+                .settingsSearchHighlight(id: "visual-providers")
         }
     }
 
@@ -1151,6 +1161,27 @@ struct SettingsModalView: View {
                         .textSelection(.enabled)
                 }
             }
+
+            SettingsGroup(
+                title: L10n.text("settings.privacy.servicesTitle"),
+                footer: L10n.text("settings.privacy.services")
+            ) {
+                externalServiceRow("settings.privacy.lyrics", detail: "settings.privacy.lyrics.detail")
+                externalServiceRow("settings.privacy.genius", detail: "settings.privacy.genius.detail")
+                externalServiceRow("settings.privacy.artwork", detail: "settings.privacy.artwork.detail")
+                externalServiceRow("settings.privacy.spotify", detail: "settings.privacy.spotify.detail")
+                externalServiceRow("settings.privacy.github", detail: "settings.privacy.github.detail")
+            }
+            .settingsSearchHighlight(id: "external-services")
+        }
+    }
+
+    private func externalServiceRow(_ titleKey: String, detail detailKey: String) -> some View {
+        SettingsRow(title: L10n.text(titleKey)) {
+            Text(L10n.text(detailKey))
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
         }
     }
 
@@ -1457,6 +1488,8 @@ private struct SettingsSidebarItem: View {
 
 private struct SettingsSearchMatchRow: View {
     let item: SettingsSearchItem
+    /// Part of the explanation that holds the query, when the title alone does not show why it matched.
+    let detail: String?
     let action: () -> Void
     @State private var isHovering = false
 
@@ -1467,6 +1500,12 @@ private struct SettingsSearchMatchRow: View {
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 Text(item.category.title)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

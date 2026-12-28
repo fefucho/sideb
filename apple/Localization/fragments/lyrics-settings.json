@@ -64,7 +64,7 @@
     "en": "Used for songs where you did not pick another source from the lyrics menu. The lookup order is set in Visual Providers."
   },
   "settings.subtitle.lyrics": {
-    "es": "Modo, tamaño, traducción, romanización y fuente preferida.",
-    "en": "Mode, size, translation, romanization and preferred source."
+    "es": "Modo, tamaño, traducción, romanización y fuentes.",
+    "en": "Mode, size, translation, romanization and sources."
   }
 }

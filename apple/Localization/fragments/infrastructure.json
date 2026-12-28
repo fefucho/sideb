@@ -8,8 +8,8 @@
     "en": "Close settings"
   },
   "settings.featured": {
-    "es": "Destacados",
-    "en": "Featured"
+    "es": "Destacados de Inicio",
+    "en": "Featured on Home"
   },
   "settings.albums": {
     "es": "Álbumes",
@@ -20,12 +20,12 @@
     "en": "Playlists"
   },
   "settings.featuredKind": {
-    "es": "Tipo de recomendaciones de Inicio",
-    "en": "Home recommendation type"
+    "es": "Qué muestran las tarjetas grandes de arriba",
+    "en": "What the large cards at the top show"
   },
   "settings.sourcesHint": {
-    "es": "Las fuentes se usan de arriba abajo, hasta completar un máximo de seis páginas.",
-    "en": "Sources are used from top to bottom, up to six pages."
+    "es": "Las tarjetas grandes se llenan con estas fuentes, empezando por la primera, hasta seis páginas.",
+    "en": "The large cards are filled from these sources, starting with the first one, up to six pages."
   },
   "settings.enableSource": {
     "es": "Activá una fuente para mostrar destacados de este tipo.",
@@ -44,32 +44,32 @@
     "en": "Restore sources"
   },
   "settings.categories": {
-    "es": "Categorías de Inicio",
-    "en": "Home categories"
+    "es": "Estantes de Inicio",
+    "en": "Home shelves"
   },
   "settings.categoriesHint": {
-    "es": "Ocultar un estante no impide que su fuente aporte destacados.",
-    "en": "Hiding a shelf still lets its source contribute featured collections."
+    "es": "Las filas que siguen: cuáles se ven y en qué orden. Ocultar una no la saca de los destacados.",
+    "en": "The rows below: which ones show and in what order. Hiding one does not remove it from featured."
   },
   "settings.searchCategory": {
-    "es": "Buscar categoría",
-    "en": "Search categories"
+    "es": "Buscar estante",
+    "en": "Search shelves"
   },
   "settings.searchCategoryAX": {
-    "es": "Buscar categoría de Inicio",
-    "en": "Search Home categories"
+    "es": "Buscar estante de Inicio",
+    "en": "Search Home shelves"
   },
   "settings.categoriesLoading": {
-    "es": "Las categorías aparecerán cuando cargue Inicio.",
-    "en": "Categories will appear when Home loads."
+    "es": "Los estantes van a aparecer cuando cargue Inicio.",
+    "en": "Shelves will appear when Home loads."
   },
   "settings.noCategories": {
-    "es": "No hay categorías con ese nombre.",
-    "en": "No categories match that name."
+    "es": "No hay estantes con ese nombre.",
+    "en": "No shelves match that name."
   },
   "settings.showAll": {
-    "es": "Mostrar todas las categorías",
-    "en": "Show all categories"
+    "es": "Mostrar todos los estantes",
+    "en": "Show all shelves"
   },
   "settings.youtubeOrder": {
     "es": "Usar orden de YouTube",
@@ -170,14 +170,6 @@
   "app.close": {
     "es": "Cerrar aplicación",
     "en": "Quit app"
-  },
-  "app.addSongError": {
-    "es": "No se pudo añadir la canción",
-    "en": "Couldn’t add the song"
-  },
-  "app.accept": {
-    "es": "Aceptar",
-    "en": "OK"
   },
   "app.startDetails": {
     "es": "No se pudo iniciar Side B: %@",

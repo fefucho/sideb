@@ -284,7 +284,7 @@ struct HomeView: View {
 
     static func localizedChipTitle(_ rawTitle: String) -> String {
         if let key = providerChipKeys[rawTitle] { return L10n.text(key) }
-        guard knownProviderChipTitles.contains(rawTitle) else { return rawTitle }
+        guard knownProviderChipTitles.contains(rawTitle) else { return ProviderText.label(rawTitle) }
         return L10n.providerHeading(rawTitle)
     }
 

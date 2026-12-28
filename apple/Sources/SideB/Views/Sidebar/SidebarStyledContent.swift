@@ -240,7 +240,18 @@ private struct SidebarCollectionCard: View, Equatable {
 
     private var cleanSubtitle: String? {
         guard let subtitle = card.subtitle, !subtitle.isEmpty else { return nil }
-        return subtitle
+        return ProviderText.line(subtitle)
+    }
+
+    /// En cuadrícula no entran dueño y cantidad: queda la cantidad y el texto completo, en la ayuda (FIX-394).
+    private var visibleSubtitle: String? {
+        guard isCover, let subtitle = card.subtitle else { return cleanSubtitle }
+        return Self.songCount(in: subtitle).map { ProviderText.line($0) } ?? cleanSubtitle
+    }
+
+    nonisolated static func songCount(in subtitle: String) -> String? {
+        subtitle.components(separatedBy: "•").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { $0.range(of: #"^[\d.,]+\+?\s+(songs?|tracks?|canci(ón|ones))$"#, options: [.regularExpression, .caseInsensitive]) != nil }
     }
 
     private var accessibilitySummary: String {
@@ -288,7 +299,7 @@ private struct SidebarCollectionCard: View, Equatable {
             Text(card.displayTitle)
                 .font(.system(size: isCover ? 12 : 13, weight: isSelected ? .semibold : .medium))
                 .foregroundStyle(isSelected ? Color.sidebAccentHighlight : Color.white).lineLimit(1)
-            if let subtitle = cleanSubtitle {
+            if let subtitle = visibleSubtitle {
                 Text(subtitle).font(.system(size: isCover ? 10.5 : 11))
                     .foregroundStyle(Color.white.opacity(0.75)).lineLimit(1)
             }

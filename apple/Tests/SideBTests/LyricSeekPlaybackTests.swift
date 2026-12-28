@@ -41,8 +41,8 @@ private final class LyricSeekCore: SideBCore, @unchecked Sendable {
 @Suite("Seek de letras: reproducción restaurada y ocurrencias")
 @MainActor
 struct LyricSeekPlaybackTests {
-    private func song(_ id: String = "track") -> SongItemRecord {
-        .init(videoId: id, title: id, artists: "fixture", album: nil, duration: nil, thumbnail: nil,
+    private func song(_ id: String = "track", duration: String? = nil) -> SongItemRecord {
+        .init(videoId: id, title: id, artists: "fixture", album: nil, duration: duration, thumbnail: nil,
               artistId: nil, albumId: nil, setVideoId: nil, isVideo: false, isUpload: false, library: nil)
     }
     private func player(_ core: SideBCore?, directory: URL) -> PlayerViewModel {
@@ -66,7 +66,7 @@ struct LyricSeekPlaybackTests {
         #expect(!vm.seekToLyric(seconds: 8))
         vm.currentTrack = song()
         for cue in [Double.nan, .infinity, -1, 8] { #expect(!vm.seekToLyric(seconds: cue)) }
-        #expect(vm.pendingLyricSeek == nil)
+        #expect(vm.pendingSeek == nil)
     }
 
     @Test("Restored track resolves once and the latest clicked cue wins without requiring duration")
@@ -81,11 +81,47 @@ struct LyricSeekPlaybackTests {
         let identity = vm.experimentalLyricsPlaybackIdentity
         #expect(vm.seekToLyric(seconds: 12))
         #expect(vm.experimentalLyricsPlaybackIdentity == identity)
-        #expect(vm.pendingLyricSeek?.seconds == 12)
+        #expect(vm.pendingSeek?.seconds == 12)
         #expect(await core.requests.count == 1)
         await core.requests.completeFirst()
         await waitForResolution(vm)
-        #expect(vm.pendingLyricSeek == nil)
+        #expect(vm.pendingSeek == nil)
+    }
+
+    @Test("A restored track shows its length and starts where the bar was left, without starting by itself")
+    func positionBeforeLoading() async {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let core = LyricSeekCore(), vm = player(core, directory: directory)
+        defer { vm.audioService.stop() }
+        vm.currentTrack = song()
+        #expect(vm.duration == 0)
+        vm.seek(toFraction: 0.5)
+        #expect(vm.pendingSeek == nil, "without a known length there is no position to keep")
+
+        vm.currentTrack = song("long", duration: "3:20")
+        #expect(vm.duration == 200)
+        #expect(vm.formattedDuration == "3:20")
+        vm.seek(toFraction: 0.5)
+        #expect(vm.currentTime == 100)
+        #expect(vm.progressFraction == 0.5)
+        #expect(!vm.isLoadingStream)
+        #expect(await core.requests.count == 0)
+
+        vm.togglePlayPause()
+        await core.requests.waitForCount(1)
+        #expect(vm.pendingSeek?.seconds == 100)
+        #expect(vm.pendingSeek?.playbackID == vm.experimentalLyricsPlaybackIdentity)
+        vm.seek(toFraction: 0.25)
+        #expect(vm.currentTime == 50, "the latest position wins while it loads")
+        #expect(await core.requests.count == 1)
+        await core.requests.completeFirst()
+        await waitForResolution(vm)
+        #expect(vm.pendingSeek == nil)
+
+        vm.seek(toFraction: 0.5)
+        vm.currentTrack = song("other", duration: "1:00")
+        #expect(vm.currentTime == 0, "another song never inherits the position")
     }
 
     @Test("Same song as a new occurrence discards the old queued cue and stale completion")
@@ -101,11 +137,11 @@ struct LyricSeekPlaybackTests {
         vm.playSongNow(song())
         await core.requests.waitForCount(2)
         #expect(vm.experimentalLyricsPlaybackIdentity != old)
-        #expect(vm.pendingLyricSeek == nil)
+        #expect(vm.pendingSeek == nil)
         await core.requests.completeFirst()
         await core.requests.completeFirst()
         await waitForResolution(vm)
-        #expect(vm.pendingLyricSeek == nil)
+        #expect(vm.pendingSeek == nil)
     }
 
     @Test("Account switch clears the deferred cue and rejects the old resolution")
@@ -119,7 +155,7 @@ struct LyricSeekPlaybackTests {
         #expect(vm.seekToLyric(seconds: 8))
         await core.requests.waitForCount(1)
         vm.switchPlaybackSession(to: "fixture:B")
-        #expect(vm.pendingLyricSeek == nil)
+        #expect(vm.pendingSeek == nil)
         await core.requests.completeFirst()
         await Task.yield()
         #expect(vm.currentTrack == nil)
@@ -144,7 +180,7 @@ struct LyricSeekPlaybackTests {
         await core.requests.waitForCount(1)
         await core.requests.completeFirst(url: url)
         await waitForResolution(vm)
-        #expect(vm.pendingLyricSeek == nil)
+        #expect(vm.pendingSeek == nil)
         #expect(vm.audioService.seekSnapshot.targetSeconds == 8)
         try await waitForActualSeek(vm, seconds: 8)
         vm.audioService.pause()

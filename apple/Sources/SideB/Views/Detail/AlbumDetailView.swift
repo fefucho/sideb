@@ -108,7 +108,7 @@ struct AlbumDetailView: View {
         VStack(alignment: .leading, spacing: 24) {
             ForEach(Array(album.sections.enumerated()), id: \.offset) { _, section in
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(section.title)
+                    Text(L10n.providerHeading(section.title))
                         .font(.system(size: 20, weight: .bold))
                         .padding(.horizontal, 32)
 
@@ -137,7 +137,10 @@ struct AlbumDetailView: View {
     }
 
     private func headerView(album: AlbumDetailRecord) -> some View {
-        CollectionDetailHeaderView(
+        let isSearching = !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let facts = CollectionFacts.make([album.subtitle, album.secondSubtitle], loaded: album.items.count,
+                                         matches: isSearching ? viewModel.displayedTracks.count : nil)
+        return CollectionDetailHeaderView(
             kind: L10n.text("detail.kind.album"),
             title: album.title,
             thumbnail: album.thumbnail,
@@ -145,7 +148,7 @@ struct AlbumDetailView: View {
             contentRating: album.contentRating,
             credit: album.artist,
             onCredit: albumCreditAction(album),
-            metadata: [album.subtitle, album.secondSubtitle ?? "\(album.items.count) canciones"].compactMap { $0 },
+            metadata: [facts.summary],
             description: album.description,
             onExpandDescription: {
                 withAnimation(.easeInOut(duration: 0.2)) { showDescriptionModal = true }

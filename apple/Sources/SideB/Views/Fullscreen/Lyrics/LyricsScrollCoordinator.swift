@@ -9,8 +9,20 @@ enum LyricsLayoutMetrics {
         max(1, viewportWidth - horizontalMargin * 2)
     }
 
-    static func verticalCenteringPadding(viewportHeight: CGFloat, canCenterActiveLine: Bool) -> CGFloat {
-        canCenterActiveLine ? max(12, viewportHeight * 0.5) : 12
+    /// Height at which the sung line rests: above the middle, so more of what comes next shows.
+    static let activeLinePosition: CGFloat = 0.28
+
+    /// Lets the first and last lines reach that height too.
+    static func verticalPadding(viewportHeight: CGFloat, canFollow: Bool) -> (top: CGFloat, bottom: CGFloat) {
+        guard canFollow, viewportHeight.isFinite, viewportHeight > 0 else { return (12, 12) }
+        return (max(12, viewportHeight * activeLinePosition), max(12, viewportHeight * (1 - activeLinePosition)))
+    }
+
+    /// The chosen size is the maximum. Width decides how many words fit in a line and height how
+    /// many lines show; below 20 pt it stops shrinking (same rule as Windows `fitLyricSize`).
+    static func fittedFontSize(preferred: CGFloat, panel: CGSize) -> CGFloat {
+        guard panel.width > 0, panel.height > 0 else { return preferred }
+        return min(preferred, max(20, min(panel.width / 15.2, panel.height / 10))).rounded()
     }
 }
 

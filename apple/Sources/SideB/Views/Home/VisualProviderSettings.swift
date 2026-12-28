@@ -12,6 +12,7 @@ struct VisualProviderSettings: View {
     @State private var pending = false
     @State private var failed = false
     @State private var showingManualToken = false
+    @State private var confirmingRemoval = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -87,14 +88,15 @@ struct VisualProviderSettings: View {
                 }
                 Text(L10n.text(host.statusKey)).font(.system(size: 11)).foregroundStyle(.secondary)
                     .accessibilityIdentifier("visual-provider-status")
-                Button(L10n.text(host.usesSpotifySession ? "visualProvider.removeKeepsSession" : "visualProvider.remove")) {
-                    pending = true
-                    Task {
-                        defer { pending = false }
-                        do { try await host.uninstall(); credential = ""; failed = false }
-                        catch { failed = true }
+                Button(L10n.text("visualProvider.remove")) { confirmingRemoval = true }
+                    .disabled(pending).focused($focusedControl, equals: .remove)
+                    .confirmationDialog(L10n.text("visualProvider.removeConfirm", args: [manifest.name]),
+                                        isPresented: $confirmingRemoval) {
+                        Button(L10n.text("visualProvider.removeAction"), role: .destructive) { uninstall() }
+                        Button(L10n.text("common.cancel"), role: .cancel) {}
+                    } message: {
+                        Text(L10n.text(host.usesSpotifySession ? "visualProvider.removeKeepsSession" : "visualProvider.removeDeletesToken"))
                     }
-                }.disabled(pending).focused($focusedControl, equals: .remove)
             }
             // The Spotify session outlives the plugin (the Jam uses it), so it stays visible without one.
             if host.manifest == nil && spotifySession.hasCredential {
@@ -112,6 +114,15 @@ struct VisualProviderSettings: View {
         }
         .onChange(of: focusedControl) { _, value in onControlFocusChanged(value != nil) }
         .onDisappear { credential = ""; onControlFocusChanged(false) }
+    }
+
+    private func uninstall() {
+        pending = true
+        Task {
+            defer { pending = false }
+            do { try await host.uninstall(); credential = ""; failed = false }
+            catch { failed = true }
+        }
     }
 
     private func signOutOfSpotify() {

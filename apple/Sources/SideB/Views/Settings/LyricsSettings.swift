@@ -46,6 +46,12 @@ struct LyricsSettings: View {
                 SettingsRow(title: L10n.text("settings.lyrics.romanization"), subtitle: L10n.text("settings.lyrics.romanization.hint"), settingID: "lyrics-romanization") {
                     SettingsSwitch(title: L10n.text("settings.lyrics.romanization"), isOn: $showRomanization)
                 }
+                SettingsRow(title: L10n.text("settings.lyrics.resetAppearance"), subtitle: L10n.text("settings.lyrics.resetAppearance.hint"), settingID: "lyrics-reset-appearance") {
+                    Button(L10n.text("settings.lyrics.reset"), action: resetAppearance)
+                        .controlSize(.small)
+                        .disabled(isDefaultAppearance)
+                        .accessibilityLabel(L10n.text("settings.lyrics.resetAppearance"))
+                }
             }
 
             SettingsGroup(title: L10n.text("settings.lyrics.sourceGroup"), footer: L10n.text("settings.lyrics.defaultSource.hint")) {
@@ -65,5 +71,19 @@ struct LyricsSettings: View {
                 }
             }
         }
+    }
+
+    private var isDefaultAppearance: Bool {
+        mode == ExperimentalLyricsMode.karaoke.rawValue && wordMotion && showTranslations && showRomanization
+            && LyricsPreferences.clampedFontSize(fontSize) == LyricsPreferences.defaultFontSize
+    }
+
+    /// Only this group: the preferred source and the source order are chosen elsewhere.
+    private func resetAppearance() {
+        mode = ExperimentalLyricsMode.karaoke.rawValue
+        wordMotion = true
+        showTranslations = true
+        showRomanization = true
+        fontSize = LyricsPreferences.defaultFontSize
     }
 }

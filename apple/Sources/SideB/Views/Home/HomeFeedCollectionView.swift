@@ -1802,7 +1802,7 @@ final class HomeItemView: NSView {
                 return first
             }
         }
-        return record.subtitle ?? L10n.text("metadata.various_artists")
+        return record.subtitle.map { ProviderText.line($0) } ?? L10n.text("metadata.various_artists")
     }
 
     static func cleanAlbumName(from record: HomeItemRecord) -> String? {
@@ -1916,7 +1916,7 @@ final class HomeItemView: NSView {
         let creatorHasLink = record.kind == "playlist" && record.artistRuns.contains { $0.id?.isEmpty == false }
         // La tarjeta de colección muestra siempre el creador (con enlace sólo si hay ID), como Windows.
         let artistCanShow = !artistName.isEmpty && record.kind != "artist" && (featuredCollection || record.kind != "playlist" || creatorHasLink)
-        subtitle.stringValue = record.kind == "playlist" && !creatorHasLink ? (record.subtitle ?? "") : ""
+        subtitle.stringValue = record.kind == "playlist" && !creatorHasLink ? ProviderText.line(record.subtitle) : ""
         let showsAlbum = style == .compactSong && record.kind == "song" && !rawAlbumTitle.isEmpty
         let showsSubtitle = style == .largeCard && !subtitle.stringValue.isEmpty
         showMetadata(artist, when: artistCanShow)
@@ -2015,6 +2015,9 @@ final class HomeItemView: NSView {
             compactArtistTextWidth = ceil((artistName as NSString).size(withAttributes: [.font: Self.compactArtistMeasureFont]).width) + 2
             measuredLargeCardWidth = -1
             refreshArtistAppearance()
+        }
+        if !featuredCollection, record.kind == "playlist", !subtitle.stringValue.isEmpty {
+            subtitle.stringValue = ProviderText.line(record.subtitle)
         }
         // La tarjeta de colección muestra su etiqueta propia (`applyCollectionStyle`); aquí sólo el texto accesible.
         if !featuredCollection { typeLabel.stringValue = Self.displayType(for: record) }

@@ -58,10 +58,6 @@ struct ExploreView: View {
                         tabs
                         switch route {
                         case .discover:
-                            HStack(spacing: 16) {
-                                shortcut(.releases, subtitle: L10n.text("explore.shortcut.new_arrivals"), hue: 0.02)
-                                shortcut(.charts, subtitle: L10n.text("explore.shortcut.global_region"), hue: 0.64)
-                            }
                             music(title: L10n.text("explore.section.new_albums_singles"), preview: true)
                             categories(ExploreCategory.moods, title: L10n.text("explore.section.for_every_moment"), destination: .moods)
                             categories(Array(ExploreCategory.genres.prefix(8)), title: L10n.text("explore.section.explore_genres"), destination: .genres)
@@ -114,25 +110,6 @@ struct ExploreView: View {
         // ambos bordes y se corten ahí (FIX-362).
         .horizontalBleed(28)
         .windowGestureRegion(.horizontalContent, active: !playerViewModel.isFullscreenPresented)
-    }
-
-    private func shortcut(_ target: ExploreRoute, subtitle: String, hue: Double) -> some View {
-        Button { navigate(target) } label: {
-            HStack(spacing: 16) {
-                Image(systemName: target.symbol).font(.system(size: 29, weight: .light))
-                    .foregroundStyle(Color(hue: hue, saturation: 0.45, brightness: 1)).frame(width: 46)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(target.title).font(.system(size: 18, weight: .bold))
-                    Text(subtitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.6))
-            }
-            .padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            .background(tileGradient(hue), in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.08)))
-            .contentShape(RoundedRectangle(cornerRadius: 18))
-        }.buttonStyle(.plain)
     }
 
     private func categories(_ items: [ExploreCategory], title: String, destination: ExploreRoute? = nil) -> some View {

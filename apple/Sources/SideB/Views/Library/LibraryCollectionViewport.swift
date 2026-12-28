@@ -410,7 +410,7 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
     func configure(card: BrowseCardRecord, onOpen: @escaping () -> Void, onPlay: @escaping () -> Void, menuProvider: @escaping () -> NSMenu?) {
         let changed = self.card?.thumbnail != card.thumbnail || self.card?.id != card.id
         self.card = card; self.onOpen = onOpen; self.onPlay = onPlay; self.menuProvider = menuProvider
-        title.title = card.displayTitle; title.toolTip = card.displayTitle; subtitle.stringValue = card.subtitle ?? ""
+        title.title = card.displayTitle; title.toolTip = card.displayTitle; subtitle.stringValue = ProviderText.line(card.subtitle)
         contentBadge.rating = card.contentRating
         title.toolTip = card.displayTitle + "\n" + ContentRatingMetadata.label(card.contentRating)
         title.setAccessibilityHelp(card.contentRating == .unknown ? ContentRatingMetadata.label(.unknown) : nil)

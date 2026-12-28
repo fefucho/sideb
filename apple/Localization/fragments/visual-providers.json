@@ -28,8 +28,8 @@
     "en": "Install provider…"
   },
   "visualProvider.remove": {
-    "es": "Desinstalar y borrar token",
-    "en": "Uninstall and delete token"
+    "es": "Desinstalar…",
+    "en": "Uninstall…"
   },
   "visualProvider.error": {
     "es": "No se pudo completar la operación. Revisá el paquete o el acceso al Llavero.",
@@ -104,8 +104,8 @@
     "en": "Obtaining session token…"
   },
   "visualProvider.removeKeepsSession": {
-    "es": "Desinstalar (conserva la sesión de Spotify)",
-    "en": "Uninstall (keeps the Spotify session)"
+    "es": "Tu sesión de Spotify se conserva: el Jam la sigue usando.",
+    "en": "Your Spotify session is kept: Jam still uses it."
   },
   "visualProvider.spotifySignOut": {
     "es": "Cerrar sesión de Spotify",

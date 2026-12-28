@@ -360,7 +360,7 @@ struct RecommendedArtistCard: View {
                     .frame(width: 86)
                 if card.contentRating != .unknown {
                     ContentRatedMetadata(rating: card.contentRating, fontSize: 11) {
-                        if let subtitle = card.subtitle, !subtitle.isEmpty { Text(subtitle).lineLimit(1) }
+                        if let subtitle = card.subtitle, !subtitle.isEmpty { Text(ProviderText.line(subtitle)).lineLimit(1) }
                     }
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
                 }

@@ -173,14 +173,18 @@ struct PlaylistDetailView: View {
     // MARK: - Subviews
 
     private func headerView(playlist: PlaylistDetailRecord) -> some View {
-        CollectionDetailHeaderView(
+        let isSearching = !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let facts = CollectionFacts.make([playlist.subtitle], loaded: playlist.items.count,
+                                         isPartial: playlist.continuation?.isEmpty == false,
+                                         matches: isSearching ? viewModel.displayedTracks.count : nil)
+        return CollectionDetailHeaderView(
             kind: L10n.text(playlist.id == "LM" || playlist.id == "VLLM" ? "detail.kind.collection" : "detail.kind.playlist"),
             title: playlist.title,
             thumbnail: playlist.thumbnail,
             artworkSymbol: playlist.id == "LM" || playlist.id == "VLLM" ? "heart.fill" : "music.note.list",
-            credit: playlist.subtitle,
+            credit: facts.credit,
             creditFontSize: 16.8,
-            metadata: ["\(playlist.items.count) canciones\(playlist.continuation?.isEmpty == false ? " cargadas" : "")"],
+            metadata: [facts.summary],
             description: playlist.description,
             onExpandDescription: {
                 withAnimation(.easeInOut(duration: 0.2)) { showDescriptionModal = true }

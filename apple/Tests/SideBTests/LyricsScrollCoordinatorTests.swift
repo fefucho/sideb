@@ -135,6 +135,25 @@ struct LyricsScrollCoordinatorTests {
         #expect(maxHalfExpansion + effect.glowRadius <= LyricsLayoutMetrics.horizontalMargin)
     }
 
+    @Test("The chosen size is a maximum and the sung line rests above the middle")
+    func sizeFitsThePanelAndActiveLineRestsHigh() {
+        func size(_ preferred: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CGFloat {
+            LyricsLayoutMetrics.fittedFontSize(preferred: preferred, panel: CGSize(width: width, height: height))
+        }
+        #expect(size(36, 700, 800) == 36)
+        #expect(size(36, 380, 800) == 25)
+        #expect(size(36, 200, 800) == 20, "it never gets smaller than the minimum of Settings")
+        #expect(size(36, 700, 260) == 26)
+        #expect(size(18, 200, 100) == 18, "a smaller choice stays")
+        #expect(size(36, 0, 0) == 36)
+
+        let padding = LyricsLayoutMetrics.verticalPadding(viewportHeight: 500, canFollow: true)
+        #expect(abs(padding.top - 140) < 0.001)
+        #expect(abs(padding.bottom - 360) < 0.001)
+        let still = LyricsLayoutMetrics.verticalPadding(viewportHeight: 500, canFollow: false)
+        #expect(still.top == 12 && still.bottom == 12)
+    }
+
     @Test @MainActor
     func experimentalLyricsRealScrollViewSymmetricWidthInvariantHeightAndSeekFromManualReading() async throws {
         let lines: [ExperimentalLyricLine] = (0..<22).map { (index: Int) in
@@ -323,6 +342,13 @@ struct LyricsFirstPositioningTests {
     @Test func lateralLyricsMountAtTheirFinalSizeAndPreviewIsSmaller() {
         #expect(PlaybackSidebarLayout.lyricsPreviewFontSize < PlaybackSidebarLayout.lyricsFontSize)
         #expect(PlaybackSidebarLayout.lyricsFontSize < ExperimentalLyricsStyle.defaultFontSize)
+        // The sample keeps the size chosen for its card; the full panel adapts.
+        let sample = LyricsPresentationSettings()
+        sample.fontSize = PlaybackSidebarLayout.lyricsPreviewFontSize
+        sample.fitsPanel = false
+        #expect(sample.fontSize(in: CGSize(width: 200, height: 100)) == PlaybackSidebarLayout.lyricsPreviewFontSize)
+        sample.fitsPanel = true
+        #expect(sample.fontSize(in: CGSize(width: 200, height: 100)) == 20)
     }
 
     @Test func previewCardOpensOnClickAndNeverHitTestsItsContent() async throws {

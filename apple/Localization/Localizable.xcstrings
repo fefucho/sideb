@@ -171,40 +171,6 @@
         }
       }
     },
-    "app.accept": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aceptar"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OK"
-          }
-        }
-      }
-    },
-    "app.addSongError": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo añadir la canción"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t add the song"
-          }
-        }
-      }
-    },
     "app.audioOutput": {
       "extractionState": "manual",
       "localizations": {
@@ -1664,6 +1630,91 @@
         }
       }
     },
+    "detail.count.available": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de %@ canciones disponibles"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@ songs available"
+          }
+        }
+      }
+    },
+    "detail.count.loaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ canciones cargadas"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ songs loaded"
+          }
+        }
+      }
+    },
+    "detail.count.matches": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de %@ canciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@ songs"
+          }
+        }
+      }
+    },
+    "detail.count.matches_partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de %@+ canciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@+ songs"
+          }
+        }
+      }
+    },
+    "detail.count.songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ canciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ songs"
+          }
+        }
+      }
+    },
     "detail.description.readFullHint": {
       "extractionState": "manual",
       "localizations": {
@@ -1987,6 +2038,431 @@
         }
       }
     },
+    "detail.playlistCreator.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar canciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add songs"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.addSong": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %@"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.adding": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregando %@ de %@…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding %@ of %@…"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.creating": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating…"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.descriptionLength": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La descripción no puede superar los 5000 caracteres."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The description can’t exceed 5,000 characters."
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.descriptionPlaceholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opcional"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones que elijas aparecen acá. También podés crearla vacía."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The songs you pick show up here. You can also create it empty."
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.invalidCharacters": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El nombre no puede llevar < ni >."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name can’t contain < or >."
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.liked": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me gusta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liked"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.nameLength": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El nombre tiene que tener entre 1 y 150 caracteres."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name must contain between 1 and 150 characters."
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.namePlaceholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponele un nombre"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give it a name"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.noResults": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos canciones para «%@»."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No songs found for “%@”."
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.noSongs": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin canciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No songs"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.noSuggestions": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscá una canción para agregarla."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search for a song to add it."
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir lista"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open playlist"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.partialBody": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» ya está en tu biblioteca. Estas canciones no se pudieron agregar:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is already in your library. These songs couldn’t be added:"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.partialTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista se creó, pero faltan canciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The playlist was created, but some songs are missing"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.playing": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonando"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playing"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.privateHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo vos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only you"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.publicHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquiera puede encontrarla"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone can find it"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchadas hace poco"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently played"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.removeSong": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar por canción o artista"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search by song or artist"
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.searchFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo buscar. Probá de nuevo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t search. Try again."
+          }
+        }
+      }
+    },
+    "detail.playlistCreator.unlistedHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo quien tenga el enlace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only people with the link"
+          }
+        }
+      }
+    },
     "detail.playlistEditor.createTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -2119,6 +2595,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Visibility"
+          }
+        }
+      }
+    },
+    "detail.releases.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "detail.releases.newest": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más nuevos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest"
+          }
+        }
+      }
+    },
+    "detail.releases.oldest": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más viejos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oldest"
+          }
+        }
+      }
+    },
+    "detail.releases.order": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordenar discografía"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort releases"
+          }
+        }
+      }
+    },
+    "detail.releases.viewArtist": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver artista"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to artist"
           }
         }
       }
@@ -4142,40 +4703,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "See all: %@"
-          }
-        }
-      }
-    },
-    "explore.shortcut.global_region": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Global y tu región"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Global and your region"
-          }
-        }
-      }
-    },
-    "explore.shortcut.new_arrivals": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recién llegados"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Just released"
           }
         }
       }
@@ -9399,6 +9926,91 @@
         }
       }
     },
+    "library.no_match.albums": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos «%@» en tus álbumes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t find “%@” in your albums"
+          }
+        }
+      }
+    },
+    "library.no_match.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos «%@» en tu biblioteca"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t find “%@” in your library"
+          }
+        }
+      }
+    },
+    "library.no_match.artists": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos «%@» en tus artistas"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t find “%@” in your artists"
+          }
+        }
+      }
+    },
+    "library.no_match.playlists": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos «%@» en tus listas"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t find “%@” in your playlists"
+          }
+        }
+      }
+    },
+    "library.no_match.songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos «%@» en tus canciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t find “%@” in your songs"
+          }
+        }
+      }
+    },
     "library.open_card": {
       "extractionState": "manual",
       "localizations": {
@@ -9446,6 +10058,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move %@ down"
+          }
+        }
+      }
+    },
+    "library.pin.options": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones de %@ fijado"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned options for %@"
           }
         }
       }
@@ -9531,6 +10160,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cancel"
+          }
+        }
+      }
+    },
+    "library.search.clear": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar búsqueda"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
           }
         }
       }
@@ -9684,6 +10330,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search remaining songs"
+          }
+        }
+      }
+    },
+    "library.search.youtube": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en YouTube Music"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search YouTube Music"
           }
         }
       }
@@ -10969,13 +11632,30 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restablecer orden"
+            "value": "Restablecer fuentes"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset order"
+            "value": "Reset sources"
+          }
+        }
+      }
+    },
+    "lyrics.sources.resetHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve al orden inicial y activa todas."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goes back to the initial order and turns them all on."
           }
         }
       }
@@ -14924,6 +15604,23 @@
         }
       }
     },
+    "search.kind.artist": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artista"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist"
+          }
+        }
+      }
+    },
     "search.loading.catalog": {
       "extractionState": "manual",
       "localizations": {
@@ -14954,6 +15651,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finding quick results…"
+          }
+        }
+      }
+    },
+    "search.no_clear_matches": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay coincidencias claras con «%@». Esto es lo que devolvió YouTube Music."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing clearly matches “%@”. This is what YouTube Music returned."
           }
         }
       }
@@ -15746,13 +16460,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Categorías de Inicio"
+            "value": "Estantes de Inicio"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Home categories"
+            "value": "Home shelves"
           }
         }
       }
@@ -15763,13 +16477,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ocultar un estante no impide que su fuente aporte destacados."
+            "value": "Las filas que siguen: cuáles se ven y en qué orden. Ocultar una no la saca de los destacados."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hiding a shelf still lets its source contribute featured collections."
+            "value": "The rows below: which ones show and in what order. Hiding one does not remove it from featured."
           }
         }
       }
@@ -15780,13 +16494,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las categorías aparecerán cuando cargue Inicio."
+            "value": "Los estantes van a aparecer cuando cargue Inicio."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Categories will appear when Home loads."
+            "value": "Shelves will appear when Home loads."
           }
         }
       }
@@ -16188,13 +16902,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Destacados"
+            "value": "Destacados de Inicio"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Featured"
+            "value": "Featured on Home"
           }
         }
       }
@@ -16205,13 +16919,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tipo de recomendaciones de Inicio"
+            "value": "Qué muestran las tarjetas grandes de arriba"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Home recommendation type"
+            "value": "What the large cards at the top show"
           }
         }
       }
@@ -16375,13 +17089,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuentes de recomendación"
+            "value": "Fuentes de los destacados"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recommendation Sources"
+            "value": "Featured sources"
           }
         }
       }
@@ -16692,6 +17406,57 @@
         }
       }
     },
+    "settings.lyrics.reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        }
+      }
+    },
+    "settings.lyrics.resetAppearance": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer apariencia de las letras"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset lyrics appearance"
+          }
+        }
+      }
+    },
+    "settings.lyrics.resetAppearance.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a los valores iniciales de este grupo. No cambia las fuentes."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goes back to the initial values of this group. Sources stay as they are."
+          }
+        }
+      }
+    },
     "settings.lyrics.romanization": {
       "extractionState": "manual",
       "localizations": {
@@ -16817,13 +17582,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay categorías con ese nombre."
+            "value": "No hay estantes con ese nombre."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No categories match that name."
+            "value": "No shelves match that name."
           }
         }
       }
@@ -16998,6 +17763,40 @@
         }
       }
     },
+    "settings.privacy.artwork": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portadas animadas"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animated artwork"
+          }
+        }
+      }
+    },
+    "settings.privacy.artwork.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music"
+          }
+        }
+      }
+    },
     "settings.privacy.cacheIdentity": {
       "extractionState": "manual",
       "localizations": {
@@ -17021,13 +17820,149 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Side B se conecta directamente a los servidores de streaming. Ningún dato de navegación ni credencial se envía a servidores de terceros."
+            "value": "Tu sesión de YouTube Music queda en esta Mac. Side B no la comparte con otros servicios ni envía estadísticas de uso."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Side B connects directly to streaming endpoints. No telemetry or credentials are sent to third parties."
+            "value": "Your YouTube Music session stays on this Mac. Side B does not share it with other services or send usage statistics."
+          }
+        }
+      }
+    },
+    "settings.privacy.genius": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Información y significado"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About and meaning"
+          }
+        }
+      }
+    },
+    "settings.privacy.genius.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genius"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genius"
+          }
+        }
+      }
+    },
+    "settings.privacy.github": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizaciones"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates"
+          }
+        }
+      }
+    },
+    "settings.privacy.github.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub, sin datos de lo que escuchás"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub, with nothing about what you play"
+          }
+        }
+      }
+    },
+    "settings.privacy.lyrics": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics"
+          }
+        }
+      }
+    },
+    "settings.privacy.lyrics.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las fuentes que tengas activadas en Letras"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sources you have turned on in Lyrics"
+          }
+        }
+      }
+    },
+    "settings.privacy.services": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para sumar lo que YouTube Music no tiene, consulta otros servicios con datos de la canción: título, artista, álbum, duración o video."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To add what YouTube Music doesn't have, it asks other services using song details: title, artist, album, length or video."
+          }
+        }
+      }
+    },
+    "settings.privacy.servicesTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué consulta Side B"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Side B asks elsewhere"
           }
         }
       }
@@ -17045,6 +17980,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Session storage"
+          }
+        }
+      }
+    },
+    "settings.privacy.spotify": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos y Jam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos and Jam"
+          }
+        }
+      }
+    },
+    "settings.privacy.spotify.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify, sólo si conectás tu cuenta de Spotify"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify, only if you connect your Spotify account"
           }
         }
       }
@@ -17208,13 +18177,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar categoría"
+            "value": "Buscar estante"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search categories"
+            "value": "Search shelves"
           }
         }
       }
@@ -17225,13 +18194,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar categoría de Inicio"
+            "value": "Buscar estante de Inicio"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search Home categories"
+            "value": "Search Home shelves"
           }
         }
       }
@@ -17327,13 +18296,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar todas las categorías"
+            "value": "Mostrar todos los estantes"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show all categories"
+            "value": "Show all shelves"
           }
         }
       }
@@ -17667,13 +18636,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las fuentes se usan de arriba abajo, hasta completar un máximo de seis páginas."
+            "value": "Las tarjetas grandes se llenan con estas fuentes, empezando por la primera, hasta seis páginas."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sources are used from top to bottom, up to six pages."
+            "value": "The large cards are filled from these sources, starting with the first one, up to six pages."
           }
         }
       }
@@ -18092,13 +19061,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elegí y ordená las fuentes y categorías que aparecen en Inicio."
+            "value": "Elegí qué muestran los destacados y qué estantes aparecen en Inicio."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose and order the sources and categories shown on Home."
+            "value": "Choose what featured cards show and which shelves appear on Home."
           }
         }
       }
@@ -18109,13 +19078,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modo, tamaño, traducción, romanización y fuente preferida."
+            "value": "Modo, tamaño, traducción, romanización y fuentes."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mode, size, translation, romanization and preferred source."
+            "value": "Mode, size, translation, romanization and sources."
           }
         }
       }
@@ -18177,13 +19146,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Letras sincronizadas, créditos y material visual de proveedores externos."
+            "value": "Material visual de proveedores externos, como los videos de Canvas."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synced lyrics, credits and visuals from external providers."
+            "value": "Visuals from external providers, such as Canvas videos."
           }
         }
       }
@@ -19537,13 +20506,64 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desinstalar y borrar token"
+            "value": "Desinstalar…"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uninstall and delete token"
+            "value": "Uninstall…"
+          }
+        }
+      }
+    },
+    "visualProvider.removeAction": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desinstalar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall"
+          }
+        }
+      }
+    },
+    "visualProvider.removeConfirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Desinstalar %@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uninstall %@?"
+          }
+        }
+      }
+    },
+    "visualProvider.removeDeletesToken": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También se borra el acceso guardado en esta Mac."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The access saved on this Mac is deleted too."
           }
         }
       }
@@ -19554,13 +20574,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desinstalar (conserva la sesión de Spotify)"
+            "value": "Tu sesión de Spotify se conserva: el Jam la sigue usando."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uninstall (keeps the Spotify session)"
+            "value": "Your Spotify session is kept: Jam still uses it."
           }
         }
       }

@@ -49,6 +49,7 @@ struct ProviderSearchPrincipalView: View {
     private var hasPlayableProviderAction: Bool {
         actions.contains { $0.videoId != nil || $0.playlistId != nil }
     }
+    private var orderedActions: [ProviderPrincipalAction] { ProviderPrincipalAction.ordered(actions) }
     private var layout: ProviderSearchPrincipalLayout {
         ProviderSearchProjection.principalLayout(kind: primary.kind, hasRelated: !roles.relatedIndices.isEmpty, width: width)
     }
@@ -135,7 +136,7 @@ struct ProviderSearchPrincipalView: View {
                 }
             } else if let subtitle = primary.subtitle, !subtitle.isEmpty {
                 ContentRatedMetadata(rating: primary.kind == "album" ? primary.contentRating : .unknown, fontSize: 13) {
-                    Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Text(ProviderText.line(subtitle)).font(.system(size: 13)).foregroundStyle(.secondary)
                         .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
@@ -148,8 +149,10 @@ struct ProviderSearchPrincipalView: View {
 
     private var actionGroup: some View {
         ProviderPrincipalActionFlow(spacing: 8, rowSpacing: 8) {
-            ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
-                Button(action.title) { onAction(action) }.buttonStyle(SideBControlStyle())
+            ForEach(Array(orderedActions.enumerated()), id: \.offset) { index, item in
+                Button { onAction(item.action) } label: {
+                    if let symbol = item.symbol { SideBControlLabel(title: item.title, symbol: symbol) } else { Text(item.title) }
+                }.buttonStyle(SideBControlStyle(prominent: index == 0 && item.kind != .open))
             }
             if !hasPlayableProviderAction && ["song", "video", "album", "playlist"].contains(primary.kind) {
                 Button { onPlay(roles.primaryIndex) } label: {
@@ -194,10 +197,10 @@ struct ProviderSearchPrincipalView: View {
 
     private var kindLabel: String {
         switch primary.kind {
-        case "artist": L10n.text("search.filter.artists")
+        case "artist": L10n.text("search.kind.artist")
         case "album": L10n.text("metadata.album")
         case "song", "video": L10n.text("metadata.song")
-        default: primary.kind.capitalized
+        default: ProviderText.label(primary.kind.capitalized)
         }
     }
 
@@ -224,6 +227,46 @@ struct ProviderSearchPrincipalView: View {
             Image(systemName: primary.kind == "artist" ? "person.fill" : primary.kind == "album" ? "opticaldisc" : "music.note")
                 .font(.system(size: 28)).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Nombres y orden de lo que ofrece YouTube: «Mix» inicia la radio, así que va primero y lo dice (FIX-390).
+struct ProviderPrincipalAction {
+    enum Kind: Int { case mix, play, shuffle, open }
+    let action: SearchActionRecord
+    let kind: Kind
+
+    init(_ action: SearchActionRecord) {
+        self.action = action
+        let title = action.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let playlist = action.playlistId ?? ""
+        if ["mix", "radio"].contains(title) || playlist.hasPrefix("RDEM") { kind = .mix }
+        else if ["shuffle", "aleatorio"].contains(title) || playlist.hasPrefix("RDAO") { kind = .shuffle }
+        else { kind = action.videoId != nil || action.playlistId != nil ? .play : .open }
+    }
+
+    var title: String {
+        switch kind {
+        case .mix: L10n.text("detail.artist.startMix")
+        case .shuffle: L10n.text("player.shuffle")
+        case .play, .open: ProviderText.label(action.title)
+        }
+    }
+
+    var symbol: String? {
+        switch kind {
+        case .mix: "dot.radiowaves.left.and.right"
+        case .play: "play.fill"
+        case .shuffle: "shuffle"
+        case .open: nil
+        }
+    }
+
+    /// Conserva el orden del proveedor entre acciones del mismo tipo.
+    static func ordered(_ actions: [SearchActionRecord]) -> [ProviderPrincipalAction] {
+        actions.map(ProviderPrincipalAction.init).enumerated()
+            .sorted { ($0.element.kind.rawValue, $0.offset) < ($1.element.kind.rawValue, $1.offset) }
+            .map(\.element)
     }
 }
 

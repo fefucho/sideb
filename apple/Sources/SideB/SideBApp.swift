@@ -189,8 +189,8 @@ struct WindowRootView: View {
     @State private var searchViewModel = SearchViewModel()
     @State private var exploreViewModel = ExploreViewModel()
     @State private var isCreatePlaylistPresented = false
-    @State private var pendingPlaylistVideoId: String?
-    @State private var playlistCreationError: String?
+    /// «Agregar a una lista nueva»: la canción empieza elegida.
+    @State private var pendingPlaylistSong: SongItemRecord?
     @State private var menuContext = AppMenuContext()
     @State private var collectionBackground = CollectionBackgroundController()
     @State private var gesturePresentation = WindowGesturePresentation()
@@ -320,12 +320,6 @@ struct WindowRootView: View {
     private func sendNavigationSearchCommand(_ kind: QuickSearchCommand.Kind) {
         guard isNavigationSearchExpanded else { return }
         navigationSearchCommands.commands.send(kind)
-    }
-
-    private var playlistCreationErrorBinding: Binding<Bool> {
-        Binding<Bool>(get: { playlistCreationError != nil }, set: { presented in
-            if !presented { playlistCreationError = nil }
-        })
     }
 
     private func restoreSpotlightFocus() {
@@ -820,34 +814,17 @@ struct WindowRootView: View {
         .compatScrollEdgesHidden()
         .toolbarBackground(.hidden, for: .windowToolbar)
         .ignoresSafeArea(.container, edges: .top)
-        .sheet(isPresented: $isCreatePlaylistPresented) {
-            PlaylistEditorSheet(core: rustCore, playlist: nil) { id in
-                let videoId = pendingPlaylistVideoId
-                pendingPlaylistVideoId = nil
+        .sheet(isPresented: $isCreatePlaylistPresented, onDismiss: { pendingPlaylistSong = nil }) { [pendingPlaylistSong] in
+            PlaylistCreatorSheet(core: rustCore, player: playerViewModel, song: pendingPlaylistSong) { id in
                 router.navigate(to: .playlist(browseId: id))
-                if let videoId {
-                    Task {
-                        do {
-                            try await rustCore.addToPlaylist(playlistId: id, videoId: videoId)
-                            NotificationCenter.default.post(name: .sideBPlaylistsChanged, object: nil)
-                        } catch {
-                            playlistCreationError = error.localizedDescription
-                        }
-                    }
-                }
             }
-        }
-        .alert(L10n.text("app.addSongError"), isPresented: playlistCreationErrorBinding) {
-            Button(L10n.text("app.accept"), role: .cancel) { playlistCreationError = nil }
-        } message: {
-            Text(playlistCreationError ?? "")
         }
         .onReceive(NotificationCenter.default.publisher(for: .sideBRequestCreatePlaylist)) { notification in
             guard accountViewModel.isLoggedIn else {
                 showLoginSheet = true
                 return
             }
-            pendingPlaylistVideoId = notification.userInfo?["videoId"] as? String
+            pendingPlaylistSong = notification.userInfo?["song"] as? SongItemRecord
             isCreatePlaylistPresented = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .sideBPlaylistsChanged)) { _ in

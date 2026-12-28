@@ -324,11 +324,12 @@ private final class ArtistProfileHorizontalScroll: NSScrollView, HorizontalNavig
         self.makeCard = makeCard
         self.onMore = onMore
         self.offsetChanged = offsetChanged
-        title.stringValue = section.title
+        let heading = L10n.providerHeading(section.title)
+        title.stringValue = heading
         more.title = L10n.text("detail.viewAll")
-        more.setAccessibilityLabel(L10n.text("detail.viewAllSection", args: [section.title]))
+        more.setAccessibilityLabel(L10n.text("detail.viewAllSection", args: [heading]))
         more.isHidden = section.moreBrowseId?.isEmpty != false
-        collection.setAccessibilityLabel(section.title)
+        collection.setAccessibilityLabel(heading)
         pendingOffset = offset
         collection.reloadData()
         needsLayout = true

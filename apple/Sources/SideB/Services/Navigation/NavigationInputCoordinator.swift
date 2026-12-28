@@ -418,7 +418,7 @@ extension PageDestination {
         case .search(let query): return query.flatMap { $0.isEmpty ? nil : L10n.text("destination.searchQuery", args: [$0]) } ?? L10n.text("destination.search")
         case .album: return L10n.text("destination.album")
         case .artist: return L10n.text("destination.artist")
-        case .catalog(_, _, let title): return title
+        case .catalog(_, _, let title): return L10n.providerHeading(title)
         case .playlist(let id): return PlaylistCatalog.shared.cached(id: id)?.title ?? L10n.text("destination.playlist")
         case .library: return L10n.text("destination.library")
         case .history: return L10n.text("destination.history")

@@ -9,13 +9,24 @@ private final class PlayerTitleActionField: NativeTrackActionField, NativeFeatur
     func featuredLayoutDidChange() { layoutChanged?() }
 }
 
-/// The cycle is independent of playback progress and preserves elapsed time while paused.
+/// One pass: wait, travel, hold the end and come back to the start, where the title rests.
+/// It is independent of playback progress and preserves elapsed time while paused.
 struct PlayerTitleMotionCycle {
+    static let songWait = 4.0
+    static let hoverWait = 0.35
+    private static let hold = 1.8
+    private static let back = 0.7
+
     let overflow: CGFloat
+    var wait = Self.songWait
     var travelDuration: Double { max(3.5, Double(overflow) / 24) }
-    var duration: Double { 1 + travelDuration + 1.3 }
+    /// Until here the end of the title is in view.
+    var holdEnd: Double { wait + travelDuration + Self.hold }
+    var duration: Double { holdEnd + Self.back }
     func offset(at elapsed: Double) -> CGFloat {
-        -overflow * CGFloat(min(1, max(0, (elapsed - 1) / travelDuration)))
+        let travelled = min(1, max(0, (elapsed - wait) / travelDuration))
+        let returned = min(1, max(0, (elapsed - holdEnd) / Self.back))
+        return -overflow * CGFloat(travelled * (1 - returned * returned * (3 - 2 * returned)))
     }
 }
 
@@ -44,7 +55,12 @@ private final class PlayerTitleAnimation: NSAnimation {
     private var measuredViewportWidth: CGFloat = 0
     private(set) var elapsed: Double = 0
     private(set) var overflow: CGFloat = 0
-    var cycle: PlayerTitleMotionCycle { PlayerTitleMotionCycle(overflow: overflow) }
+    private var wait = PlayerTitleMotionCycle.songWait
+    /// Each song moves its title once; the pointer asks for another pass.
+    private(set) var hasPass = true
+    var cycle: PlayerTitleMotionCycle { PlayerTitleMotionCycle(overflow: overflow, wait: wait) }
+    /// While the pointer is over the title its end stays in view, so a credit there can be clicked.
+    private var goal: Double { hovering && elapsed <= cycle.holdEnd ? cycle.holdEnd : cycle.duration }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -108,7 +124,15 @@ private final class PlayerTitleAnimation: NSAnimation {
     }
     override func mouseEntered(with event: NSEvent) { setHovered(true) }
     override func mouseExited(with event: NSEvent) { setHovered(false) }
-    func setHovered(_ hovered: Bool) { hovering = hovered; refreshMotion() }
+    func setHovered(_ hovered: Bool) {
+        guard hovering != hovered else { return }
+        hovering = hovered
+        stopAnimation() // The goal changed; the pass goes on from the same position.
+        if hovered && (!hasPass || elapsed < cycle.wait) {
+            elapsed = 0; wait = PlayerTitleMotionCycle.hoverWait; hasPass = true
+        }
+        refreshMotion()
+    }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); refreshMotion() }
     override func viewDidHide() { super.viewDidHide(); refreshMotion() }
     override func viewDidUnhide() { super.viewDidUnhide(); refreshMotion() }
@@ -119,13 +143,13 @@ private final class PlayerTitleAnimation: NSAnimation {
         field.subviews.compactMap { $0 as? NativeFeaturedArtistButton }.contains { $0.isLinkFocused }
     }
     func refreshMotion() {
-        let shouldRun = enabled && !reduceMotion && overflow > 1 && active && !hovering && !hasFocus && menuDepth == 0
+        let shouldRun = hasPass && elapsed < goal && enabled && !reduceMotion && overflow > 1 && active && !hasFocus && menuDepth == 0
             && window?.isVisible == true && window?.occlusionState.contains(.visible) == true
             && !isHiddenOrHasHiddenAncestor && NSApp.isActive
-        guard shouldRun else { animation?.stop(); animation = nil; return }
+        guard shouldRun else { stopAnimation(); return }
         guard animation == nil else { return }
         let start = elapsed
-        let remaining = max(0.001, cycle.duration - start)
+        let remaining = max(0.001, goal - start)
         let next = PlayerTitleAnimation(duration: remaining, animationCurve: .linear)
         next.animationBlockingMode = .nonblocking
         next.delegate = self
@@ -141,13 +165,22 @@ private final class PlayerTitleAnimation: NSAnimation {
         MainActor.assumeIsolated {
             guard animation === self.animation else { return }
             self.animation = nil
-            elapsed = 0; showOffset(0)
-            refreshMotion()
+            finishRun()
         }
     }
-    private func resetCycle() {
-        animation?.stop(); animation = nil
+    /// Under the pointer the pass stops with the end in view; otherwise it is over and the title rests.
+    func finishRun() {
+        let reached = goal
+        advance(to: reached)
+        guard reached == cycle.duration else { return }
+        hasPass = false
         elapsed = 0; showOffset(0)
+    }
+    private func stopAnimation() { animation?.stop(); animation = nil }
+    private func resetCycle() {
+        stopAnimation()
+        elapsed = 0; wait = PlayerTitleMotionCycle.songWait; hasPass = true
+        showOffset(0)
     }
     func advance(to elapsed: Double) {
         self.elapsed = elapsed

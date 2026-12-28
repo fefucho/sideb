@@ -209,6 +209,16 @@ import SideBCore
         #expect(!hidden.entries.contains { $0.card?.kind == "video" || $0.song?.isVideo == true })
     }
 
+    @Test func aSearchThatResemblesNothingHasNoTopResultAndInvisibleTitlesAreDropped() {
+        let result = make("qzxwvkjq zzxq", remote: [completion("c1", "qzxwvkjq")], page: videoFirstPage())
+        #expect(!result.sections.contains { $0.id == "top" })
+        #expect(result.sections.first { $0.id == "group:videos" }?.entries.first?.card?.title == "El Tesoro",
+                "the same rows stay, without being announced as the best one")
+        let invisible = make("kend", remote: [media("blank", card("song", "blank", "\u{3164}")), media("s1", card("song", "s1"))])
+        #expect(!invisible.entries.contains { $0.id == "blank" })
+        #expect(invisible.entries.contains { $0.id == "s1" })
+    }
+
     @Test func withoutAMediaSuggestionTheFullSearchStillProvidesTheTopResult() {
         let result = make("el mató a un pol", remote: [completion("c1", "el mató a un policía motorizado")], page: videoFirstPage())
         #expect(result.sections.first?.entries.first?.card?.title == "El Tesoro")

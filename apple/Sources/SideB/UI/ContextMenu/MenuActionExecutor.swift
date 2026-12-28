@@ -75,7 +75,7 @@ final class MenuActionExecutor {
                 NotificationCenter.default.post(
                     name: .sideBRequestCreatePlaylist,
                     object: nil,
-                    userInfo: ["videoId": song.videoId]
+                    userInfo: ["song": song]
                 )
             }
         case .toggleSubscription(let subscribed):

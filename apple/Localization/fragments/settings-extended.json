@@ -28,12 +28,12 @@
     "en": "Sidebar, backgrounds and animated artwork."
   },
   "settings.subtitle.visualProviders": {
-    "es": "Letras sincronizadas, créditos y material visual de proveedores externos.",
-    "en": "Synced lyrics, credits and visuals from external providers."
+    "es": "Material visual de proveedores externos, como los videos de Canvas.",
+    "en": "Visuals from external providers, such as Canvas videos."
   },
   "settings.subtitle.homeFeed": {
-    "es": "Elegí y ordená las fuentes y categorías que aparecen en Inicio.",
-    "en": "Choose and order the sources and categories shown on Home."
+    "es": "Elegí qué muestran los destacados y qué estantes aparecen en Inicio.",
+    "en": "Choose what featured cards show and which shelves appear on Home."
   },
   "settings.subtitle.account": {
     "es": "Tu sesión y privacidad.",
@@ -84,8 +84,8 @@
     "en": "Privacy"
   },
   "settings.group.sources": {
-    "es": "Fuentes de recomendación",
-    "en": "Recommendation Sources"
+    "es": "Fuentes de los destacados",
+    "en": "Featured sources"
   },
   "settings.group.storageOverview": {
     "es": "Uso en disco",
@@ -188,8 +188,8 @@
     "en": "Turn off to listen and search without recording activity in your history."
   },
   "settings.privacy.footer": {
-    "es": "Side B se conecta directamente a los servidores de streaming. Ningún dato de navegación ni credencial se envía a servidores de terceros.",
-    "en": "Side B connects directly to streaming endpoints. No telemetry or credentials are sent to third parties."
+    "es": "Tu sesión de YouTube Music queda en esta Mac. Side B no la comparte con otros servicios ni envía estadísticas de uso.",
+    "en": "Your YouTube Music session stays on this Mac. Side B does not share it with other services or send usage statistics."
   },
   "settings.privacy.sessionStorage": {
     "es": "Almacenamiento de sesión",

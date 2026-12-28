@@ -22,10 +22,6 @@
 	<string>Sign Out</string>
 	<key>account.user</key>
 	<string>User</string>
-	<key>app.accept</key>
-	<string>OK</string>
-	<key>app.addSongError</key>
-	<string>Couldn’t add the song</string>
 	<key>app.audioOutput</key>
 	<string>Audio output / AirPlay</string>
 	<key>app.close</key>
@@ -188,6 +184,16 @@
 	<string>Preparing all songs…</string>
 	<key>detail.collection.save</key>
 	<string>Save</string>
+	<key>detail.count.available</key>
+	<string>%@ of %@ songs available</string>
+	<key>detail.count.loaded</key>
+	<string>%@ songs loaded</string>
+	<key>detail.count.matches</key>
+	<string>%@ of %@ songs</string>
+	<key>detail.count.matches_partial</key>
+	<string>%@ of %@+ songs</string>
+	<key>detail.count.songs</key>
+	<string>%@ songs</string>
 	<key>detail.description.readFullHint</key>
 	<string>Click to read the full description</string>
 	<key>detail.kind.album</key>
@@ -226,6 +232,56 @@
 	<string>Couldn’t load more songs: %@</string>
 	<key>detail.playlist.loadingMoreSongs</key>
 	<string>Loading more songs…</string>
+	<key>detail.playlistCreator.add</key>
+	<string>Add songs</string>
+	<key>detail.playlistCreator.addSong</key>
+	<string>Add %@</string>
+	<key>detail.playlistCreator.adding</key>
+	<string>Adding %@ of %@…</string>
+	<key>detail.playlistCreator.creating</key>
+	<string>Creating…</string>
+	<key>detail.playlistCreator.descriptionLength</key>
+	<string>The description can’t exceed 5,000 characters.</string>
+	<key>detail.playlistCreator.descriptionPlaceholder</key>
+	<string>Optional</string>
+	<key>detail.playlistCreator.empty</key>
+	<string>The songs you pick show up here. You can also create it empty.</string>
+	<key>detail.playlistCreator.invalidCharacters</key>
+	<string>The name can’t contain &lt; or &gt;.</string>
+	<key>detail.playlistCreator.liked</key>
+	<string>Liked</string>
+	<key>detail.playlistCreator.nameLength</key>
+	<string>The name must contain between 1 and 150 characters.</string>
+	<key>detail.playlistCreator.namePlaceholder</key>
+	<string>Give it a name</string>
+	<key>detail.playlistCreator.noResults</key>
+	<string>No songs found for “%@”.</string>
+	<key>detail.playlistCreator.noSongs</key>
+	<string>No songs</string>
+	<key>detail.playlistCreator.noSuggestions</key>
+	<string>Search for a song to add it.</string>
+	<key>detail.playlistCreator.open</key>
+	<string>Open playlist</string>
+	<key>detail.playlistCreator.partialBody</key>
+	<string>“%@” is already in your library. These songs couldn’t be added:</string>
+	<key>detail.playlistCreator.partialTitle</key>
+	<string>The playlist was created, but some songs are missing</string>
+	<key>detail.playlistCreator.playing</key>
+	<string>Playing</string>
+	<key>detail.playlistCreator.privateHint</key>
+	<string>Only you</string>
+	<key>detail.playlistCreator.publicHint</key>
+	<string>Anyone can find it</string>
+	<key>detail.playlistCreator.recent</key>
+	<string>Recently played</string>
+	<key>detail.playlistCreator.removeSong</key>
+	<string>Remove %@</string>
+	<key>detail.playlistCreator.search</key>
+	<string>Search by song or artist</string>
+	<key>detail.playlistCreator.searchFailed</key>
+	<string>Couldn’t search. Try again.</string>
+	<key>detail.playlistCreator.unlistedHint</key>
+	<string>Only people with the link</string>
 	<key>detail.playlistEditor.createTitle</key>
 	<string>New playlist</string>
 	<key>detail.playlistEditor.description</key>
@@ -242,6 +298,16 @@
 	<string>Unlisted</string>
 	<key>detail.playlistEditor.visibility</key>
 	<string>Visibility</string>
+	<key>detail.releases.name</key>
+	<string>Name</string>
+	<key>detail.releases.newest</key>
+	<string>Newest</string>
+	<key>detail.releases.oldest</key>
+	<string>Oldest</string>
+	<key>detail.releases.order</key>
+	<string>Sort releases</string>
+	<key>detail.releases.viewArtist</key>
+	<string>Go to artist</string>
 	<key>detail.search.clear</key>
 	<string>Clear search</string>
 	<key>detail.search.songs</key>
@@ -480,10 +546,6 @@
 	<string>See all</string>
 	<key>explore.see_all_named</key>
 	<string>See all: %@</string>
-	<key>explore.shortcut.global_region</key>
-	<string>Global and your region</string>
-	<key>explore.shortcut.new_arrivals</key>
-	<string>Just released</string>
 	<key>explore.subtitle.category_fallback</key>
 	<string>Find something new to listen to.</string>
 	<key>explore.subtitle.chart_country</key>
@@ -1103,12 +1165,24 @@ History: %@</string>
 	<string>Sign in to see your library</string>
 	<key>library.new_playlist</key>
 	<string>New playlist</string>
+	<key>library.no_match.albums</key>
+	<string>We couldn’t find “%@” in your albums</string>
+	<key>library.no_match.all</key>
+	<string>We couldn’t find “%@” in your library</string>
+	<key>library.no_match.artists</key>
+	<string>We couldn’t find “%@” in your artists</string>
+	<key>library.no_match.playlists</key>
+	<string>We couldn’t find “%@” in your playlists</string>
+	<key>library.no_match.songs</key>
+	<string>We couldn’t find “%@” in your songs</string>
 	<key>library.open_card</key>
 	<string>Open %@</string>
 	<key>library.pin</key>
 	<string>Pin %@</string>
 	<key>library.pin.down</key>
 	<string>Move %@ down</string>
+	<key>library.pin.options</key>
+	<string>Pinned options for %@</string>
 	<key>library.pin.up</key>
 	<string>Move %@ up</string>
 	<key>library.pinned</key>
@@ -1119,6 +1193,8 @@ History: %@</string>
 	<string>Try again</string>
 	<key>library.search.cancel</key>
 	<string>Cancel</string>
+	<key>library.search.clear</key>
+	<string>Clear search</string>
 	<key>library.search.collections</key>
 	<string>Filters collections available from the provider.</string>
 	<key>library.search.complete</key>
@@ -1137,6 +1213,8 @@ History: %@</string>
 	<string>%@ pages searched</string>
 	<key>library.search.rest</key>
 	<string>Search remaining songs</string>
+	<key>library.search.youtube</key>
+	<string>Search YouTube Music</string>
 	<key>library.see_all</key>
 	<string>See all</string>
 	<key>library.sort.artist</key>
@@ -1288,7 +1366,9 @@ History: %@</string>
 	<key>lyrics.sources.preferWordsHint</key>
 	<string>Keep checking lower sources when an earlier one only has line-level sync.</string>
 	<key>lyrics.sources.reset</key>
-	<string>Reset order</string>
+	<string>Reset sources</string>
+	<key>lyrics.sources.resetHint</key>
+	<string>Goes back to the initial order and turns them all on.</string>
 	<key>lyrics.sources.title</key>
 	<string>Lyrics sources</string>
 	<key>menu.accept</key>
@@ -1753,10 +1833,14 @@ History: %@</string>
 	<string>Videos</string>
 	<key>search.full_discography</key>
 	<string>View full discography</string>
+	<key>search.kind.artist</key>
+	<string>Artist</string>
 	<key>search.loading.catalog</key>
 	<string>Searching the catalog…</string>
 	<key>search.loading.quick</key>
 	<string>Finding quick results…</string>
+	<key>search.no_clear_matches</key>
+	<string>Nothing clearly matches “%@”. This is what YouTube Music returned.</string>
 	<key>search.open_card</key>
 	<string>Open %@</string>
 	<key>search.open_detail</key>
@@ -1850,11 +1934,11 @@ History: %@</string>
 	<key>settings.autoplay.hint</key>
 	<string>Continue with similar songs when the current queue ends. Manually started radios always continue.</string>
 	<key>settings.categories</key>
-	<string>Home categories</string>
+	<string>Home shelves</string>
 	<key>settings.categoriesHint</key>
-	<string>Hiding a shelf still lets its source contribute featured collections.</string>
+	<string>The rows below: which ones show and in what order. Hiding one does not remove it from featured.</string>
 	<key>settings.categoriesLoading</key>
-	<string>Categories will appear when Home loads.</string>
+	<string>Shelves will appear when Home loads.</string>
 	<key>settings.category.account</key>
 	<string>Account</string>
 	<key>settings.category.appearance</key>
@@ -1902,9 +1986,9 @@ History: %@</string>
 	<key>settings.exponentialVolume.hint</key>
 	<string>Attenuates low volumes by up to 30 dB to fine-tune loud outputs. The percentage, mute and maximum are unchanged.</string>
 	<key>settings.featured</key>
-	<string>Featured</string>
+	<string>Featured on Home</string>
 	<key>settings.featuredKind</key>
-	<string>Home recommendation type</string>
+	<string>What the large cards at the top show</string>
 	<key>settings.fullscreenBackdrop</key>
 	<string>Fullscreen background</string>
 	<key>settings.fullscreenBackdrop.hint</key>
@@ -1924,7 +2008,7 @@ History: %@</string>
 	<key>settings.group.privacy</key>
 	<string>Privacy</string>
 	<key>settings.group.sources</key>
-	<string>Recommendation Sources</string>
+	<string>Featured sources</string>
 	<key>settings.group.startup</key>
 	<string>Startup</string>
 	<key>settings.group.storageOverview</key>
@@ -1961,6 +2045,12 @@ History: %@</string>
 	<string>Mode</string>
 	<key>settings.lyrics.mode.hint</key>
 	<string>How lyrics open for each song.</string>
+	<key>settings.lyrics.reset</key>
+	<string>Reset</string>
+	<key>settings.lyrics.resetAppearance</key>
+	<string>Reset lyrics appearance</string>
+	<key>settings.lyrics.resetAppearance.hint</key>
+	<string>Goes back to the initial values of this group. Sources stay as they are.</string>
 	<key>settings.lyrics.romanization</key>
 	<string>Show romanization</string>
 	<key>settings.lyrics.romanization.hint</key>
@@ -1976,7 +2066,7 @@ History: %@</string>
 	<key>settings.lyrics.wordMotion.hint</key>
 	<string>Lights up each word as it is sung when the source allows it.</string>
 	<key>settings.noCategories</key>
-	<string>No categories match that name.</string>
+	<string>No shelves match that name.</string>
 	<key>settings.normalizeVolume</key>
 	<string>Normalize volume</string>
 	<key>settings.normalizeVolume.hint</key>
@@ -1997,12 +2087,36 @@ History: %@</string>
 	<string>Prevent duplicates when enqueueing</string>
 	<key>settings.preventDuplicates.hint</key>
 	<string>Skips songs that are already in the queue when adding new tracks.</string>
+	<key>settings.privacy.artwork</key>
+	<string>Animated artwork</string>
+	<key>settings.privacy.artwork.detail</key>
+	<string>Apple Music</string>
 	<key>settings.privacy.cacheIdentity</key>
 	<string>Cache identifier</string>
 	<key>settings.privacy.footer</key>
-	<string>Side B connects directly to streaming endpoints. No telemetry or credentials are sent to third parties.</string>
+	<string>Your YouTube Music session stays on this Mac. Side B does not share it with other services or send usage statistics.</string>
+	<key>settings.privacy.genius</key>
+	<string>About and meaning</string>
+	<key>settings.privacy.genius.detail</key>
+	<string>Genius</string>
+	<key>settings.privacy.github</key>
+	<string>Updates</string>
+	<key>settings.privacy.github.detail</key>
+	<string>GitHub, with nothing about what you play</string>
+	<key>settings.privacy.lyrics</key>
+	<string>Lyrics</string>
+	<key>settings.privacy.lyrics.detail</key>
+	<string>The sources you have turned on in Lyrics</string>
+	<key>settings.privacy.services</key>
+	<string>To add what YouTube Music doesn't have, it asks other services using song details: title, artist, album, length or video.</string>
+	<key>settings.privacy.servicesTitle</key>
+	<string>What Side B asks elsewhere</string>
 	<key>settings.privacy.sessionStorage</key>
 	<string>Session storage</string>
+	<key>settings.privacy.spotify</key>
+	<string>Videos and Jam</string>
+	<key>settings.privacy.spotify.detail</key>
+	<string>Spotify, only if you connect your Spotify account</string>
 	<key>settings.resetSkipped</key>
 	<string>Reset</string>
 	<key>settings.restoreOrder</key>
@@ -2022,9 +2136,9 @@ History: %@</string>
 	<key>settings.search.showVideos.hint</key>
 	<string>Turn this off to hide videos in search results and suggestions. Songs, artists, albums, and playlists still appear.</string>
 	<key>settings.searchCategory</key>
-	<string>Search categories</string>
+	<string>Search shelves</string>
 	<key>settings.searchCategoryAX</key>
-	<string>Search Home categories</string>
+	<string>Search Home shelves</string>
 	<key>settings.searchPlaceholder</key>
 	<string>Search settings...</string>
 	<key>settings.section.account</key>
@@ -2036,7 +2150,7 @@ History: %@</string>
 	<key>settings.shortcuts.searchSettings</key>
 	<string>Search Settings</string>
 	<key>settings.showAll</key>
-	<string>Show all categories</string>
+	<string>Show all shelves</string>
 	<key>settings.sidebarBottomContent.cardTitle</key>
 	<string>Sidebar Player</string>
 	<key>settings.sidebarBottomContent.hint</key>
@@ -2076,7 +2190,7 @@ History: %@</string>
 	<key>settings.source.recommendedAlbums</key>
 	<string>Recommended for you</string>
 	<key>settings.sourcesHint</key>
-	<string>Sources are used from top to bottom, up to six pages.</string>
+	<string>The large cards are filled from these sources, starting with the first one, up to six pages.</string>
 	<key>settings.stickyShuffle</key>
 	<string>Keep shuffle across sessions and queues</string>
 	<key>settings.stickyShuffle.hint</key>
@@ -2126,9 +2240,9 @@ History: %@</string>
 	<key>settings.subtitle.general</key>
 	<string>Interface language, startup, search and updates.</string>
 	<key>settings.subtitle.homeFeed</key>
-	<string>Choose and order the sources and categories shown on Home.</string>
+	<string>Choose what featured cards show and which shelves appear on Home.</string>
 	<key>settings.subtitle.lyrics</key>
-	<string>Mode, size, translation, romanization and preferred source.</string>
+	<string>Mode, size, translation, romanization and sources.</string>
 	<key>settings.subtitle.playback</key>
 	<string>Playback queue, audio and sidebar content.</string>
 	<key>settings.subtitle.shortcuts</key>
@@ -2136,7 +2250,7 @@ History: %@</string>
 	<key>settings.subtitle.storage</key>
 	<string>Disk usage, local caches and data folder.</string>
 	<key>settings.subtitle.visualProviders</key>
-	<string>Synced lyrics, credits and visuals from external providers.</string>
+	<string>Visuals from external providers, such as Canvas videos.</string>
 	<key>settings.title</key>
 	<string>Settings</string>
 	<key>settings.up</key>
@@ -2296,9 +2410,15 @@ History: %@</string>
 	<key>visualProvider.reconnect</key>
 	<string>Reconnect…</string>
 	<key>visualProvider.remove</key>
-	<string>Uninstall and delete token</string>
+	<string>Uninstall…</string>
+	<key>visualProvider.removeAction</key>
+	<string>Uninstall</string>
+	<key>visualProvider.removeConfirm</key>
+	<string>Uninstall %@?</string>
+	<key>visualProvider.removeDeletesToken</key>
+	<string>The access saved on this Mac is deleted too.</string>
 	<key>visualProvider.removeKeepsSession</key>
-	<string>Uninstall (keeps the Spotify session)</string>
+	<string>Your Spotify session is kept: Jam still uses it.</string>
 	<key>visualProvider.saveToken</key>
 	<string>Save token in Keychain</string>
 	<key>visualProvider.signIn</key>

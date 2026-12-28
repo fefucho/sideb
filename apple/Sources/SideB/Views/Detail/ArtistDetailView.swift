@@ -126,13 +126,13 @@ struct ArtistDetailView: View {
 
                 HStack(spacing: 8) {
                     if let subs = artist.subscribers, !subs.isEmpty {
-                        Text(subs)
+                        Text(ProviderText.line(subs))
                     }
                     if let listeners = artist.monthlyListeners, !listeners.isEmpty {
                         if artist.subscribers != nil {
                             Text("•")
                         }
-                        Text(listeners)
+                        Text(ProviderText.line(listeners))
                     }
                 }
                 .font(.system(size: 13, weight: .medium))
@@ -426,7 +426,7 @@ struct ArtistDetailView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let subtitle = card.subtitle {
-                        ContentRatedMetadata(rating: card.contentRating, fontSize: 11) { Text(subtitle) }
+                        ContentRatedMetadata(rating: card.contentRating, fontSize: 11) { Text(ProviderText.line(subtitle)) }
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)

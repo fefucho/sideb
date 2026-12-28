@@ -150,6 +150,8 @@ struct ExperimentalLyricsMaskStop: Equatable, Sendable {
 @MainActor @Observable
 final class LyricsPresentationSettings {
     var fontSize: CGFloat = ExperimentalLyricsStyle.defaultFontSize
+    /// Off for the small sample, whose size already belongs to its card.
+    var fitsPanel = true
     var mode = ExperimentalLyricsMode.karaoke
     var followState = ExperimentalLyricsFollowState() {
         didSet {
@@ -183,6 +185,10 @@ final class LyricsPresentationSettings {
         }
     }
     private var playbackIdentity: UUID?
+
+    func fontSize(in panel: CGSize) -> CGFloat {
+        fitsPanel ? LyricsLayoutMetrics.fittedFontSize(preferred: fontSize, panel: panel) : fontSize
+    }
 
     func activate(_ identity: UUID) {
         let isNewIdentity = playbackIdentity != identity
@@ -264,6 +270,10 @@ struct LyricsContextPresentation: ViewModifier {
             .animation(reduceMotion ? nil : .easeOut(duration: ExperimentalLyricsStyle.focusTransitionDuration), value: distance)
             .animation(nil, value: isFollowing)
     }
+}
+
+extension UnitPoint {
+    static let activeLyric = UnitPoint(x: 0.5, y: LyricsLayoutMetrics.activeLinePosition)
 }
 
 struct LyricsViewportMask: View {

@@ -16,12 +16,18 @@ struct ArtistCatalogView: View {
     @State private var cards: [BrowseCardRecord] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var order = ArtistCatalogView.rememberedOrder
+    /// Se conserva mientras la app está abierta: volver de un álbum encuentra la página como estaba.
+    @MainActor private static var rememberedOrder = ArtistReleases.Order.newest
+
+    private var artistId: String? { ArtistReleases.artistId(catalog: browseId) }
+    private var canOrder: Bool { artistId != nil && ArtistReleases.canOrder(cards) }
 
     var body: some View {
+        let displayed = canOrder ? ArtistReleases.ordered(cards, by: order) : cards
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(title)
-                    .font(.system(size: 28, weight: .bold))
+                heading
 
                 if isLoading {
                     ProgressView(L10n.text("common.loading"))
@@ -41,13 +47,13 @@ struct ArtistCatalogView: View {
                         .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 18)], alignment: .leading, spacing: 24) {
-                        ForEach(cards, id: \.id) { card in
+                        ForEach(displayed, id: \.id) { card in
                             CatalogCardView(
                                 card: card,
                                 rustCore: rustCore,
                                 playerViewModel: playerViewModel,
                                 router: router,
-                                artistBrowseId: browseId
+                                artistBrowseId: artistId ?? browseId
                             )
                         }
                     }
@@ -58,6 +64,49 @@ struct ArtistCatalogView: View {
             .padding(.bottom, 120)
         }
         .task(id: "\(browseId)|\(params ?? "")") { await load() }
+    }
+
+    private var heading: some View {
+        HStack(alignment: .bottom, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let artistId, let router {
+                    let name = ArtistNameDirectory.name(for: artistId)
+                    Button(name ?? L10n.text("detail.releases.viewArtist")) { router.navigate(to: .artist(browseId: artistId)) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .help(name.map { L10n.text("detail.artist.viewNamed", args: [$0]) } ?? L10n.text("detail.releases.viewArtist"))
+                }
+                Text(L10n.providerHeading(title))
+                    .font(.system(size: 28, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 0)
+            if canOrder {
+                Menu {
+                    ForEach(ArtistReleases.Order.allCases) { option in
+                        Button {
+                            order = option
+                            Self.rememberedOrder = option
+                        } label: {
+                            if option == order { Label(option.title, systemImage: "checkmark") } else { Text(option.title) }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.up.arrow.down")
+                        Text(order.title)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                    }
+                    .sidebControlLabel()
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(L10n.text("detail.releases.order"))
+            }
+        }
     }
 
     private func load() async {
@@ -139,7 +188,7 @@ struct CatalogCardView: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let subtitle = card.subtitle {
-                    ContentRatedMetadata(rating: card.contentRating, fontSize: 11) { Text(subtitle) }
+                    ContentRatedMetadata(rating: card.contentRating, fontSize: 11) { Text(ProviderText.line(subtitle)) }
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
