@@ -4,9 +4,814 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-376** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-431** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-430"></a>
+
+### [FIX-430] [Apple] - Reproductor: duración y salto antes de cargar, letra que se adapta y título que se mueve una vez
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: barra de progreso, Letras y título de la canción.
+- Tipo / estado: port de cambios del rework de Windows, pedido por el usuario. Implementado, **sin compilar ni probar en Mac**.
+- Problema y causa: (1) una canción restaurada mostraba «—:—» y la barra no respondía hasta tocar Reproducir, porque la duración salía sólo del audio cargado. (2) La letra medía siempre lo elegido, así que en paneles angostos una frase ocupaba muchos renglones; la línea cantada iba al medio. (3) El título largo corría sin parar. (4) **Error propio de Mac encontrado al portar:** al abrir pantalla completa, un `onChange(initial: true)` pisaba el tamaño elegido en Configuración con el de fábrica, de modo que esa preferencia nunca se veía.
+- Solución y motivo: (1) mientras no hay audio vale la duración del catálogo. Mover la barra guarda el punto sin empezar a reproducir, y la canción arranca ahí. Se generalizó el mecanismo que ya tenía el toque sobre una letra (`pendingSeek`, antes `pendingLyricSeek`). Si se elige un punto mientras carga después de un Jam, gana sobre la posición guardada. (2) El tamaño elegido es el máximo: baja con el ancho y el alto hasta 20 pt, con la misma regla que Windows. La línea cantada queda al 28 % del alto en los dos visores de letra. La muestra chica del panel lateral conserva su tamaño. (3) Una pasada por canción después de 4 s y otra al pasar el mouse, y vuelve al inicio. Con el mouse encima queda a la vista el final, para poder tocar un artista invitado. (4) Pantalla completa usa el tamaño elegido.
+- Archivos: `apple/Sources/SideB/ViewModels/PlayerViewModel.swift`, `apple/Sources/SideB/Views/Components/NativePlayerTitleViewport.swift`, `apple/Sources/SideB/Views/Fullscreen/FullscreenNowPlayingView.swift`, `apple/Sources/SideB/Views/Fullscreen/Lyrics/{ExperimentalLyricsPanel,ExperimentalLyricsStyle,LyricsScrollCoordinator}.swift`.
+- Pruebas: casos nuevos o actualizados en `LyricSeekPlaybackTests`, `LyricsScrollCoordinatorTests` y `PlayerBarTitleMotionTests`, sin correr. `sync-localizations.mjs --portable --check` aprobado con 1.225 claves y análisis de sintaxis con tree-sitter sin errores nuevos en los archivos tocados.
+- Límites: **No se compiló ni se corrió ninguna prueba de Swift**: se escribió desde Windows, sin Xcode, y el usuario pidió no compilar. El análisis de sintaxis no detecta errores de tipos. Falta también verlo en una Mac. A diferencia de Windows, el título también hace su pasada con la reproducción en pausa.
+- Antecedentes: [FIX-399](#fix-399), [FIX-400](#fix-400), [FIX-404](#fix-404), [FIX-417](#fix-417), [FIX-372](#fix-372), [FIX-264](#fix-264).
+- Paridad: [PAR-074 y PAR-076](PARIDAD.md).
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); sin build.
+
+<a id="fix-429"></a>
+
+### [FIX-429] [Apple] - Configuración: qué servicios consulta, confirmación al desinstalar y nombres más claros
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: Configuración: Cuenta, Letras, Proveedores visuales, Feed de Inicio y buscador.
+- Tipo / estado: port de cambios del rework de Windows, pedido por el usuario. Implementado, **sin compilar ni probar en Mac**.
+- Problema y causa: «Privacidad» afirmaba que ningún dato se enviaba a terceros, y no es cierto: letras, Genius, portadas animadas, Spotify y actualizaciones consultan otros servicios. «Desinstalar y borrar token» actuaba sin preguntar. No había forma de volver atrás la apariencia de las letras, y «Restablecer orden» también activaba fuentes. El buscador no decía por qué aparecía un resultado. «Fuentes» y «Categorías» no explicaban qué cambiaba cada una en Inicio.
+- Solución y motivo: el texto dice lo que pasa con la sesión y un grupo nuevo nombra cada servicio y para qué se usa. Desinstalar pide confirmación y explica si la sesión de Spotify se conserva o si se borra el acceso guardado. Letras suma «Restablecer apariencia de las letras», aparte de «Restablecer fuentes». Las fuentes de letras pasan de Proveedores visuales a Letras, como en Windows. El buscador muestra el fragmento de la explicación que coincidió y ya no trae secciones sólo por su descripción. El Feed habla de «Destacados de Inicio» y «Estantes de Inicio».
+- Archivos: `apple/Sources/SideB/Views/Settings/{SettingsModalView,SettingsSearchIndex,LyricsSettings,LyricsSourcesSettings}.swift`, `apple/Sources/SideB/Views/Home/VisualProviderSettings.swift`, `apple/Localization/fragments/{parity-rework,settings-extended,infrastructure,lyrics-settings,lyrics-sources,visual-providers}.json` y `windows/src/lib/i18n/catalog.json` (regenerado).
+- Pruebas: casos nuevos en `SettingsModalTests`, sin correr. `sync-localizations.mjs --portable --check` aprobado con 1.225 claves y análisis de sintaxis con tree-sitter sin errores nuevos en los archivos tocados. En Windows, `i18n`, `settings-modal`, `jam-ui-presentation`, `play-count` y `provider-text` pasan (11/11) con el catálogo regenerado.
+- Límites: **No se compiló ni se corrió ninguna prueba de Swift**: se escribió desde Windows, sin Xcode, y el usuario pidió no compilar. El análisis de sintaxis no detecta errores de tipos. Falta también verlo en una Mac. Qué servicios se consultan se comprobó en el código, no mirando el tráfico.
+- Antecedentes: [FIX-407](#fix-407), [FIX-408](#fix-408), [FIX-409](#fix-409), [FIX-410](#fix-410), [FIX-411](#fix-411), [FIX-372](#fix-372).
+- Paridad: [PAR-075](PARIDAD.md). En Windows sólo cambia una etiqueta compartida del selector de destacados.
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); sin build.
+
+<a id="fix-428"></a>
+
+### [FIX-428] [Apple] - Listas nuevas con canciones, «Ver todo» por año y cantidad dicha una sola vez
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: creación de listas, página «Ver todo» de un artista y cabecera de álbum y lista.
+- Tipo / estado: port de cambios del rework de Windows, pedido por el usuario. Implementado, **sin compilar ni probar en Mac**.
+- Problema y causa: crear una lista era un formulario vacío: había que crearla y después buscar canciones aparte. «Ver todo» de un artista venía en el orden del proveedor y sin decir de quién era. La cabecera repetía la cantidad de canciones y mezclaba «canciones» en español con datos en inglés.
+- Solución y motivo: la ventana nueva muestra cómo va quedando la lista y permite sumar canciones de lo que suena, del historial, de Me gusta o de una búsqueda. Crear y agregar son pasos separados: si falla una canción, se nombra y se reintenta sólo esa. «Agregar a una lista nueva» entra con la canción ya elegida. «Ver todo» se ordena por año o por nombre y enlaza al artista. La cabecera dice la cantidad una vez, «98 de 100 canciones disponibles» cuando faltan y «5 de 96 canciones» al buscar.
+- Archivos: `apple/Sources/SideB/Models/{ArtistReleases,CollectionFacts,PlaylistDraft}.swift`, `apple/Sources/SideB/ViewModels/{PlaylistCreatorModel,ArtistDetailViewModel}.swift`, `apple/Sources/SideB/Views/Detail/{PlaylistCreatorSheet,PlaylistEditorSheet,ArtistCatalogView,AlbumDetailView,PlaylistDetailView}.swift`, `apple/Sources/SideB/SideBApp.swift`, `apple/Sources/SideB/UI/ContextMenu/MenuActionExecutor.swift`.
+- Pruebas: `CollectionDetailTests` nuevo, con los casos de Windows, sin correr. `sync-localizations.mjs --portable --check` aprobado con 1.225 claves y análisis de sintaxis con tree-sitter sin errores nuevos en los archivos tocados.
+- Límites: **No se compiló ni se corrió ninguna prueba de Swift**: se escribió desde Windows, sin Xcode, y el usuario pidió no compilar. El análisis de sintaxis no detecta errores de tipos. Falta también verlo en una Mac. Crear una lista con una cuenta real está sin probar en las dos plataformas.
+- Antecedentes: [FIX-386](#fix-386), [FIX-388](#fix-388), [FIX-389](#fix-389).
+- Paridad: [PAR-073](PARIDAD.md).
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); sin build.
+
+<a id="fix-427"></a>
+
+### [FIX-427] [Apple] - Textos del proveedor en español, búsqueda sin falsos aciertos y Biblioteca con salida
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: presentación de metadatos, Buscar, Biblioteca, barra lateral y Explorar.
+- Tipo / estado: port de cambios del rework de Windows, pedido por el usuario: «fijate q hay que pasar a macos que son los cambios reales y no arreglos de widnwos y hacelos tambien». Implementado, **sin compilar ni probar en Mac**.
+- Problema y causa: con la app en español quedaban en inglés los datos de YouTube Music («96 tracks», «Album», «Fans might also like»). Una búsqueda sin sentido mostraba igual un «Mejor resultado». Había filas cuyo título no se ve (U+3164) y un filtro sin nombre. En Biblioteca, una búsqueda sin coincidencias no ofrecía cómo seguir. En cuadrícula, la barra lateral cortaba la cantidad de canciones. Explorar repetía dos pestañas como tarjetas.
+- Solución y motivo: los textos se traducen sólo al mostrarse; identidad, orden y preferencias siguen usando el original, y los nombres propios no se tocan. Si nada de la página se parece a lo escrito, las filas quedan como lista común con un aviso. Las filas de título invisible no aparecen y el filtro sin nombre dice «Todo». Las acciones del mejor resultado dicen qué hacen y el mix va primero. Biblioteca dice dónde buscó y ofrece borrar la búsqueda o seguir en YouTube Music. El orden de los fijados pasó al menú. En cuadrícula queda sólo la cantidad. Explorar ya no repite las pestañas.
+- Archivos: `apple/Sources/SideB/Utilities/{ProviderText,ProviderTerms,Localization}.swift`, `apple/Sources/SideB/Views/Search/{SearchRelevance,ProviderSearchPageView,ProviderSearchPrincipalView,QuickSearchPresentation,QuickResultComponents,SearchFilterChips,SearchView}.swift`, `apple/Sources/SideB/Models/SearchPreferences.swift`, `apple/Sources/SideB/Views/Library/{LibraryView,LibraryCollectionViewport}.swift`, `apple/Sources/SideB/Views/{Sidebar/SidebarStyledContent,Explore/ExploreView,History/HistoryView,Home/HomeView,Home/HomeFeedCollectionView}.swift`, `apple/Sources/SideB/Views/Detail/{ArtistDetailView,ArtistProfileViewport}.swift`, `apple/Sources/SideB/Views/Fullscreen/{GeniusPanelView,Recommended/RecommendedContentView}.swift`.
+- Pruebas: `ProviderTextTests` y `SearchRelevanceTests` nuevos, con los casos de Windows, y un caso en `QuickSearchPresentationTests`, sin correr. `sync-localizations.mjs --portable --check` aprobado con 1.225 claves y análisis de sintaxis con tree-sitter sin errores nuevos en los archivos tocados.
+- Límites: **No se compiló ni se corrió ninguna prueba de Swift**: se escribió desde Windows, sin Xcode, y el usuario pidió no compilar. El análisis de sintaxis no detecta errores de tipos. Falta también verlo en una Mac.
+- Antecedentes: [FIX-379](#fix-379), [FIX-382](#fix-382), [FIX-383](#fix-383), [FIX-391](#fix-391), [FIX-392](#fix-392), [FIX-394](#fix-394), [FIX-405](#fix-405), [FIX-416](#fix-416).
+- Paridad: [PAR-071, PAR-072 y PAR-073](PARIDAD.md).
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); sin build.
+
+<a id="fix-426"></a>
+
+### [FIX-426] [Windows] - Pantalla completa: el fondo pasa por detrás de la barra lateral y ya no se pliega sola
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: pantalla completa del reproductor, su fondo y la barra lateral.
+- Tipo / estado: corrección pedida por el usuario tras probar `build-0013`: «no se ve el color de fondo como hay un solido atras de la sidebar, no me gusta la sidebar chiquita cuando la ventana es muy chica y se pone el fullscreen, eso sacalo». Implementada; **sin compilar, por pedido del usuario**.
+- Problema y causa: (1) la pantalla completa empezaba donde termina la columna de la barra lateral. Con la barra «Flotante» quedaba a la vista el fondo liso de la ventana alrededor y detrás del panel. Inicio ya extendía su fondo por debajo con `--sidebar-bleed`; pantalla completa no. (2) FIX-397 plegaba la barra a íconos en pantalla completa con menos de 1200 px de ventana, para darle lugar a la portada (FUL-06).
+- Solución y motivo: (1) la pantalla completa ocupa también esa columna cuando la barra es flotante, y el contenido se corre con un margen igual, así nada queda tapado. Con la barra fija no cambia. (2) Se quitó el plegado automático en pantalla completa: la barra queda como la dejó el usuario. Sigue plegándose sólo cuando el reproductor lateral no dejaría 480 px a la página.
+- Archivos: `windows/src/lib/components/fullscreen/{FullscreenNowPlaying,FullscreenBackdrop}.svelte`, `windows/src/lib/player/playbackPresentation.ts`, `windows/src/lib/navigation/presentation.ts`, `windows/src/routes/+page.svelte`.
+- Pruebas: 52/52 de `playback-presentation`, `playback-sidebar-wiring`, `top-navigation`, `sidebar-appearance`, `genius`, `liquid-glass` y `recommendations-viewport`; `svelte-check` sin errores ni avisos. Capturas en el banco de Edge a 960×640 y 1100×720 con barra flotante (con y sin Liquid Glass), en íconos y fija.
+- Límites: no se corrió la suite completa después del cambio ni se vio en la app instalada. Con la barra abierta en la ventana mínima la portada vuelve a medir unos 250 px: es la contrapartida del pedido.
+- Antecedentes: [FIX-397](#fix-397), cuyo plegado en pantalla completa se quita; [FIX-325](#fix-325).
+- Paridad: no aplica a Mac: no pliega la barra lateral y la columna es la nativa del sistema.
+- Plan / build: sin build todavía.
+
+<a id="fix-425"></a>
+
+### [FIX-425] [Windows] - Liquid Glass en el resto de los botones, menús y ventanas
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: Liquid Glass en controles comunes, menús, ventanas, avisos y botones sobre portadas.
+- Tipo / estado: ampliación pedida por el usuario antes de compilar FIX-424: «primero fijate de poner el resto de botones con liquid glass tambien los que lo necesiten y eso hace q se vea com en macos». Implementada; **compilada en `build-0013`, falta la opinión del usuario**. Con la opción apagada no cambia nada.
+- Problema y causa: el vidrio estaba sólo en la barra, la navegación, el campo de búsqueda y la barra lateral. Los demás botones, los menús y las ventanas seguían con el fondo gris liso o el acrílico, y al lado del vidrio parecían de otra app.
+- Solución y motivo: dos niveles, como en macOS. (1) **Lente real** en lo que flota sobre contenido: menús y submenús, listas de opciones, menú de cuenta, volumen, panel, avisos e invitación de Jam, avisos de la barra, Configuración, diálogos, actualización, búsqueda flotante, vista previa de búsqueda, opciones de pantalla completa, anotaciones de Genius, flechas sobre portadas, y los botones ▶ y «…» de las tapas. Las superficies grandes usan una forma nueva, `sheet`, más esmerilada y con poco color para que el texto se lea. (2) **Sólo cuerpo y borde en CSS** en los botones, chips, campos y selectores que están sobre la página lisa, donde una lente no tendría nada que deformar: se ven de la misma familia sin costo de placa de video. El botón elegido o principal conserva el color de acento. Los botones de las tapas comparten un filtro por tamaño en vez de crear uno cada uno. Todo responde al panel «Ajustar».
+- Detalle técnico: un `backdrop-filter` en un nodo recorta y reubica a sus hijos `position: fixed`; por eso las ventanas con menús adentro usan `data-glass-under`, que dibuja la lente en una capa de abajo.
+- Archivos: `windows/src/lib/glass/{lens,liquidGlass,tuning}.ts`, `windows/src/lib/styles/{glass,motion}.css`, `windows/src/routes/{+layout,+page}.svelte`, `windows/src/lib/i18n/windows.json` y, en `windows/src/lib/components/`: `menu/ContextMenu`, `common/{ChoiceMenu,DialogFrame,HorizontalNavigation}`, `shell/AccountPopover`, `jam/{JamBadge,JamExitDialog,JamFlyout,JamInviteBanner,JamToasts}`, `home/{FeaturedSheet,HomeSettings}`, `update/UpdateModal`, `search/{SearchView,SpotlightSearch}`, `fullscreen/{GeniusAnnotation,PanelOptions}`, `player/PlayerBar`.
+- Pruebas: suite de interfaz completa 804/804, corrida de a una prueba por vez. `scripts/liquid-glass.test.mjs` 10/10, con casos nuevos para superficies grandes, marca de ventana y botones de tapas. `svelte-check` sin errores ni avisos. Pruebas de navegador de Configuración, Jam, Inicio, navegación horizontal, clasificación de contenido y barras de desplazamiento: todas pasan. Revisión visual en el banco de Edge, a un tamaño de ventana, de Inicio, menús, submenús, volumen, Jam, cuenta, búsqueda, Configuración, Biblioteca, playlist, artista, Explorar, reproductor lateral y pantalla completa con cola, letras y Genius.
+- Límites: **no se midió el costo en la placa de video de esta ampliación**; la medición de FIX-422 cubre sólo la barra y la navegación. No se revisaron a ojo con vidrio los avisos y la invitación de Jam, la ventana de actualización ni las listas de `ChoiceMenu`, y tampoco otros tamaños de ventana ni la escala 120 % con las superficies nuevas. Las listas nativas (`<select>`) las dibuja Windows y quedan igual. Falta verlo en la app instalada.
+- Antecedentes: [FIX-424](#fix-424), [FIX-422](#fix-422), [FIX-419](#fix-419).
+- Paridad: no aplica a Mac, que usa el vidrio nativo del sistema.
+- Plan / build: [PLAN-030](windows/plans/PLAN-030-liquid-glass.md); `builds/windows/build-0013/` (verificación completa de interfaz, core, reproductor y Tauri sin fallas).
+
+<a id="fix-424"></a>
+
+### [FIX-424] [Windows] - Borde de Liquid Glass fino como en Mac y panel para ajustar el vidrio en vivo
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: material de Liquid Glass, navegación de arriba, barra lateral flotante y Configuración › Apariencia › Efectos.
+- Tipo / estado: corrección pedida por el usuario tras probar `build-0012`: «ahora tiene demasiado blanco al rededor»; pidió un buen diseño o poder configurarlo en vivo. Implementadas las dos cosas y compiladas en `build-0013`. Falta que elija los valores.
+- Problema y causa: sobre fondo liso el borde se veía como un marco blanco. Se sumaban cuatro cosas: la línea de luz medía cerca de 1,5 px y llegaba a la mitad de blanco puro, tenía un piso de luz en toda la vuelta, `glass.css` agregaba otro contorno blanco y un brillo interior, y la pastilla elegida («Inicio») tenía su propio anillo pegado al borde. En la captura de macOS el borde es un hilo de medio punto que casi desaparece en las puntas.
+- Solución y motivo: (1) línea de medio píxel, un tercio de la luz anterior, que entra casi desde arriba y se apaga hacia los costados. (2) Sin contornos blancos en CSS y sin anillo en la pastilla elegida cuando hay vidrio. (3) Curva más fuerte y menos desenfoque, así lo que se nota sobre las tapas es la deformación y no el marco. (4) Botón «Ajustar» al lado del interruptor: cierra Configuración y abre un panel flotante, que se puede mover, con tres estilos (Como en Mac, Transparente, Esmerilado) y nueve controles de 0 a 100. El vidrio cambia mientras se mueven, sin recrear el filtro ni volver al acrílico, y la página de atrás se sigue usando. «Copiar valores» deja una línea para pasar el ajuste elegido. Se guarda en `sideb.glass.v1` sólo si es distinto al de fábrica, así quien no lo tocó recibe los valores nuevos. La barra lateral comparte el borde y la sombra, pero conserva su fondo más suave.
+- Archivos: nuevos `windows/src/lib/glass/tuning.ts` y `windows/src/lib/components/settings/GlassTuner.svelte`; `windows/src/lib/glass/{lens,liquidGlass}.ts`, `windows/src/lib/styles/glass.css`, `windows/src/lib/components/{settings/AppearanceSettings,shell/TopNavigation,sidebar/Sidebar}.svelte`, `windows/src/routes/+page.svelte`, `windows/src/lib/i18n/windows.json`.
+- Pruebas: `scripts/liquid-glass.test.mjs` 9/9, con casos nuevos de borde, cambio en vivo, guardado y extremos de cada control; el ajuste de fábrica mantiene 3,2 de contraste mínimo del título en 125 colores. Suite de interfaz: 801 de 803; las otras dos abren Edge y vencieron el tiempo de espera con un juego abierto en la misma PC, y pasaron corridas solas. `pnpm check` sin errores ni avisos. Recorrido completo del panel en el banco de Edge (abrir desde Configuración, mover, elegir estilo, copiar y cerrar con Escape) y capturas sobre fondo liso, tapas y tapa blanca.
+- Límites: el piso de contraste vale para el ajuste de fábrica; subiendo «Luz sobre claro» el texto puede perder lectura, es decisión de quien lo mueve. Falta verlo en la app instalada.
+- Antecedentes: [FIX-422](#fix-422), cuyos valores de borde reemplaza; [FIX-419](#fix-419).
+- Paridad: no aplica a Mac, que usa el vidrio nativo del sistema.
+- Plan / build: [PLAN-030](windows/plans/PLAN-030-liquid-glass.md); `builds/windows/build-0013/`.
+
+<a id="fix-423"></a>
+
+### [FIX-423] [Windows] - Opción «Animaciones fluidas», con los resortes de macOS
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: movimiento de toda la ventana (botones, navegación de arriba, búsqueda, menús, volumen, barra lateral, reproductor lateral y pantalla completa) y Configuración › Apariencia › Efectos.
+- Tipo / estado: mejora pedida por el usuario; implementada y compilada en `builds/windows/build-0012`. Validación manual en la app instalada pendiente.
+- Problema y causa: Windows sólo tenía fundidos cortos; en macOS los controles responden al tocarlos y cada panel sale del botón que lo abre. El usuario pidió traer esas animaciones como opción.
+- Solución y motivo: interruptor `fluidMotion`, apagado por defecto; apagado, todo se mueve igual que antes. Los resortes se describen como en SwiftUI (`response`, `damping`) y se convierten a `linear()` para CSS y a WAAPI. (1) Al tocar, el botón se hunde y la cápsula que lo contiene crece un poco, se ilumina donde se tocó y rebota. (2) La selección de la navegación y de los selectores se desliza y se estira hacia donde va. (3) La búsqueda se abre desde la lupa y los menús desde su botón. (4) El reproductor lateral crece desde su botón redondo y la barra se achica hacia él. (5) La pantalla completa crece desde la barra o desde el lateral. (6) Al ocultar o mostrar la barra lateral, la página, la barra y las cápsulas viajan de un lugar al otro en vez de saltar. Si Windows tiene las animaciones apagadas, manda Windows.
+- Archivos: nuevos `windows/src/lib/motion/{spring,fluidMotion,navigation}.ts` y `windows/src/lib/styles/motion.css`; `windows/src/lib/appearance/preferences.ts`, `windows/src/lib/player/playbackPresentation.ts`, `windows/src/lib/components/{settings/AppearanceSettings.svelte,settings/settingsCategories.ts,playback-sidebar/PlaybackDock.svelte,playback-sidebar/PlaybackSidebar.svelte,fullscreen/FullscreenNowPlaying.svelte,search/SpotlightSearch.svelte,shell/TopNavigation.svelte,common/ControlSegments.svelte}`, `windows/src/routes/{+layout,+page}.svelte`, `windows/src/lib/i18n/windows.json`.
+- Pruebas: `scripts/fluid-motion.test.mjs` nuevo (6/6: resortes, lado de la selección, encendido en vivo, preferencia de Windows, respuesta al tocar, viaje de la ventana). Suite de interfaz 801/801 y `pnpm check` 0 errores. Cuadros intermedios revisados uno por uno en el banco de Edge para las ocho animaciones, de ida y de vuelta.
+- Límites: falta verlas en WebView2 y con una canción sonando; no se midieron cuadros perdidos en la app instalada.
+- Antecedentes: [FIX-419](#fix-419), donde quedaron anotadas como paso a decidir.
+- Paridad: no aplica a Mac: es el comportamiento nativo que se tomó de referencia.
+- Plan / build: [PLAN-030](windows/plans/PLAN-030-liquid-glass.md); `build-0012` verificada y compilada (801 pruebas de interfaz, core, player y Tauri sin fallos).
+
+<a id="fix-422"></a>
+
+### [FIX-422] [Windows] - Liquid Glass con más cuerpo: reflejos en el borde, menos desenfoque y luz
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: material de Liquid Glass (barra de reproducción, botón del reproductor lateral, navegación de arriba, búsqueda y barra lateral flotante).
+- Tipo / estado: mejora tras la prueba del usuario en `build-0011`: «le falta como fuerza… sin reflecciones en los bordes»; implementada y compilada en `builds/windows/build-0012`. Falta su visto bueno.
+- Problema y causa: el material de FIX-419 desenfocaba y oscurecía tanto que la lente casi no se notaba, y el borde era una línea blanca pareja hecha con `box-shadow`, sin relación con lo que había detrás. Comparado con la captura de la app de macOS, allá la barra casi no desenfoca y el borde repite, más claro, lo que tiene al lado.
+- Solución y motivo: (1) desenfoque de la cápsula a 2 px y curva más fuerte, así el contenido se ve doblado. (2) La luz del borde se pinta en el canal azul del mapa que ya existía: entra por arriba a la izquierda y sale por abajo a la derecha. El filtro la usa para sumar blanco y para aclarar la tapa doblada, que es lo que hace que el borde tome su color. (3) Sombra más marcada, línea oscura exterior y sombra detrás de textos e íconos, porque el fondo es más claro. (4) El color se apaga a medida que el vidrio se aclara (`fade`): sin eso, una tapa verde lima pura dejaba el título en 1,9 de contraste. (5) La barra lateral flotante pierde su borde anterior, que quedaba dibujado dos veces.
+- Archivos: `windows/src/lib/glass/{lens,liquidGlass}.ts`, `windows/src/lib/styles/glass.css`, `windows/src/lib/appearance/mediaQuery.ts` (extraído), `windows/src/lib/components/{sidebar/Sidebar,player/PlayerBar}.svelte`.
+- Pruebas: `scripts/liquid-glass.test.mjs` 7/7; una de ellas pasa 125 colores por el filtro real y exige 3,2 de contraste para el título. En el banco de Edge, contraste mínimo del título 3,3 (verde lima puro) y 3,7 sobre blanco, sin contar la sombra del texto. Cambiar el tamaño en vivo y la escala 120 % dan la misma imagen que crear el filtro de cero; apagado, la imagen es igual a la de antes. Costo en la RX 6750 XT a 2560×1400: 7,6 ms por cuadro contra 6,8 del acrílico.
+- Límites: es menos legible que el acrílico sobre tapas muy claras (título 3,7 contra 6,6 sobre blanco): es el precio de que sea transparente, y por eso sigue apagado por defecto. El costo se midió antes de sumar `fade`, que no agrega pasos al filtro. Falta verlo en WebView2 con una canción sonando.
+- Antecedentes: [FIX-419](#fix-419); reemplaza sus valores de brillo, color y contraste.
+- Paridad: no aplica a Mac, que usa el vidrio nativo del sistema.
+- Plan / build: [PLAN-030](windows/plans/PLAN-030-liquid-glass.md); `build-0012` verificada y compilada (801 pruebas de interfaz, core, player y Tauri sin fallos).
+
+<a id="fix-421"></a>
+
+### [FIX-421] [Windows] - Navegación de arriba centrada, atrás y perfil a la derecha, sin engranaje en Inicio
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: navegación de arriba con la barra lateral oculta, encabezado de Inicio, menú de cuenta, búsqueda anclada y barra lateral de invitado.
+- Tipo / estado: rediseño pedido por el usuario; implementado y compilado en `builds/windows/build-0012`. Validación manual en la app instalada pendiente.
+- Problema y causa: el engranaje de Inicio repetía una entrada del menú de cuenta. Las cápsulas compartían renglón con minimizar/maximizar/cerrar, y para esquivarlas el grupo del medio quedaba corrido hacia la izquierda.
+- Solución y motivo: se quitó el engranaje. La navegación baja a 38 px, debajo de los botones de la ventana (que terminan en 32 px), y usa los mismos 32 px de margen que la página. Orden: abrir barra lateral y buscar a la izquierda, Inicio / Biblioteca / Explorar en el centro exacto, atrás / adelante y perfil a la derecha. Con el reproductor lateral abierto se centra en el espacio que queda. La búsqueda anclada ocupa hasta 560 px sin pasar por encima de esos botones, y el menú de cuenta se alinea al borde derecho de su botón. Quien usa la app sin cuenta sólo llegaba a Configuración por el engranaje: ahora la tiene en la barra lateral, junto a «Buscar actualizaciones».
+- Archivos: `windows/src/lib/components/{home/HomeView,shell/TopNavigation,shell/TitleBar,shell/AccountPopover,search/SpotlightSearch,sidebar/Sidebar}.svelte`, `windows/src/routes/+page.svelte`, `windows/src/lib/i18n/windows.json`.
+- Pruebas: pruebas nuevas en `sidebar-appearance` (invitado, plegada y con cuenta) y `home-featured-dom`; `top-navigation` y `playback-sidebar-wiring` adaptadas al orden nuevo. Medido en el banco de Edge en `S`/`M`/`L`/`XL`: el grupo del medio cae en el centro exacto, con y sin reproductor lateral. Bancos de navegador `content-rating`, `jam-ui`, `settings-modal`, `player-bar`, `home-featured`, `horizontal-navigation` y `overlay-scrollbar` sin errores.
+- Límites: el banco `plan016-browser` no se puede usar: compara contra los márgenes y nombres de la interfaz de octubre y se corta en Biblioteca. Sólo se le corrigió el arranque (`watch:null`); actualizarlo queda pendiente. No forma parte de `pnpm test`.
+- Antecedentes: [FIX-325](#fix-325), [FIX-415](#fix-415), [FIX-420](#fix-420).
+- Paridad: no aplica: en Mac la navegación es la barra de herramientas nativa y Configuración está en el menú de la app.
+- Plan / build: sin plan propio; `build-0012` verificada y compilada (801 pruebas de interfaz, core, player y Tauri sin fallos).
+
+<a id="fix-420"></a>
+
+### [FIX-420] [Windows] - Sin cruz de cierre en pantalla completa
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Pantalla completa del reproductor (línea de Letras / Cola / Relacionado).
+- Tipo / estado: ajuste pedido por el usuario; implementado y compilado en `builds/windows/build-0011`. Validación manual en la app instalada pendiente.
+- Problema y causa: la cruz redonda al lado de «…» repetía lo que ya hace la flecha ⌄ de la barra de reproducción; el usuario quería sacarla desde hacía varias versiones.
+- Solución y motivo: se quitó el botón, su lugar en la grilla y la propiedad `onClose` que sólo él usaba. Las opciones de Letras y Genius y el botón de renovar Relacionado pasan al borde derecho. Se sale con la flecha ⌄, Escape o arrastrando hacia abajo desde arriba.
+- Archivos: `windows/src/lib/components/fullscreen/FullscreenNowPlaying.svelte`, `windows/src/routes/+page.svelte`; bancos y pruebas `windows/scripts/{volume-scroll.test,plan016-browser,content-rating-browser,jam-ui-browser}.mjs`.
+- Pruebas: `pnpm check` 0 errores; `volume-scroll`, `genius-popover` y `playback-sidebar-wiring` 21/21; capturas en `S`/`M`/`L`/`XL` con Letras, Cola y Relacionado.
+- Límites: los bancos de navegador que se adaptaron (`plan016`, `content-rating`, `jam-ui`) no se volvieron a correr.
+- Antecedentes: [FIX-417](#fix-417) (CON-09, FUL-09: un solo lugar para las acciones del panel).
+- Paridad: no aplica: es un botón de la maquetación Windows.
+- Plan / build: sin plan propio; `build-0011` verificada y compilada (793 pruebas de interfaz, core, player y Tauri sin fallos).
+
+<a id="fix-419"></a>
+
+### [FIX-419] [Windows] - Opción Liquid Glass para la barra, la navegación y la barra lateral flotante
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: superficies flotantes (barra de reproducción, botón del reproductor lateral, navegación de arriba, campo de búsqueda anclado, barra lateral «Flotante») y Configuración › Apariencia.
+- Tipo / estado: mejora pedida por el usuario; implementada y compilada en `builds/windows/build-0011`. Validación manual en la app instalada pendiente.
+- Problema y causa: el acrílico de Windows sólo desenfoca; el usuario pidió poder activar un vidrio parecido al de macOS, tomando como base rust-glass. Esa biblioteca sólo dobla lo que dibuja ella misma y la interfaz la dibuja WebView2, así que no se puede usar directamente.
+- Solución y motivo: se portaron su perfil de lente y su curva de brillo a un filtro SVG (mapa de desplazamiento) usado como `backdrop-filter`. `use:liquidGlass` crea un filtro por superficie y `glass.css` cambia los tokens del acrílico sólo en los nodos marcados, así hover, foco y contraste alto de cada componente siguen igual. El mapa se arma con puntas y centro estirable: cambiar el ancho no vuelve a pintarlo. La curva se achica con el alto para que los botones redondos conserven el centro claro. El brillo del fondo llega a 36 % y el color a 72 %, porque con el color completo una tapa magenta o verde lima dejaba el texto en 2,3–2,9 de contraste. Con vidrio, el texto secundario de la barra, el texto guía de la búsqueda y la sección elegida van más claros. Interruptor `liquidGlass`, apagado por defecto; se ignora si Windows pide menos transparencia o contraste alto.
+- Archivos: `windows/src/lib/glass/{lens,liquidGlass}.ts`, `windows/src/lib/styles/glass.css`, `windows/src/routes/+layout.svelte`, `windows/src/lib/appearance/preferences.ts`, `windows/src/lib/components/settings/{AppearanceSettings.svelte,settingsCategories.ts}`, `windows/src/lib/i18n/windows.json`, `windows/src/lib/components/{player/PlayerBar,playback-sidebar/PlaybackDock,shell/TopNavigation,search/SpotlightSearch,sidebar/Sidebar}.svelte`, `THIRD_PARTY_NOTICES.md`, `docs/licenses/rust-glass-MIT.txt`.
+- Pruebas: `scripts/liquid-glass.test.mjs` nuevo (5/5: lente, armado del mapa, brillo, encendido/apagado en vivo, preferencias del sistema); 44/44 en las 13 suites relacionadas; `pnpm check` 0 errores. Banco de Edge con respuestas grabadas: capturas en `S`/`M`/`L`/`XL`, barra lateral expandida y en iconos, fondo liso y con colores de portadas. Cambiar el tamaño en vivo da la misma imagen que crear el filtro de cero, también a escala 120 %, y al apagar la opción la imagen vuelve a ser igual a la de antes. Contraste mínimo en la barra sobre ocho fondos planos, vidrio / acrílico: artista 3,66 / 2,90; tiempo 3,66 / 3,92; título 4,06 / 6,60. Los mínimos del vidrio son sobre verde lima puro.
+- Límites: falta mirarla en la app (WebView2) y con una canción sonando. El costo de GPU (0,2–0,6 ms por cuadro sobre los 9–10 ms del acrílico, RX 6750 XT a 2560×1400) se midió en el prototipo, con otros valores de lente.
+- Antecedentes: GEN-01 ([FIX-414](#fix-414)): sin recuperar el desenfoque en la build esto no podía verse. [FIX-324](#fix-324), [FIX-325](#fix-325).
+- Paridad: no aplica a Mac: usa el Liquid Glass nativo del sistema (`apple/Sources/SideB/UI/LiquidGlassCompat.swift`).
+- Plan / build: [PLAN-030](windows/plans/PLAN-030-liquid-glass.md); `build-0011` verificada y compilada (793 pruebas de interfaz, core, player y Tauri sin fallos). `build-0010` quedó incompleta: se interrumpió para sumar FIX-420.
+
+<a id="fix-418"></a>
+
+### [FIX-418] [Windows] - Revisión de la segunda vuelta: canciones relacionadas cortadas y tarjeta de Inicio pegada al reproductor lateral
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Búsqueda («Mejor resultado» de artista), Inicio (colecciones destacadas) y Biblioteca (barra de herramientas).
+- Tipo / estado: fix; implementado y compilado en `builds/windows/build-0011`. Validación manual en la app instalada pendiente.
+- Problema y causa: (1) Desde 960 px, «Relacionadas» ocupaba la mitad de su lugar y cortaba títulos («What More Can I…») con espacio libre al lado. Las columnas `minmax(536px,.48fr) minmax(0,.52fr)` de FIX-416 suman menos de `1fr` cuando la primera queda en su mínimo, y CSS reparte sólo el 52 % de lo que sobra. (2) Con el reproductor lateral abierto, la tarjeta ancha de Inicio llegaba hasta el borde del panel en `S` y `M`: heredaba el margen derecho 0 pensado para filas que se desplazan. (3) En la fila emparejada de Inicio el margen interno era 0 y el recorrido horizontal podía cortar los costados del anillo de foco. (4) En Biblioteca, entre 800 y ~809 px de ancho útil el botón de orden con texto no deja lugar a las cinco pestañas; se dedujo de las medidas, no se vio en una captura.
+- Solución y motivo: (1) columnas `12fr`/`13fr`, misma proporción y sin perder el sobrante. (2) `.collection-row.spread` termina en el margen de página, porque ahí no hay nada que desplazar. (3) 8 px internos compensados con margen negativo. (4) el texto del botón de orden aparece desde 830 px en vez de 800 px.
+- Archivos: `windows/src/lib/components/search/SearchPrincipal.svelte`, `windows/src/lib/components/home/{HomeCollectionRow,HomeView}.svelte`, `windows/src/lib/components/library/LibraryView.svelte`.
+- Pruebas: `pnpm check` (0 errores), `home-collection-row-dom`, `search-principal-dom`, `home-featured-dom` y `page-layout` (10/10), y capturas nuevas en el banco de Edge: búsqueda de artista en `L`/`XL`, Inicio y Biblioteca con el lateral abierto en `S`/`M`/`L`/`XL`. La captura `biblio-lado__L` de la vuelta anterior había quedado en blanco por una recarga del banco; repetida, las cinco pestañas entran enteras (medido en los cuatro tamaños).
+- Límites: El anillo de foco (3) no se comprobó en captura. No se probó en WebView2.
+- Antecedentes: [FIX-415](#fix-415), [FIX-416](#fix-416). CON-07, INI-03, BIB-02.
+- Paridad: No aplica a Mac: son medidas de CSS de la maquetación Windows.
+- Plan / build: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md); `build-0011` verificada y compilada (793 pruebas de interfaz, core, player y Tauri sin fallos).
+
+<a id="fix-417"></a>
+
+### [FIX-417] [Windows] - Reproductor, pantalla completa y lateral: consistencia, Relacionado, Jam terminado y seek al abrir
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Barra de reproducción, pantalla completa, panel lateral, cola nativa, Jam y navegación horizontal de filtros.
+- Tipo / estado: fix; implementado, compilado en `builds/windows/build-0009`, validación manual en app instalada pendiente.
+- Problema y causa: Las listas de canciones discrepaban en radio de portada (2 px vs 4 px) y posición del corazón (`CON-08`). Pantalla completa y panel lateral invertían el orden de Letras/Cola y diferían en acciones junto al título (`CON-09`). En Relacionado XL quedaban sólo dos columnas para evitar pisar texto (`FUL-03`). Al salir de un Jam o reabrir la app tras uno, la cola conservaba `source.kind = "jam"` y mantenía bloqueado el automix (`FUL-05`). En el lateral, ventanas de menos de ~900 px no mostraban la próxima canción (`LAT-07`). Las flechas sobre filtros dejaban asomar texto detrás del botón (`LAT-12`). Al abrir la app en pausa, la barra mostraba la duración pero no permitía mover el progreso antes de cargar el audio (`BAR-04`).
+- Solución y motivo: Se unificó `--sideb-track-artwork-radius: 4px` y el orden duración → corazón en `QueuePanel`, `RecommendedSongRow` y `SidebarRecommendedTrack`. Pantalla completa y lateral comparten `Letras` antes que `Cola` y acciones coherentes junto al título (`♥`, `i`, `…`). Relacionado habilita 3 columnas en paneles anchos ocultando botones sobre el final desvanecido de columnas angostas (`<= 270 px`), con flechas en el encabezado. En Rust, `QueueStateDto::release_jam()` convierte el origen `jam` en `manual` tanto en `jam_leave` (emitiendo estado y prefetcheando radio) como al restaurar `DurableQueue`, reactivando `can_automix_queue`. `SidebarUpcomingQueue` agrega modo compacto de una línea («Sigue: …») para paneles bajos (`S`/`M`) y mantiene filas de próximas + recomendadas en altos (`L`/`XL`). `HorizontalNavigation` en modo `small` extiende la máscara transparente (`--edge-start/end: 46px`) para que el texto desaparezca antes de la flecha. `PlayerBar` habilita el seek con la duración conocida de la cola al abrir, aprovechando la adopción en pausa de `playback.rs`.
+- Archivos: `windows/src/lib/styles/tokens.css`, `windows/src/lib/components/common/{TrackArtwork,HorizontalNavigation}.svelte`, `windows/src/lib/components/fullscreen/{FullscreenNowPlaying,PanelOptions,QueuePanel,RecommendedPanel,RecommendedSongRow}.svelte`, `windows/src/lib/components/playback-sidebar/{PlaybackDock,PlaybackSidebar,SidebarRecommendations,SidebarRecommendedTrack,SidebarUpcomingQueue}.svelte`, `windows/src/lib/components/player/PlayerBar.svelte`, `windows/src/lib/player/{recommended-viewport,sidebarLayout}.ts`, `windows/src-tauri/src/queue.rs`, `windows/src-tauri/src/commands/{jam,playback}.rs`, `windows/scripts/{queue-presentation,sidebar-state,sidebar-content-components}.test.mjs`, `windows/scripts/player-bar-browser.mjs`.
+- Pruebas: `pnpm test` completo (788/788 aprobadas, 0 fallos), `cargo test --locked --lib` (215/215 aprobadas, incluidos nuevos tests de `release_jam` y `can_automix_queue`), `verify` completo de `build-0009` (780 pruebas Rust aprobadas, 0 fallos) y revisión visual en el banco de Edge (`r2-full-1`, `r2-full-2`, `r2-lado`, `r2-fix-explorar-lista`).
+- Límites: Falta probar en la app instalada con audio real el seek sobre una sesión restaurada antes de reproducir, el paso de un Jam real a cola común con automix, y el rendimiento visual en WebView2.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md) (segunda vuelta), [FIX-398](#fix-398), [FIX-400](#fix-400), [FIX-401](#fix-401), [FIX-402](#fix-402), [FIX-403](#fix-403). CON-08, CON-09, FUL-03, FUL-05, LAT-07, LAT-12, BAR-04.
+- Paridad: [PAR-074](PARIDAD.md) (seek previo a la carga y próxima canción en una línea en ventanas bajas) y [PAR-076](PARIDAD.md) (liberar origen `jam` al salir/reiniciar para reactivar automix). El resto son medidas/controles de la UI Windows.
+- Plan / build: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), `builds/windows/build-0009`.
+
+<a id="fix-416"></a>
+
+### [FIX-416] [Windows] - Inicio y Búsqueda: filas emparejadas sin huecos, botones de «Mejor resultado» y búsquedas sin sentido
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Inicio (colecciones destacadas y estantes), Búsqueda (tarjeta principal y relevancia de resultados).
+- Tipo / estado: fix; implementado, compilado en `builds/windows/build-0009`, validación manual en app instalada pendiente.
+- Problema y causa: En Inicio, una sección destacada con 1–3 tarjetas dejaba el renglón vacío en pantalla grande (`INI-03`), y al ensanchar una sola tarjeta de lado a lado llegaba a ~1650 px como un bloque pálido desproporcionado. En Búsqueda, «Mejor resultado» de un artista mostraba botones con orden/etiquetas distintos a su página y saltaba de línea en `L` y `XL` porque la columna izquierda era angosta (`CON-07`). Ante búsquedas sin sentido (`qzxwvkjq zzxq`), YouTube Music igual marcaba un «Mejor resultado» irrelevante (`BUS-12`), y al degradarlo después de `categoryPage` dejaba una fila suelta sin título arriba de la categoría.
+- Solución y motivo: `HomeCollectionRow` y `MediaCard` convierten colecciones de 1–3 tarjetas en tarjetas horizontales `.panel.banner` acotadas a 656 px; `canPairFeatured` en `shelfMetrics.ts` y `HomeView.svelte` emparejan 1–2 colecciones destacadas junto al primer estante corto cuando caben en `L`/`XL` (ej. «Álbumes» junto a «Volver a escuchar»). `SearchPrincipal.svelte` ordena e iguala las acciones de artista (`Iniciar mix` destacado, `Aleatorio`, `Abrir`, `…`) y fija la columna izquierda en `minmax(536px, .48fr)` desde 960 px para mantener los cuatro botones en una línea en `S`/`M`/`L`/`XL`. El módulo nuevo `relevance.ts` (`isUnrelatedPage`, `withoutTopResult`) detecta páginas sin coincidencia ni aproximación tipográfica (respetando correcciones del proveedor y consultas en otro alfabeto); `SearchView` aplica `withoutTopResult` antes de `categoryPage` para plegar el resultado en su categoría sin huérfanos ni duplicados y muestra `windows.search.noMatches`, mientras `quickPresentation` omite el bloque «Mejor resultado» en el buscador rápido.
+- Archivos: `windows/src/lib/home/shelfMetrics.ts`, `windows/src/lib/components/home/{HomeView,HomeCollectionRow}.svelte`, `windows/src/lib/components/common/MediaCard.svelte`, `windows/src/lib/components/search/{SearchPrincipal,SearchView,SearchRow}.svelte`, `windows/src/lib/search/{relevance.ts,quickPresentation.ts}`, `windows/src/lib/i18n/windows.json`, `windows/scripts/{page-layout,home-collection-row-dom,search-principal-dom,search-categories,search-recent-entities,search-relevance}.test.mjs`, `windows/scripts/fixtures/{ProviderPrincipal,SearchVideoPreference}.svelte`.
+- Pruebas: `page-layout`, `home-collection-row-dom`, `search-principal-dom`, `search-categories`, `search-relevance` y `pnpm test` completo (788/788 aprobadas); capturas verificadas en `S`, `M`, `L` y `XL` (`r2-fix-inicio`, `r2-fix-buscar`, `jayz__L`, `nada__M`, `nada__XL`, `nada-rapido__M`).
+- Límites: Probado con respuestas grabadas en el banco de Edge, no con consultas en vivo desde la app instalada.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md) (segunda vuelta), [FIX-384](#fix-384), [FIX-391](#fix-391), [FIX-392](#fix-392). INI-03, CON-07, BUS-12.
+- Paridad: [PAR-072](PARIDAD.md) (detección de búsquedas sin sentido sin «Mejor resultado» `BUS-12` y acciones consistentes de «Mejor resultado» `CON-07` por evaluar en Mac). El emparejamiento de filas de Inicio (`INI-03`) es propio de la maquetación Windows.
+- Plan / build: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), `builds/windows/build-0009`.
+
+<a id="fix-415"></a>
+
+### [FIX-415] [Windows] - Menú único `ChoiceMenu`, pestañas de Biblioteca completas, «Orden original», barra superior y Configuración
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: `ChoiceMenu`, Biblioteca, Explorar (Rankings), Playlists (`SortMenu`), navegación superior y Configuración.
+- Tipo / estado: fix; implementado, compilado en `builds/windows/build-0009`, validación manual en app instalada pendiente.
+- Problema y causa: Biblioteca, Playlists y Rankings usaban selectores desplegables distintos (`CON-11`), y el orden de origen tenía dos nombres diferentes (`CON-16`). Con el reproductor lateral abierto en `S` y `M` (~556 y ~656 px de ancho útil), las cinco pestañas de Biblioteca se cortaban («Artistas» pasaba a «A >», `BIB-02`). Con la barra lateral oculta, la navegación superior invertía Explorar/Biblioteca y ocultaba sus nombres (`NAV-06`). Configuración marcaba la sección activa distinto al resto de la app (`CON-15`).
+- Solución y motivo: Se creó `ChoiceMenu.svelte` (popover en top-layer con teclado, búsqueda al escribir, tope de altura dinámica para abrir siempre debajo del disparador sin tapar encabezados ni su propio botón, alineación izquierda/derecha según mitad de ventana y guarda contra cierre durante `tick()`) y se adoptó en `LibraryView`, `SortMenu` y `ExploreView`. Se unificó la etiqueta en «Orden original» (`windows.json`). En `LibraryView` se elevó el umbral `tight` a `< 710 px` (moviendo cuadrícula/lista al menú de orden y compactando pestañas) para que las cinco pestañas entren enteras en `S` y `M` aun con el panel lateral abierto. `TopNavigation` alinea el orden (`Inicio`, `Biblioteca`, `Explorar`) con la barra lateral y muestra los nombres desde 340 px. `HomeSettings` unifica el resaltado de la sección elegida y el botón de cierre.
+- Archivos: `windows/src/lib/components/common/ChoiceMenu.svelte` (nuevo), `windows/src/lib/components/detail/SortMenu.svelte`, `windows/src/lib/components/library/LibraryView.svelte`, `windows/src/lib/components/explore/ExploreView.svelte`, `windows/src/lib/components/shell/TopNavigation.svelte`, `windows/src/lib/components/home/HomeSettings.svelte`, `windows/src/lib/i18n/windows.json`, `windows/scripts/{collection-header-dom,top-navigation}.test.mjs`.
+- Pruebas: `collection-header-dom`, `top-navigation`, `i18n`, `sync-localizations --check` (1165 claves) y `pnpm test` completo (788/788); capturas verificadas en `r2-arriba`, `r2-ajustes`, `r2-fix-biblio` y `r2-fix-explorar-lista` (menú de orden en Biblioteca y playlist `g(old)`, selector de país en Rankings y Biblioteca en `S`/`M` con panel lateral abierto).
+- Límites: Visto en el banco de Edge; falta comprobar en WebView2 real y con escala distinta de 100 %.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md) (segunda vuelta), [FIX-381](#fix-381), [FIX-387](#fix-387), [FIX-393](#fix-393), [FIX-406](#fix-406). CON-11, CON-15, CON-16, BIB-02, NAV-06.
+- Paridad: No aplica a Mac: Mac usa controles nativos SwiftUI/AppKit, barra lateral/menú propios y su orden de navegación ya es consistente.
+- Plan / build: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), `builds/windows/build-0009`.
+
+<a id="fix-414"></a>
+
+### [FIX-414] [Windows] - Desenfoque de vidrio recuperado en producción al quitar `-webkit-backdrop-filter`
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Superficies de vidrio (`tokens.css`, `controls.css`, barra de reproducción, navegación superior, barra lateral, Spotlight, Jam y diálogos).
+- Tipo / estado: fix; implementado, compilado en `builds/windows/build-0009`, validación manual en WebView2 instalada pendiente.
+- Problema y causa: En la build de producción el desenfoque desaparecía (`getComputedStyle` devolvía `none`) porque lightningcss 1.33 (Vite 8) descartaba `backdrop-filter` cuando coexistía con `-webkit-backdrop-filter` en las fuentes, y Edge/WebView2 159 sólo aplica la propiedad estándar (`GEN-01`). Además, la barra de reproducción dejaba leer demasiado lo que pasaba por detrás sobre portadas claras.
+- Solución y motivo: Se eliminaron todas las declaraciones `-webkit-backdrop-filter` de los `.css` y `.svelte` de `windows/src/` y se introdujo `--sideb-bar-surface: rgb(36 36 41 / 77%)` para dar más cuerpo a la barra de reproducción y su botón redondo sin perder el efecto de vidrio. Se agregó `glass-css.test.mjs` para impedir que vuelva `-webkit-backdrop-filter` y comprobar que `backdrop-filter` sobrevive a la minificación de lightningcss.
+- Archivos: `windows/src/lib/styles/{tokens,controls}.css`, `windows/src/lib/components/player/PlayerBar.svelte`, `windows/src/lib/components/sidebar/Sidebar.svelte`, `windows/src/lib/components/search/SpotlightSearch.svelte`, `windows/src/lib/components/detail/PlaylistCreatorDialog.svelte`, `windows/src/lib/components/jam/{JamBadge,JamInviteBanner,JamPanel,JamQueueList,JamToasts,JamVersionPicker}.svelte`, `windows/src/lib/components/playback-sidebar/{PlaybackDock,SidebarRecommendations}.svelte`, `windows/scripts/glass-css.test.mjs` (nuevo).
+- Pruebas: `glass-css.test.mjs` (2/2 aprobadas), `pnpm build` (inspeccionado `windows/build/_app/immutable/assets/2.*.css`: conserva 36 declaraciones estándar `backdrop-filter:`), `pnpm test` (788/788) y verificación visual del desenfoque sobre portadas brillantes en `r2-inicio`, `r2-arriba`, `r2-ajustes` y `r2-lista-extra`.
+- Límites: Comprobado en CSS minificado y en Edge headless del banco; falta verificar visualmente en la app WebView2 instalada y con «Reducir transparencia» del sistema.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md) (causa principal comprobada y segunda vuelta). GEN-01.
+- Paridad: No aplica a Mac: el fallo era propio del minificador CSS de Vite 8 / lightningcss + WebView2 en Windows.
+- Plan / build: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), `builds/windows/build-0009`.
+
+<a id="fix-413"></a>
+
+### [FIX-413] [Windows] - Tabla de canciones: columnas fijas, dos botones por fila y encabezados alineados
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Tabla común de canciones de playlist, álbum, artista, Biblioteca e Historial.
+- Problema / causa: El ancho de los botones de cada fila se calculaba según las acciones disponibles y quedaba 12 px corto: el corazón tocaba la duración, y al filtrar u ordenar las columnas se corrían 48 px. En una playlist propia había cinco botones por fila, con Quitar pegado a «…». Los títulos de columna no llevaban el relleno de sus celdas. Los cortes miraban el ancho de la ventana y no el de la tabla: con el reproductor lateral abierto el nombre quedaba en unos 60 px. En artista la duración mostraba «—» en todas las filas y las reproducciones no decían qué eran.
+- Cambio / motivo: Lugar fijo de 76 px para ♥ y «…» (44 sin sesión) en todas las tablas. Subir, bajar y quitar pasan al menú «…»; para arrastrar aparece un asa en el lugar del número. Los encabezados usan el mismo relleno que sus datos; Duración y Reproducciones llevan ícono y nombre emergente. La tabla mide su propio ancho: con menos de 700 px oculta Álbum y desde 1100 px suma la columna Artista. La columna Duración no se dibuja si ninguna canción la trae.
+- Archivos: `windows/src/lib/components/common/TrackList.svelte`, `windows/src/lib/components/common/trackList.ts`, `windows/scripts/track-list.test.mjs`, `windows/scripts/track-list-dom.test.mjs`.
+- Pruebas: `track-list` y `track-list-dom` pasan (5 de 5); incluyen que filtrar conserva los mismos anchos.
+- Límites: Visto en el banco de Edge con respuestas grabadas, en los cuatro tamaños. Falta probar el arrastre en la app instalada.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-119-2](#fix-119-2), [FIX-132](#fix-132), [FIX-376](#fix-376). PLA-04, PLA-06, PLA-08, PLA-11, PLA-17, PLA-19, LAT-03, ART-03. El cambio entró en `build-0007`; esta entrada se agregó después porque había quedado sin registrar.
+- Paridad: No aplica a Mac: su tabla es otra implementación y ya tiene Artista en columna propia.
+
+<a id="fix-412"></a>
+
+### [FIX-412] [Windows] - General, Reproducción, Apariencia y Almacenamiento: textos, grupos y datos
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Configuración, secciones de Aplicación.
+- Problema / causa: Había términos técnicos, explicaciones en lugares distintos, un grupo por cada opción suelta en General, la caché de portadas animadas repetida en dos secciones y tamaños con punto decimal. Almacenamiento colgaba de Cuenta. Faltaba el control de las flechas de las filas.
+- Cambio / motivo: Textos cortos y sin jerga, con la explicación siempre dentro de la fila. General junta sus opciones sueltas. Vaciar las portadas animadas está sólo en Almacenamiento, que pasa a Aplicación y usa coma decimal en español. Apariencia suma «Flechas de las filas»: junto al título o sobre las portadas.
+- Archivos: `windows/src/lib/components/settings/GeneralSettings.svelte`, `PlaybackSettings.svelte`, `AppearanceSettings.svelte`, `StorageSettings.svelte`, `windows/src/lib/i18n/*`, `windows/scripts/sidebar-appearance.test.mjs`, `windows/scripts/top-navigation.test.mjs`.
+- Pruebas: `sidebar-appearance`, `top-navigation`, `library-preferences`, `search-video-preferences`, `search-video-preferences-dom` e `i18n` pasan; `sync-localizations --check` verificó 1165 claves.
+- Límites: «Vaciar» no pide confirmación porque los archivos se vuelven a descargar.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-368](#fix-368), [FIX-240](#fix-240), [FIX-143](#fix-143). CFG-14, CFG-17, CFG-21, CFG-22, CFG-23, CFG-24, CFG-25, GEN-06.
+- Paridad: [PAR-075](PARIDAD.md). Los textos nuevos son de Windows; falta comprobar los compartidos que se reemplazaron sólo en esta plataforma.
+
+<a id="fix-411"></a>
+
+### [FIX-411] [Windows] - Cuenta: la privacidad dice qué servicios se consultan
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Configuración, Cuenta.
+- Problema / causa: El texto decía que no se enviaba nada a terceros, pero la app consulta otros servicios con datos de la canción.
+- Cambio / motivo: Separa lo que no sale de la PC (la sesión, protegida por Windows) de lo que se consulta: fuentes de letras, Genius, Apple Music, Spotify si se conecta y GitHub. La lista sale de revisar el código; no se encontró envío de estadísticas de uso.
+- Archivos: `windows/src/lib/components/settings/AccountSettings.svelte`, `windows/src/lib/i18n/windows.json`.
+- Pruebas: `settings-modal` e `i18n` pasan. La lista se verificó leyendo el código, no midiendo el tráfico.
+- Límites: Hay que actualizar la lista si se suma otro servicio.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-368](#fix-368), [FIX-370](#fix-370). CFG-09.
+- Paridad: [PAR-075](PARIDAD.md). Falta comprobar el texto equivalente en Mac.
+
+<a id="fix-410"></a>
+
+### [FIX-410] [Windows] - Videos en el reproductor: estados claros y desinstalar con confirmación
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Configuración, Videos en el reproductor.
+- Problema / causa: La tarjeta de Spotify Canvas no se parecía a las demás. Que una canción no tuviera video parecía un error de configuración. «Desinstalar y borrar token» actuaba sin preguntar.
+- Cambio / motivo: Usa las mismas filas que el resto. El aviso de la canción actual es una nota tranquila. El token y la carpeta quedan en «Avanzado». Desinstalar se distingue en rojo y pide confirmación, con el foco en Cancelar, y avisa que también se cierra la sesión de Spotify que usa Jam (comprobado en el código). Al mover el diálogo al fondo de la ventana se perdía el foco; ahora se conserva.
+- Archivos: `windows/src/lib/components/settings/VisualProviderSettings.svelte`, `VisualProviderLoginDialog.svelte`, `windows/src/lib/settings/dialogHost.ts` (nuevo).
+- Pruebas: `settings-modal` (cancelar no desinstala, confirmar sí) y `visual-provider` pasan. Capturas `12-avanzado` y `13-desinstalar`.
+- Límites: No se probó con una cuenta real de Spotify. El estado sin instalar y la nota de la canción sólo se comprobaron en las pruebas, no en capturas.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-307](#fix-307), [FIX-308](#fix-308). CFG-11, CFG-12, CFG-16.
+- Paridad: [PAR-075](PARIDAD.md). Falta comprobar en Mac si desinstalar pide confirmación y si cierra la sesión de Jam.
+
+<a id="fix-409"></a>
+
+### [FIX-409] [Windows] - Feed de Inicio: destacados y estantes en una sola columna
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Configuración, Feed de Inicio.
+- Problema / causa: Había dos listas casi iguales en dos columnas, con filas de distinta altura y un hueco grande, y no se entendía qué controlaba cada una.
+- Cambio / motivo: Una columna con «Destacados de Inicio» (tarjetas grandes) y «Estantes de Inicio» (filas de abajo), cada una con su explicación. El orden de los estantes se elige en un desplegable; al arrastrar uno pasa a Personalizado. El orden propio se conserva aunque se pruebe otro.
+- Archivos: `windows/src/lib/components/settings/HomeFeedSettings.svelte`, `SettingsSortRow.svelte`, `ResetRow.svelte`.
+- Pruebas: `settings-modal` y `home-personalization` pasan.
+- Límites: El arrastre con el mouse no se probó en la app instalada; las pruebas cubren botones y teclado.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-309](#fix-309), [FIX-368](#fix-368). CFG-05, CFG-10, CFG-20, CFG-24.
+- Paridad: [PAR-075](PARIDAD.md). Falta comprobar si los nombres de las dos listas confunden también en Mac.
+
+<a id="fix-408"></a>
+
+### [FIX-408] [Windows] - Letras: fuentes en su sección, un solo control de Boidu y vista previa real
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Configuración, Letras.
+- Problema / causa: Las fuentes de letras estaban en «Proveedores visuales». Boidu tenía dos interruptores y uno podía quedar sin efecto. «Restablecer letras» también cambiaba la fuente sin avisar. La vista previa no usaba el tamaño elegido.
+- Cambio / motivo: Las fuentes viven en Letras, en una lista ordenable con arrastre, botones y teclado. Boidu se maneja sólo desde su fila. Hay dos restablecer separados, uno para la apariencia y otro para las fuentes, y cada uno dice qué cambia. La vista previa usa el tamaño real.
+- Archivos: `windows/src/lib/components/settings/LyricsSettings.svelte`, `LyricsSourcesSettings.svelte`, `SettingsSortRow.svelte` (nuevo), `ResetRow.svelte` (nuevo), `windows/src/lib/player/lyricsPreferences.ts`.
+- Pruebas: `settings-modal` pasa: orden por botón y teclado, interruptores, restablecer y lo que recibe Tauri.
+- Límites: Los comandos `get_lyrics_boidu_enabled` y `set_lyrics_boidu_enabled` siguen en Rust, pero la interfaz ya no los usa. No se probó la búsqueda de letras con red.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-370](#fix-370), [FIX-368](#fix-368), [FIX-276](#fix-276). CFG-02, CFG-03, CFG-15, CFG-19, CFG-20.
+- Paridad: [PAR-075](PARIDAD.md). Falta comprobar en Mac el alcance de «Restablecer» ([FIX-372](#fix-372)).
+
+<a id="fix-407"></a>
+
+### [FIX-407] [Windows] - Configuración: buscador por sección con coincidencias marcadas
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Buscador de Configuración.
+- Problema / causa: El buscador mostraba secciones sin decir por qué coincidían y se perdía de vista cuál estaba abierta.
+- Cambio / motivo: Los resultados se agrupan por sección, con el texto encontrado resaltado; si la coincidencia está en la explicación, se muestra ese fragmento. La sección abierta siempre queda en la lista. El índice incluye las flechas de las filas, cada fuente de letras, los estantes de Inicio, la privacidad y los servicios consultados.
+- Archivos: `windows/src/lib/components/settings/settingsCategories.ts`, `windows/src/lib/components/home/HomeSettings.svelte`, `windows/scripts/settings-modal.test.mjs`.
+- Pruebas: `settings-modal` pasa (mayúsculas, acentos, salto a la fila, sin resultados). Capturas `10-buscar-barra` y `11-buscar-lrclib`.
+- Límites: Ninguno conocido.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-368](#fix-368). CFG-13, GEN-06.
+- Paridad: [PAR-075](PARIDAD.md). Falta comprobar si el buscador de Mac muestra el motivo de cada resultado.
+
+<a id="fix-406"></a>
+
+### [FIX-406] [Windows] - Configuración: ventana, encabezado y medidas únicas
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Ventana de Configuración.
+- Problema / causa: El título y las filas se cortaban al ras al desplazar; la barra lateral de la app asomaba por encima del fondo oscuro; en ventanas chicas el panel dejaba márgenes grandes; el contenido cambiaba de ancho según la sección y cada control tenía su propia altura y forma. El panel seguía usando las barras de desplazamiento viejas y los títulos del menú tenían poco contraste.
+- Cambio / motivo: El fondo cubre toda la ventana y conserva la franja para arrastrarla. El título queda fijo y las filas se desvanecen debajo. Todas las secciones usan el mismo ancho (740 px). Botones, desplegables y selectores comparten 32 px de alto y 8 px de radio. El panel aprovecha casi toda la ventana cuando es chica. El menú y el contenido usan la barra flotante común, que sólo aparece si está activada. En compacto el menú mide 228 px y no 208, para que «Videos en el reproductor» entre completo.
+- Archivos: `windows/src/lib/components/home/HomeSettings.svelte`, `windows/src/lib/components/settings/SettingsGroup.svelte`, `SettingsRow.svelte`, `SettingsSelect.svelte`, `SettingsSlider.svelte`, `windows/src/routes/+page.svelte` (`modalOpen` de `TitleBar`), `windows/scripts/settings-modal-browser.mjs`.
+- Pruebas: `settings-modal` y `settings-modal-browser` (63 casos de geometría) pasan; `pnpm check` sin errores ni advertencias. Capturas S, M, L y XL en el banco.
+- Límites: Visto en el banco con datos de prueba, no en la app instalada.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-309](#fix-309), [FIX-367](#fix-367), [FIX-368](#fix-368). CFG-01, CFG-04, CFG-06, CFG-07, CFG-08, CFG-18, CFG-26, GEN-11.
+- Paridad: No aplica; son medidas y capas propias de la ventana de Windows.
+
+<a id="fix-405"></a>
+
+### [FIX-405] [Windows] - Información de la canción: fecha y créditos en el idioma de la app
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Pantalla completa, Información.
+- Problema / causa: La fecha y los roles de Genius («MASTERED AT») llegaban en inglés y en mayúsculas.
+- Cambio / motivo: La fecha usa `providerDate` bajo «Lanzamiento». Los roles conocidos se traducen y los desconocidos quedan como los manda Genius.
+- Archivos: `windows/src/lib/components/fullscreen/TrackInformation.svelte`, `windows/src/lib/genius/credits.ts` (nuevo), `windows/src/lib/i18n/provider-terms.json` (sección `credits`), texto `windows.information.released`.
+- Pruebas: `genius` (caso nuevo de los roles) e `i18n` pasan. Capturas en los cuatro tamaños.
+- Límites: Los roles poco comunes, como «Official Lyrics Explanation», siguen en inglés. La descripción es texto de Genius y no se traduce.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: GEN-05.
+- Paridad: [PAR-071](PARIDAD.md). Falta comprobar en Mac si los roles y la fecha salen en inglés.
+
+<a id="fix-404"></a>
+
+### [FIX-404] [Windows] - Letras: el tamaño se adapta al panel y la línea cantada queda más arriba
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Letras sincronizadas, pantalla completa y panel lateral.
+- Problema / causa: La letra medía siempre lo elegido (36 px): en paneles chicos una frase ocupaba hasta cinco renglones. La línea activa se apoyaba al 40 % del alto y el final se desvanecía pegado al título de la canción.
+- Cambio / motivo: El tamaño elegido es el máximo y baja según el ancho y el alto disponibles, con un piso de 20 px. La línea activa queda al 28 % del alto para ver más de lo que viene. Una frase más alta que ese lugar conserva visible su primer renglón. Quedan hasta 24 px libres antes del título.
+- Archivos: `windows/src/lib/player/lyric-scroll.ts`, `windows/src/lib/components/fullscreen/LyricsPanel.svelte`.
+- Pruebas: `lyric-scroll` (caso nuevo del tamaño, y frase alta), `lyrics-controller`, `karaoke` y `karaoke-component` pasan. Capturas con la canción detenida al comienzo.
+- Límites: Falta ver en la app el seguimiento y el karaoke con música sonando. El control de tamaño sigue mostrando el valor elegido, no el reducido.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-305](#fix-305), [FIX-368](#fix-368). LAT-02.
+- Paridad: [PAR-076](PARIDAD.md). Falta comprobar en Mac si la letra entra bien en ventanas chicas.
+
+<a id="fix-403"></a>
+
+### [FIX-403] [Windows] - Pantalla completa: pestañas con nombre, opciones siempre en el mismo lugar y finales desvanecidos
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Pantalla completa; paneles de Letras, Genius, Cola y Jam.
+- Problema / causa: En ventanas chicas las tres pestañas perdían el nombre a la vez. Las opciones de Letras y de Genius eran dos botones distintos en lugares distintos y el de Genius estaba dentro del texto desplazable. Las listas se cortaban en seco antes de la barra.
+- Cambio / motivo: La pestaña de la cola se llama «Cola» y las tres muestran su nombre desde 960 px. Si falta lugar, la elegida conserva el suyo. Un único botón redondo de opciones queda fijo junto a la ✕; su menú ahora es opaco y el tamaño entra en una línea. Cola, Relacionado, Genius, Jam e Información terminan en un degradado con el mismo espacio libre debajo, para que la última fila se lea entera. Las barras de scroll son las finas de toda la app.
+- Archivos: `windows/src/lib/components/fullscreen/FullscreenNowPlaying.svelte`, `PanelOptions.svelte` (nuevo), `LyricsPanel.svelte`, `GeniusPanel.svelte`, `GeniusAnnotation.svelte`, `QueuePanel.svelte`, `RecommendedPanel.svelte`, `windows/src/lib/components/jam/JamPanel.svelte`, `JamQueueList.svelte`, `JamVersionPicker.svelte`, `JamDebugPanel.svelte`, `windows/src/lib/scroll/overlayScrollbar.ts` (la barra se dibuja por encima del panel que la contiene), `windows/scripts/jam-ui-browser.mjs` (caché propia de vite), texto `windows.fullscreen.queueTab`.
+- Pruebas: `genius`, `genius-highlight`, `genius-popover`, `fullscreen-backdrop`, `jam-ui-components` y `jam-ui-presentation` pasan. Capturas en S, M, L y XL y en el panel lateral. `jam-ui-browser` pasa corrida sola; falló varias veces por tiempo de carga, al menos una con otra corrida igual en paralelo.
+- Límites: Con la pestaña Jam (cuatro pestañas) no hay captura en el banco. En S el menú de opciones de Letras no entra entero y se desplaza.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-137](#fix-137), [FIX-254](#fix-254). FUL-06, FUL-09, FUL-10, FUL-11, GEN-11.
+- Paridad: No aplica; es la disposición de la ventana de Windows.
+
+<a id="fix-402"></a>
+
+### [FIX-402] [Windows] - Cola: títulos completos y sin rótulo de un Jam terminado
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Cola de pantalla completa y del panel lateral; cola del Jam.
+- Problema / causa: La fila reservaba 86 px para botones que sólo aparecen con el mouse y el título terminaba a mitad de letra. Al terminar un Jam, la cola conserva el origen `jam`, así que seguía diciendo «Spotify Jam».
+- Cambio / motivo: Sólo corazón y duración ocupan lugar. «No me gusta» y el asa de arrastre aparecen encima y el texto se desvanece debajo. Los corazones usan `LikeIcon`. Un origen `jam` se muestra como «Cola de reproducción» en este panel, que sólo existe sin un Jam activo. No se tocó la cola nativa.
+- Archivos: `windows/src/lib/components/fullscreen/QueuePanel.svelte`, `windows/src/lib/components/jam/JamQueueList.svelte`.
+- Pruebas: `queue-presentation` (caso nuevo del origen `jam`), `queue-projection`, `queue-preferences`, `queue-continuous-runtime`, `queue-requeue-runtime` y las `jam-*` pasan. Capturas en los cuatro tamaños y en el panel lateral.
+- Límites: Es un arreglo de presentación. No hay comando nativo para cambiar el origen, y `can_automix_queue` (`src-tauri/src/commands/playback.rs`) sigue excluyendo las colas `jam`: tras un Jam terminado las recomendaciones automáticas siguen apagadas hasta poner otra cola. No se probó con un Jam real.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-142](#fix-142), [FIX-145](#fix-145), [FIX-327](#fix-327), [FIX-344](#fix-344), [FIX-346](#fix-346), [FIX-348](#fix-348). FUL-02, FUL-05, GEN-09.
+- Paridad: [PAR-076](PARIDAD.md). Falta comprobar en Mac qué título muestra la cola al terminar un Jam.
+
+<a id="fix-401"></a>
+
+### [FIX-401] [Windows] - Relacionado: agregar a la cola con un clic, ▶ sobre toda la tapa y columnas enteras
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Pantalla completa, Relacionado.
+- Problema / causa: En una tapa de 44 px convivían un ▶ de 28 y un «…» de 20 que se pisaban. Las columnas medían 270 px fijos: la siguiente asomaba cortada y las flechas tapaban canciones. Las filas arrancaban 52 px más adentro que su título y un encabezado «Recomendaciones» repetía la pestaña.
+- Cambio / motivo: El «…» se reemplazó por un botón de agregar a la cola, siempre visible al final de la fila. Muestra un tilde durante 1,8 s, sólo cuando la cola nativa aceptó la canción. El menú completo sigue en el clic derecho y en la tecla de menú. ▶ va sobre un velo parejo que cubre la tapa. El corazón queda fijo si está marcado y, si no, aparece con el mouse sin quitarle lugar al texto. El ancho real decide una, dos o tres columnas; con una sola, las canciones van apiladas y sin flechas. Las flechas y «Ver artista/álbum» están en la línea del título. «Actualizar» pasó a la barra de pestañas.
+- Archivos: `windows/src/lib/components/fullscreen/RecommendedPanel.svelte`, `RecommendedSongRow.svelte`, `RecommendedViewport.svelte`, `FullscreenNowPlaying.svelte`, `windows/src/lib/player/recommended-viewport.ts`, `windows/src/lib/components/common/MediaArtwork.svelte` (`onMenu` opcional), `windows/src/routes/+page.svelte` (`onEnqueueRecommendation` agrega al final y devuelve si se aceptó), textos `windows.recommended.enqueue` y `windows.recommended.enqueued`.
+- Pruebas: `recommendations-viewport` (caso nuevo: confirma sólo si se aceptó, ignora el doble clic y la tapa tiene un único botón), `recommendations-geometry` (caso nuevo: columnas enteras y lista apilada) y `recommendations-controller` pasan. Capturas en S, M, L y XL.
+- Límites: En XL se ven dos columnas y no tres: el panel mide unos 765 px y tres dejarían los títulos en unos 130; la tercera aparece desde 820 px. El agregado se probó con respuestas simuladas, no con la cola real.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-253](#fix-253), [FIX-254](#fix-254), [FIX-261](#fix-261), [FIX-265](#fix-265). FUL-01, FUL-03, FUL-04, FUL-12, GEN-06, GEN-09.
+- Paridad: No aplica; Mac ya pone las acciones al final de la fila.
+
+<a id="fix-400"></a>
+
+### [FIX-400] [Windows] - La barra inferior deja leer la canción y nada la tapa
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Barra de reproducción, Conexiones, menú de la canción.
+- Problema / causa: En la ventana mínima quedaban 35 px para el título. El volumen tapaba tres botones, Conexiones pisaba el progreso, la duración decía «—:—» antes de cargar el audio y los botones tenían tonos y tamaños distintos.
+- Cambio / motivo: Los botones ceden antes que el texto, que tiene 120 px como mínimo. Con menos de 640 px de barra, aleatorio, repetir y Genius pasan al menú «…» y se oculta el álbum; con menos de 500 px, también letras y portada. En contenido angosto la barra gana 60 px a la izquierda. El volumen se abre hacia arriba, opaco, con silenciar y porcentaje; volumen y Conexiones quedan a 10 px del borde de la barra y el menú también se abre por encima. Conexiones respeta la escala de la interfaz. La duración sale de la cola hasta que carga el audio y no se muestra si no se conoce. Botones secundarios de 32 px, ícono de 18, blanco al 78 % y 4 px de separación; el corazón tiene 28 px de área.
+- Archivos: `windows/src/lib/components/player/PlayerBar.svelte`, `windows/src/lib/components/playback-sidebar/PlaybackDock.svelte`, `windows/src/lib/components/jam/{ConnectionsButton,JamFlyout}.svelte`, `windows/src/lib/components/menu/ContextMenu.svelte`, `windows/src/lib/menu/{types,policy,executor}.ts`, `windows/src/routes/+page.svelte`, `windows/src/lib/i18n/windows.json`.
+- Pruebas: `player-bar-browser` (24 casos: 430 a 820 px, cuatro densidades), `jam-ui-browser`, `menu-policy`, `menu-executor`, `volume-scroll`. Capturas S, M, L y XL, y S con escala 120 %.
+- Límites: Hasta que carga el audio el progreso muestra la duración pero no se puede mover.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: BAR-01, BAR-02, BAR-03, BAR-04, BAR-05, GEN-09; [FIX-265](#fix-265), [FIX-339](#fix-339), [FIX-344](#fix-344).
+- Paridad: [PAR-074](PARIDAD.md). La duración antes de cargar y los escalones de ancho se pueden evaluar en Mac; el resto es de la barra de Windows.
+
+<a id="fix-399"></a>
+
+### [FIX-399] [Windows] - El título que no entra se mueve una sola vez
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Título y créditos de la canción.
+- Problema / causa: Título y artista corrían sin parar, también en pausa, y se cortaban a mitad de letra.
+- Cambio / motivo: Una pasada por canción después de 4 s y otra al pasar el mouse; en pausa quedan quietos en el inicio. Donde sigue el texto hay un degradé de 16 px. Si el título no entra, «(feat. …)» pasa al renglón del artista con sus enlaces, sin repetir a quien ya figura. El título del panel baja de 24 a 22 px. Pantalla completa usa la misma regla para el título grande.
+- Archivos: `windows/src/lib/player/{title-motion,featured-title}.ts`, `windows/src/lib/components/{FeaturedTrackTitle,ArtistCredits}.svelte`, `PlayerBar.svelte`, `SidebarTrackMetadata.svelte`, `windows/src/lib/components/fullscreen/FullscreenNowPlaying.svelte`.
+- Pruebas: `player-bar-title-motion`, `featured-*`, `player-bar-browser`.
+- Límites: Con «reducir movimiento» se mantiene el «…». La nueva animación también rige donde pantalla completa use el desplazamiento.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: LAT-06; [FIX-265](#fix-265), [FIX-339](#fix-339).
+- Paridad: [PAR-074](PARIDAD.md). Evaluar en Mac.
+
+<a id="fix-398"></a>
+
+### [FIX-398] [Windows] - «Ahora suena» sin huecos: próximas, recomendaciones a la vista y controles fijos
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Panel lateral de reproducción.
+- Problema / causa: En pantallas grandes quedaba un vacío bajo la canción, nada indicaba que había recomendaciones y los controles cambiaban de lugar entre pestañas. El título se achicaba con la portada y cada pestaña tenía márgenes distintos.
+- Cambio / motivo: Progreso, controles y volumen tienen una sola altura y quedan abajo en las tres pestañas (cambia en parte [FIX-315](#fix-315)). El espacio libre se reparte entre las próximas canciones de la cola (hasta 8) y las recomendadas, con «+» para agregar a la cola; se cargan solas sólo si se ven. Las recomendaciones son una hoja cuyo encabezado asoma siempre y se sube o baja con un clic; al deslizar, las filas se desvanecen antes del selector. Título y acciones usan todo el ancho. Todo lee `--panel-inset: 20px`. El volumen del panel es blanco, igual que el de la barra, y el corazón es `LikeIcon`.
+- Archivos: `windows/src/lib/player/{sidebarLayout,sidebarRecommendations}.ts`, `windows/src/lib/components/playback-sidebar/*`, `windows/src/lib/components/player/PlayerBar.svelte`.
+- Pruebas: `sidebar-state` (recorre alturas de 600 a 1600 px), `sidebar-recommendations`, `sidebar-content-components`, `playback-sidebar-browser` (misma posición de los controles en las tres pestañas). Capturas S, M, L y XL.
+- Límites: En 960×640 y 1100×720 la portada ocupa el lugar y sólo asoma el encabezado de recomendaciones, sin próximas canciones. Con video vertical no se muestran las próximas.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: LAT-04, LAT-05, LAT-07, LAT-09, LAT-11, GEN-09, GEN-11; [FIX-315](#fix-315), [FIX-318](#fix-318), [FIX-346](#fix-346), [FIX-351](#fix-351), [FIX-356](#fix-356).
+- Paridad: [PAR-074](PARIDAD.md). Evaluar en Mac.
+
+<a id="fix-397"></a>
+
+### [FIX-397] [Windows] - El panel lateral ya no tapa la página y se puede ensanchar
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Panel lateral de reproducción, navegación lateral.
+- Problema / causa: Si no quedaban 480 px, el panel dejaba de reservar lugar y se dibujaba encima de la página. El ancho era siempre 380 px.
+- Cambio / motivo: El panel reserva siempre su ancho. Cuando a la página le quedarían menos de 480 px, la barra izquierda pasa a íconos mientras el panel está abierto y vuelve sola al cerrarlo; en pantalla completa pasa lo mismo con menos de 1200 px. Es un estado derivado: no se escribe la preferencia y vale también con el modo «oculta». Si se toca el botón de la barra izquierda contraída, se cierra el panel; en pantalla completa se expande hasta salir. El borde izquierdo del panel es un asa de 340 a 520 px (arrastre, ← →, Enter o doble clic para volver al valor inicial), guardada en la apariencia. Sin elección, 380 px, o 420 desde 1600 px de ventana. En ventanas angostas el ancho elegido cede sin perderse. Las cuentas usan el ancho que deja la escala de la interfaz. El selector de secciones queda siempre en íconos.
+- Archivos: `windows/src/lib/player/playbackPresentation.ts`, `windows/src/lib/navigation/presentation.ts`, `windows/src/lib/appearance/preferences.ts`, `windows/src/lib/components/playback-sidebar/{PlaybackSidebar,SidebarResizeHandle}.svelte`, `windows/src/routes/+page.svelte`, `windows/src/lib/i18n/windows.json`.
+- Pruebas: `playback-presentation`, `playback-sidebar-wiring`, `top-navigation`, `sidebar-appearance` y `playback-sidebar-browser` (arrastre, teclado y doble clic en Edge). En el banco a 1100×720: página 835 → 648 px, barra izquierda 253 → 60 y vuelta a 253, con `sidebarCollapsed` siempre en `false`.
+- Límites: No se probó en la app instalada ni en WebView2.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: LAT-01, LAT-10, FUL-06; [FIX-315](#fix-315), [FIX-368](#fix-368), [FIX-369](#fix-369).
+- Paridad: [PAR-074](PARIDAD.md). Evaluar en Mac (ancho ajustable y contracción automática).
+
+<a id="fix-396"></a>
+
+### [FIX-396] [Windows] - Atrás y Adelante a la izquierda del panel lateral
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Barra de título.
+- Problema / causa: Con el panel lateral abierto, las flechas de la página quedaban sobre el reproductor.
+- Cambio / motivo: Se ubican contra el borde derecho de la página; con el panel cerrado siguen junto a los botones de la ventana.
+- Archivos: `windows/src/lib/components/shell/TitleBar.svelte`, `windows/src/routes/+page.svelte`.
+- Pruebas: Capturas `n8` y `n9` en S, M, L y XL.
+- Límites: Sin prueba automática de posición.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-326](#fix-326), [FIX-369](#fix-369). LAT-08.
+- Paridad: Exclusivo de Windows.
+
+<a id="fix-395"></a>
+
+### [FIX-395] [Windows] - Menús «…» que no tapan su botón y menú de cuenta ordenado
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Menú contextual y menú de cuenta.
+- Problema / causa: El menú se abría en la posición del puntero, encima del botón, y nada indicaba sobre qué elemento actuaba. El menú de cuenta mezclaba letras y separaciones y no llegaba a Configuración, que sólo se abría desde Inicio.
+- Cambio / motivo: El menú se ancla a 6 px por debajo del botón, por encima si no entra y al costado si tampoco; el clic derecho sigue abriendo en el puntero. La fila o tarjeta de origen queda marcada. «Eliminar playlist» va al final, separado y en rojo claro. El menú de cuenta usa las filas e íconos de los demás menús y suma «Configuración», que funciona desde cualquier página. Con la escala de interfaz distinta de 100 %, los menús quedaban corridos porque se medían en píxeles de ventana y se escribían en píxeles escalados; ahora se convierten con `interfaceZoom`. Lo mismo vale para el menú de cuenta, Ordenar, las anotaciones de Genius, la elección de artista invitado, Conexiones y la barra flotante de desplazamiento.
+- Archivos: `windows/src/lib/components/menu/{ContextMenu,MenuIcon}.svelte`, `windows/src/lib/menu/{types,policy}.ts`, `windows/src/lib/components/shell/{AccountPopover,TopNavigation}.svelte`, `windows/src/lib/components/sidebar/Sidebar.svelte`, `windows/src/lib/components/home/HomeView.svelte`, `windows/src/routes/+page.svelte`, `windows/src/lib/appearance/zoom.ts` (nuevo), `windows/src/lib/scroll/overlayScrollbar.ts`, `windows/src/lib/components/detail/SortMenu.svelte`, `windows/src/lib/components/fullscreen/GeniusAnnotation.svelte`, `windows/src/lib/components/FeaturedArtistLink.svelte`, `windows/src/lib/components/jam/JamFlyout.svelte`.
+- Pruebas: `navigation-shell-dom` (posición y marca), `menu-policy` (Eliminar al final), `top-navigation` (Configuración). Capturas `n4` a `n7` y `o6`.
+- Límites: El menú de la barra y el de la barra izquierda se comprobaron en el banco a 115 %; los demás comparten el cálculo, pero no se capturaron a otra escala.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-326](#fix-326). NAV-03, NAV-04.
+- Paridad: Exclusivo de Windows: Mac usa menús nativos y Ajustes en el menú de la app.
+
+<a id="fix-394"></a>
+
+### [FIX-394] [Windows] - Barra izquierda: más playlists a la vista y cantidad completa en cuadrícula
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Barra izquierda.
+- Problema / causa: En ventanas bajas los accesos y la cuenta dejaban lugar para tres playlists, con una barra de scroll vieja. En cuadrícula el texto «dueño • cantidad» se cortaba justo en la cantidad. Una portada que no cargaba mostraba el ícono de imagen rota del navegador.
+- Cambio / motivo: Hasta 600 px de alto útil, accesos y colección se desplazan juntos y con márgenes menores. La cuadrícula muestra sólo la cantidad de canciones (el texto completo queda en la ayuda flotante). Las portadas y la foto de cuenta que fallan muestran su ícono.
+- Archivos: `windows/src/lib/components/sidebar/Sidebar.svelte`, `windows/src/lib/components/shell/{AccountPopover,TopNavigation}.svelte`.
+- Pruebas: `navigation-shell-dom` (nueva), `sidebar-appearance`, `sidebar-liked-menu`. Capturas `n1` a `n3`.
+- Límites: Si una portada falla por un corte, vuelve a intentarse recién al recrear la barra.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-324](#fix-324), [FIX-367](#fix-367). NAV-02, NAV-05, GEN-11.
+- Paridad: [PAR-073](PARIDAD.md). La cantidad en cuadrícula podría interesar en Mac; el resto depende de la maquetación de Windows.
+
+<a id="fix-393"></a>
+
+### [FIX-393] [Windows] - Buscador y botones de arriba con la barra izquierda oculta
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Navegación superior y buscador anclado.
+- Problema / causa: El campo del buscador medía 298 px y no coincidía con el panel que abría. Al ocultar la barra con la página apenas desplazada, los botones de arriba caían sobre el título.
+- Cambio / motivo: Campo y panel comparten el mismo ancho. Si la página está a menos de 110 px del comienzo al aparecer la barra superior, vuelve a 0; con más desplazamiento no se mueve. El velo no se oscureció.
+- Archivos: `windows/src/lib/components/search/SpotlightSearch.svelte`, `windows/src/routes/+page.svelte`.
+- Pruebas: `top-navigation`; en el banco, 60 px pasa a 0 y 700 px se conserva. Capturas `o1` a `o7`, `v4` y `v5`.
+- Límites: Al bajar, el contenido sigue pasando por debajo de los botones, atenuado por el velo.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-325](#fix-325), [FIX-326](#fix-326), [FIX-363](#fix-363). BUS-09, NAV-01.
+- Paridad: Exclusivo de Windows (barra superior propia).
+
+<a id="fix-392"></a>
+
+### [FIX-392] [Windows] - Resultados con títulos que no dibujan nada
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Proyección de resultados de búsqueda.
+- Problema / causa: Una búsqueda sin sentido mostraba filas vacías con «…» en el medio. Sus títulos son 100 veces el carácter U+3164 (relleno del alfabeto coreano), que Unicode considera una letra: quitar espacios no alcanza para detectarlos.
+- Cambio / motivo: `hasVisibleTitle` descarta espacios, controles, marcas y rellenos invisibles; el buscador rápido y la página omiten esas filas, también como mejor resultado. Los títulos de emojis o símbolos se conservan.
+- Archivos: `windows/src/lib/search/{provider-rows,document,quickPresentation}.ts`.
+- Pruebas: Caso nuevo en `search-document`; captura `v1-rapido-vacio__M`.
+- Límites: «Mejor resultado» se sigue mostrando si el proveedor lo marca y tiene título, aunque la búsqueda no tenga sentido: la app no recibe un dato que permita saber que es malo. La página completa de esa búsqueda no está grabada en el banco.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-364](#fix-364). BUS-12.
+- Paridad: [PAR-072](PARIDAD.md). Conviene llevarlo a Mac: el dato viene igual del proveedor. Falta comprobarlo.
+
+<a id="fix-391"></a>
+
+### [FIX-391] [Windows] - Página Buscar: cabecera que no roba alto, «Todo», «Mejor resultado» y portadas en pantallas anchas
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Página Buscar.
+- Problema / causa: El título, el campo y los filtros quedaban fijos y comían la mitad de una ventana chica. YouTube Music devuelve sin nombre el filtro que vuelve a todos los resultados y aparecía una pastilla vacía. La tarjeta principal no tenía título y dejaba un hueco enorme. Álbumes, artistas y playlists filtrados ocupaban una sola columna. La fila de título y la de tarjetas usaban medidas propias, y había barras de scroll viejas.
+- Cambio / motivo: Un solo contenedor desplazable: el título se va con el contenido y quedan fijos el campo y los filtros, con fondo hasta el borde de la ventana. El filtro sin nombre dice «Todo» sólo al dibujarse. La tarjeta principal lleva el título «Mejor resultado», ancho máximo de 720 px (1200 con relacionadas), «…» de 40 px e ícono si falla la imagen. Desde 900 px de ancho útil, los álbumes, artistas y playlists filtrados son filas de portadas; cada fila es una sola entrada de la lista virtual, así que 5000 resultados siguen montando menos de 40 filas, y las flechas recorren la cuadrícula conservando la columna. Los carriles usan la cabecera, las flechas y el ancho de tarjeta comunes. Se elimina `--search-scrollbar-gutter`. El aviso de error separa el texto del botón «Reintentar».
+- Archivos: `windows/src/lib/components/search/{SearchView,SearchViewport,SearchFilterChips,SearchPrincipal,SearchResultCard}.svelte`, `windows/src/lib/search/document.ts`, `windows/src/lib/i18n/windows.json` (`windows.search.allResults`, `windows.search.video`, `windows.search.quick`).
+- Pruebas: `search-document` (columnas, filas de portadas y reutilización al agregar), `search-viewport-dom`, `search-categories-dom`. Capturas `r1` a `r6` en S, M, L y XL, también con el panel lateral y con la barra izquierda oculta.
+- Límites: Con pantalla XL queda aire a la derecha de «Mejor resultado» por el ancho máximo pedido en BUS-06.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-248](#fix-248), [FIX-257](#fix-257), [FIX-261](#fix-261), [FIX-342](#fix-342), [FIX-363](#fix-363), [FIX-364](#fix-364), [FIX-367](#fix-367). BUS-02, BUS-05, BUS-06, BUS-11, GEN-02, GEN-05, GEN-06, GEN-11, GEN-16.
+- Paridad: [PAR-072](PARIDAD.md). El filtro sin nombre viene del proveedor y puede afectar a Mac: conviene comprobarlo. El resto es de la maquetación de Windows.
+
+<a id="fix-390"></a>
+
+### [FIX-390] [Windows] - Una sola fila para todos los resultados de búsqueda
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Buscador rápido (Ctrl+K), vista previa de Buscar y resultados.
+- Problema / causa: El buscador rápido y la página Buscar dibujaban las canciones con `SearchSongRow` y los artistas, álbumes y playlists con `MediaCard` en modo lista: dos altos, dos rellenos y dos columnas de portada. Artistas y álbumes quedaban corridos 8 px; en las listas filtradas las canciones arrancaban 10 px más adentro que el título; el «×» de un reciente caía encima de la duración; las búsquedas de texto usaban un carácter como ícono; el foco del teclado sólo marcaba un trozo de la fila; «Borrar» casi no se leía.
+- Cambio / motivo: Componente nuevo `SearchRow` con las mismas columnas para todos los tipos (rápido 48 px y portada de 32; mejor resultado y página 58 px y portada de 44; canción principal 80), artistas redondos, duración y «…» siempre en el mismo lugar. El «×» ocupa la columna de la duración al pasar el mouse o enfocar. Las búsquedas de texto usan íconos reales en la misma columna de 32 px. El foco ilumina la fila entera. «Borrar» usa el color de acento. En una sección que ya se llama «Videos» se quita la etiqueta «Video» repetida, y las visitas de los videos se muestran traducidas. En el buscador rápido la fila de un álbum o playlist hace una sola cosa (abrir); reproducir queda en su menú «…». Se elimina `SearchSongRow.svelte`.
+- Archivos: `windows/src/lib/components/search/{SearchRow,QuickResults,SpotlightSearch,SearchCategoryGrid,SearchRelatedResults,SearchPrincipal}.svelte`, baja de `SearchSongRow.svelte`.
+- Pruebas: `search-primary-navigation`, `search-principal-dom`, `search-categories-dom`, `search-viewport-dom` actualizadas a la fila única; capturas en S, M, L y XL en el banco.
+- Límites: Sin probar en la app instalada. Mientras una portada está cargando se ve el cuadro gris; el ícono aparece si falla.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-248](#fix-248), [FIX-333](#fix-333), [FIX-336](#fix-336), [FIX-341](#fix-341). BUS-01, BUS-03, BUS-04, BUS-07, BUS-08, BUS-10, GEN-10.
+- Paridad: [PAR-072](PARIDAD.md). No comprobado en Mac; conviene comparar allá la columna de portadas y el «×» contra la duración antes de decidir.
+
+<a id="fix-389"></a>
+
+### [FIX-389] [Windows] - Creador de playlists nuevo y diálogos en la raíz
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Diálogos de playlist y descripción.
+- Problema / causa: El creador era un formulario mínimo, el mismo que el de edición. Los diálogos se montaban dentro de la página y cada uno tenía su propio marco.
+- Cambio / motivo: Crear abre un diálogo de dos columnas: vista previa viva (mosaico o color según el nombre, cantidad y duración, canciones elegidas quitables) y nombre, descripción, privacidad explicada y «Agregar canciones» con buscador y sugerencias (sonando, escuchadas hace poco, Me gusta). Si alguna canción no se puede agregar, lo dice, la nombra y reintenta sólo esa sin crear otra playlist. Escape o un clic afuera no borran un borrador empezado; Cancelar sí cierra. Editar, eliminar y leer la descripción usan el marco común. «Ver todo» de Inicio también sale a la raíz: antes la barra lateral lo tapaba.
+- Archivos: `windows/src/lib/components/detail/{PlaylistCreatorDialog,PlaylistFields,PlaylistEditorDialog,PlaylistDeleteDialog,DescriptionModal}.svelte`, `windows/src/lib/detail/playlistDraft.ts`, `windows/src/lib/account/controller.ts`, `windows/src/routes/+page.svelte`, `windows/scripts/{account-playlist-actions,detail-redesign}.test.mjs`, `windows/src/lib/components/home/FeaturedSheet.svelte`.
+- Pruebas: `account-controller`, `account-playlist-actions`, `detail-redesign`; capturas del creador en S, M y XL y del fallo parcial simulado.
+- Límites: Crear y agregar no se probó con una cuenta real. Las canciones se agregan de a una porque no hay un comando para agregar varias.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: GEN-14, PLA-03, PLA-18.
+- Paridad: [PAR-073](PARIDAD.md). Mac conserva su creador; el flujo nuevo no se evaluó ahí.
+
+<a id="fix-388"></a>
+
+### [FIX-388] [Windows] - Artista: cabecera, estantes y «Ver todo» por año
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Página de artista, estantes y catálogo.
+- Problema / causa: La discografía completa era una grilla sin orden ni nombre del artista; los estantes y títulos tenían medidas distintas a las del resto; los datos venían sin traducir.
+- Cambio / motivo: «Ver todo» muestra el artista (enlace), el título y el orden (más nuevos, más viejos, nombre), con subtítulos por año y los lanzamientos sin año al final. Los años comparten fila para no dejar huecos. Los estantes usan tarjetas de 176 px y el encabezado común con flechas. Los botones nunca se salen de la columna. Los catálogos abiertos desde otros lugares siguen como grilla simple.
+- Archivos: `windows/src/lib/components/detail/{ArtistDetailView,ArtistShelf,CatalogView}.svelte`, `windows/src/lib/detail/{artistShelf,releases}.ts`, `windows/src/lib/catalog/controller.ts`, `windows/src/routes/+page.svelte`, `windows/scripts/{artist-profile,catalog-controller,detail-redesign}.test.mjs`.
+- Pruebas: `artist-profile`, `artist-profile-dom`, `artist-shelf`, `catalog-controller`, `detail-redesign`; capturas en S, M, L y XL.
+- Límites: El proveedor entrega el catálogo de una vez, sin páginas; por eso no hay carga por páginas, sólo filas virtualizadas.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: ART-01, ART-02, ART-04, ART-05, ART-06.
+- Paridad: [PAR-073](PARIDAD.md). El orden por año puede interesar en Mac; no se comprobó.
+
+<a id="fix-387"></a>
+
+### [FIX-387] [Windows] - Playlist: un solo menú para ordenar
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Menú Ordenar y política del menú contextual.
+- Problema / causa: Había dos órdenes con nombres distintos: el selector de la página (sólo la vista) y «Ordenar por» en el menú «…» (el guardado en la cuenta).
+- Cambio / motivo: Un botón abre «Ver por» y, en playlists propias, «Guardar este orden en la playlist», con los mismos nombres. «Ordenar por» ya no aparece en el menú «…» de la playlist abierta; sigue en la barra lateral y la Biblioteca, donde ese botón no existe.
+- Archivos: `windows/src/lib/components/detail/SortMenu.svelte`, `windows/src/lib/menu/policy.ts`, `windows/scripts/menu-policy.test.mjs`.
+- Pruebas: `menu-policy`, `collection-header-dom`; capturas en S y M.
+- Límites: Guardar el orden no se probó con una cuenta real.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: PLA-10.
+- Paridad: No aplica; Mac usa su propio menú.
+
+<a id="fix-386"></a>
+
+### [FIX-386] [Windows] - Playlist y álbum: botones siempre al lado de la portada
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Cabecera y herramientas de playlist y álbum.
+- Problema / causa: La fila de botones caía debajo de la portada, «Guardar» ocupaba demasiado, Ordenar quedaba desfasado y todo saltaba al achicar la ventana porque los cortes dependían del ancho de la ventana.
+- Cambio / motivo: Los botones viven en la columna de texto, alineados al pie de la portada, con cualquier ancho y también con el panel derecho abierto. La portada y el título se achican de a poco. Cuando falta lugar cede primero el buscador (queda una lupa que se abre), después el texto de Aleatorio y por último el de Reproducir. Guardar es un ícono de 40 px. Los datos van en un renglón con la cantidad dicha una sola vez («96 canciones · 7 h 1 min · 138 vistas»; al buscar, «5 de 96 canciones»). La descripción muestra dos renglones y «más» sólo si se corta. Me gusta por fila también en álbumes.
+- Archivos: `windows/src/lib/components/detail/{CollectionHeader,ClampedText,DetailHeader,TrackFilter,TrackTable,AlbumDetailView,PlaylistDetailView}.svelte`, `windows/src/lib/detail/collectionFacts.ts`, `windows/src/routes/+page.svelte`, `windows/scripts/collection-header-dom.test.mjs`, `windows/scripts/fixtures/CollectionLayout.svelte`, `windows/scripts/detail-redesign.test.mjs`.
+- Pruebas: `collection-header-dom`, `detail-redesign`, `detail-projection`, `collection-credit`; capturas en S, M, L y XL, y con panel derecho en S y M.
+- Límites: Visto en el banco con datos de prueba, no en la app instalada. El buscador es una cápsula porque plegado tiene que ser un círculo de 40 px; no es un trabajo sobre PLA-12.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: PLA-01, PLA-02, PLA-03, PLA-05, PLA-07, PLA-09, PLA-13, PLA-15, PLA-16, GEN-02, GEN-05, GEN-06, GEN-07, GEN-16.
+- Paridad: No aplica; es la cabecera propia de Windows.
+
+<a id="fix-385"></a>
+
+### [FIX-385] [Windows] - Historial: misma cabecera y fechas traducidas por la pieza común
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Historial.
+- Problema / causa: Tenía encabezado propio y una traducción de fechas separada del resto de la app.
+- Cambio / motivo: Usa la cabecera y los títulos comunes, y las fechas salen de `providerDate`. Se borraron `normalizeHistoryDate` y su prueba.
+- Archivos: `windows/src/lib/components/library/HistoryView.svelte`, `windows/src/lib/components/common/trackList.ts`, `windows/scripts/track-list.test.mjs`.
+- Pruebas: `track-list` y `provider-text` pasan. En L, el grupo medido ocupa 1552 px dentro de 1576 declarados (24 de aire).
+- Límites: Visto con datos de prueba; no se probó con otra cuenta ni en otro idioma.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: GEN-05, GEN-06, GEN-16.
+- Paridad: No aplica; el cambio es del código de Windows.
+
+<a id="fix-384"></a>
+
+### [FIX-384] [Windows] - Inicio: primera pantalla completa, márgenes iguales y saludo entero con el panel abierto
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Inicio.
+- Problema / causa: La barra de reproducción tapaba la última fila del mosaico. Las canciones empezaban 16 px más adentro que su título. El aire entre secciones variaba. Con el panel lateral abierto el saludo se cortaba.
+- Cambio / motivo: El mosaico elige dos o tres filas según el alto de la ventana. Todas las secciones usan el margen de 32 px y la misma separación, con el alto calculado a partir del contenido. Dos secciones cortas seguidas del mismo tipo comparten renglón si entran enteras. El saludo conserva foto y engranaje y achica la letra según el ancho disponible. Si la foto no carga, no se muestra. El resumen de las tarjetas de álbum ya no repite «Álbum» y entra en un renglón. El alto disponible se calcula con la escala de interfaz, así también vale al 120 %.
+- Archivos: `windows/src/lib/components/home/HomeView.svelte`, `HomeMosaic.svelte`, `HomeCollectionRow.svelte`, `HomeShelf.svelte`, `FeaturedRail.svelte`, `FeaturedSheet.svelte`, `windows/src/lib/home/mosaic.ts`, `shelfMetrics.ts` (nuevo), `rail.ts`, `featured.ts`, `windows/scripts/home-featured-browser.mjs`.
+- Pruebas: `page-layout`, `home-mosaic`, `home-mosaic-dom`, `home-collection-row-dom`, `home-featured-dom` y `home-featured-browser` pasan. En L, los tres estantes medidos entran en su alto declarado con 28 px de aire cada uno.
+- Límites: Una sección con una sola tarjeta grande (Álbumes, en los datos de prueba) sigue dejando el renglón casi vacío, porque la siguiente es de otro tipo. El renglón compartido está probado con tests, pero los datos del banco no lo muestran. En la fila de filtros, la flecha sigue apoyada sobre el último filtro visible, ahora con difuminado.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: INI-01, INI-02, INI-03, INI-04, INI-05, LAT-12, GEN-05, GEN-16.
+- Paridad: No aplica; son medidas de la ventana de Windows.
+
+<a id="fix-383"></a>
+
+### [FIX-383] [Windows] - Explorar: pestañas sin barra de scroll y categorías que llenan el ancho
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Explorar.
+- Problema / causa: La fila de pestañas mostraba una barra horizontal que cortaba los botones. Dos tarjetas gigantes repetían pestañas. Las categorías cambiaban de cantidad por fila y dejaban huecos.
+- Cambio / motivo: Usa la misma cabecera y margen que las otras páginas. Se quitaron las tarjetas repetidas. Las categorías van siempre de a cuatro (dos con menos de 600 px) y crecen con la página. En Rankings la separación entre países es la misma que en el resto.
+- Archivos: `windows/src/lib/components/explore/ExploreView.svelte`, `windows/src/lib/components/explore/VirtualCatalog.svelte`.
+- Pruebas: `explore-dom` y `explore-controller` pasan. Capturas revisadas en S, M, L y XL, y con el panel lateral en S. Sin barras horizontales en S y XL.
+- Límites: Un país con pocos rankings sigue dejando espacio a la derecha en XL.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: EXP-01, EXP-02, INI-03, GEN-02, GEN-05, GEN-16.
+- Paridad: No aplica; la barra y la grilla son de Windows.
+
+<a id="fix-382"></a>
+
+### [FIX-382] [Windows] - Biblioteca: fijar sobre la portada, lista en columnas, estantes completos y búsqueda sin resultados
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Biblioteca, colecciones; menú contextual; portada común.
+- Problema / causa: Cada tarjeta tenía una fila de botones para fijar y ordenar que separaba las portadas. La lista dejaba el ancho vacío. Los estantes de «Todo» cortaban la última tarjeta. Una búsqueda sin resultados no ofrecía salida. El menú «…» de los artistas quedaba recortado por el círculo de la foto.
+- Cambio / motivo: El pin va en la esquina de la portada y se ve siempre si está fijado. El orden de los fijados pasó al menú «…» (Mover arriba/abajo). La lista usa filas de 60 px con título, autor y año o cantidad de canciones. Los estantes muestran tarjetas enteras hasta el margen, con «Ver todo» y flechas junto al título. Sin resultados se puede borrar la búsqueda o buscar en YouTube Music.
+- Archivos: `windows/src/lib/components/library/LibraryCollection.svelte` (nuevo), `windows/src/lib/library/row.ts` (nuevo), `windows/src/lib/horizontal/shelf.ts` (nuevo), `windows/src/lib/horizontal/titleWidth.ts` (nuevo), `windows/src/lib/components/explore/VirtualCatalog.svelte`, `windows/src/lib/menu/policy.ts`, `windows/src/lib/components/common/MediaArtwork.svelte`, `windows/src/routes/+page.svelte`, textos `windows.library.noMatch.*` y `windows.library.searchYouTube`.
+- Pruebas: `page-layout` (nuevo), `menu-policy` (caso nuevo), `library-virtualization` y `library-continuation` pasan. En el banco se fijaron cuatro elementos, se movió uno desde el menú y se midieron 22 filas: 60 px reales y 60 declarados.
+- Límites: «Buscar en YouTube Music» se vio dibujado, pero no se probó con red.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: BIB-06, BIB-07, BIB-08, BIB-09, BIB-10, BIB-11, GEN-06.
+- Paridad: [PAR-072](PARIDAD.md). Falta comprobar en Mac si una búsqueda sin resultados en Biblioteca ofrece buscar en YouTube Music.
+
+<a id="fix-381"></a>
+
+### [FIX-381] [Windows] - Biblioteca: cabecera de dos filas con una sola altura y las cinco pestañas a la vista
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Biblioteca, cabecera.
+- Problema / causa: Había tres alturas de control (48, 42 y 40) y una barra de scroll horizontal que estiraba la fila y cortaba los botones. «Nueva playlist» quedaba más chica y desalineada, y el margen saltaba entre 28 y 32 px. En ventanas chicas las pestañas no entraban.
+- Cambio / motivo: Arriba van título y actualizar a la izquierda, buscador y «Nueva playlist» a la derecha. Abajo van las cinco pestañas y, a la derecha, orden y cuadrícula/lista. Todo mide 40 px con margen de 32. Al achicar se quitan primero los iconos de las pestañas, después el texto del orden y por último el de «Nueva playlist». El buscador cede ancho antes que el título.
+- Archivos: `windows/src/lib/components/library/LibraryView.svelte`, `windows/src/lib/horizontal/reveal.ts` (nuevo).
+- Pruebas: Medido en el banco en S y XL (960 y 2048): controles de 40 px, cinco pestañas enteras y ninguna barra horizontal. Capturas revisadas en S, M, L y XL. `library-virtualization` y `library-preferences` pasan.
+- Límites: Con el panel lateral abierto en S o M no entran las cinco pestañas; se deslizan con flecha y la elegida se trae a la vista.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-174](#fix-174). BIB-01, BIB-02, BIB-03, BIB-04, BIB-05, GEN-02, GEN-05, GEN-16.
+- Paridad: No aplica; las medidas y la barra de scroll son de la ventana de Windows.
+
+<a id="fix-380"></a>
+
+### [FIX-380] [Windows] - La ventana recuerda tamaño, lugar y maximizado
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Ventana nativa.
+- Problema / causa: La app abría siempre con el mismo tamaño y en el mismo lugar; no guardaba nada al cerrar.
+- Cambio / motivo: Guarda tamaño, posición y si estaba maximizada en `window.json`, dentro de la carpeta de datos de la app. Al abrir los aplica antes de mostrar la ventana, para que no se vea el salto. Si el monitor guardado ya no está o la ventana quedaría fuera de la pantalla, la acomoda en uno visible. La primera vez abre a 1280×800. La prueba en vivo encontró dos errores que las pruebas no veían. La ventana crecía 37 px de alto en cada apertura: Windows mide la ventana sin decoración recién creada con la barra de título clásica, así que ahora se recalcula el marco antes de dar el tamaño (`refresh_frame`). Y, al reabrir maximizada, el lugar al que vuelve se corría 9 px por vez: ahora se fija con `SetWindowPlacement` (`set_normal_area`).
+- Archivos: `windows/src-tauri/src/window_state.rs` (nuevo), `windows/src-tauri/src/lib.rs`, `windows/src-tauri/tauri.conf.json`.
+- Pruebas: 13 pruebas de Rust pasan (`cargo test --lib window_state`): monitor desconectado, coordenadas negativas, pantalla chica, cambio de escala, maximizado, archivo dañado, e ida y vuelta de los bordes a cinco escalas. En vivo al 125 %, siete aperturas seguidas, normales y maximizadas: siempre 240,160 y 1500×1000.
+- Límites: Los dos errores se comprueban sólo en vivo; no hay prueba automática con una ventana real. No se probó con varios monitores ni con escalas distintas por monitor.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: GEN-13.
+- Paridad: [PAR-077](PARIDAD.md). Falta comprobar si Mac recuerda tamaño y lugar en todos los casos.
+
+<a id="fix-379"></a>
+
+### [FIX-379] [Windows] - Textos de YouTube Music en el idioma de la app y nombres únicos
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Idioma de la interfaz.
+- Problema / causa: La app mostraba tal cual los textos en inglés del proveedor («12 songs», «Song mixes», «Made for»). Lo mismo se llamaba «playlist», «lista» y «lista de reproducción».
+- Cambio / motivo: `presentation.ts` traduce títulos, filtros, unidades, duraciones y fechas con un diccionario propio (`provider-terms.json`). Lo que no reconoce queda como vino, para no inventar. Windows dice siempre «playlist» y «portada» mediante `windows-overrides.json`; el catálogo compartido no se toca.
+- Archivos: `windows/src/lib/i18n/{presentation.ts,provider-terms.json,windows.json,windows-overrides.json,README.md}`, `windows/scripts/sync-localizations.mjs`, `windows/scripts/{provider-text,i18n}.test.mjs`.
+- Pruebas: `provider-text` e `i18n` pasan; `sync-localizations --check` sin diferencias.
+- Límites: Cubre los textos grabados de una cuenta en inglés. Un título nuevo de YouTube Music puede verse en inglés hasta sumarlo al diccionario.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-218](#fix-218), [FIX-369](#fix-369). GEN-05, GEN-14.
+- Paridad: [PAR-071](PARIDAD.md). Falta comprobar en Mac qué textos del proveedor se ven en inglés y si conviene la misma traducción.
+
+<a id="fix-378"></a>
+
+### [FIX-378] [Windows] - Velo suave detrás de los botones de la ventana
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Parte alta de la ventana.
+- Problema / causa: Al bajar, las tapas y los textos pasaban por debajo de minimizar, maximizar y cerrar sin nada en el medio.
+- Cambio / motivo: `TopVeil`, un degradado suave que aparece de a poco en los primeros 72 px de desplazamiento y no se ve con la página arriba. No recibe clics. Se apaga en búsqueda y en pantalla completa. Sólo detrás de los tres botones hay una segunda capa, un poco más oscura, para que se lean sobre tapas claras.
+- Archivos: `windows/src/lib/components/shell/TopVeil.svelte` (nuevo), `windows/src/routes/+page.svelte`, `windows/scripts/ui-common.test.mjs`.
+- Pruebas: `ui-common` pasa.
+- Límites: Falta verlo en la app instalada.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-315](#fix-315), [FIX-367](#fix-367). GEN-03.
+- Paridad: No aplica; los botones de ventana de Mac están sobre la barra lateral.
+
+<a id="fix-377"></a>
+
+### [FIX-377] [Windows] - Barras de desplazamiento clásicas fuera de toda la app
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Estilos globales.
+- Problema / causa: 18 componentes declaraban `scrollbar-width: thin`, `scrollbar-color` o `scrollbar-gutter: stable`. En las listas horizontales eso dibujaba la barra que se había pedido no tener, y cortaba los botones.
+- Cambio / motivo: Regla global `scrollbar-width: none` y se quitan las declaraciones sueltas. Para las listas verticales queda la barra flotante propia, que sigue siendo opcional.
+- Archivos: `windows/src/lib/styles/tokens.css` y los 18 componentes que las declaraban.
+- Pruebas: `ui-common` falla si un componente vuelve a declarar una barra clásica.
+- Límites: Ninguno conocido.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-132](#fix-132), [FIX-168](#fix-168), [FIX-174](#fix-174). GEN-02, GEN-11.
+- Paridad: No aplica; en Mac las barras son del sistema.
+
+<a id="fix-376"></a>
+
+### [FIX-376] [Windows] - Piezas comunes de página: cabecera, títulos de sección, flechas, tarjetas y diálogos
+
+- Fecha: 2026-12-27 (America/Montevideo).
+- Componente: Componentes comunes de `lib/components/common`.
+- Problema / causa: Cada página armaba su cabecera con medidas propias. Las flechas de los carriles tapaban contenido y chocaban con el botón redondo del reproductor. ▶ y «…» cambiaban de lugar, tamaño y color según la tarjeta. El corazón apagado se veía relleno, como si el Me gusta ya estuviera puesto. Los artistas eran redondos en unas pantallas y cuadrados en otras. Los artistas de una tarjeta se recortaban uno por uno y sobraba un espacio en «(feat. X )», por el espacio entre bloques de Svelte.
+- Cambio / motivo: Una sola cabecera (`PageHeader`), un solo título de sección con sus flechas (`SectionHeading`) y una sola base de diálogo (`DialogFrame`: foco, Escape y pie de botones). Las medidas salen de `tokens.css`. Las flechas van en la línea del título; en Configuración se puede elegir que aparezcan sobre las tapas al pasar el mouse. Las tarjetas comparten ▶ abajo a la derecha y «…» arriba a la derecha. El corazón apagado es sólo contorno (`LikeIcon`). Los filtros de todas las páginas miden 40 px; antes los de Buscar medían 48. Un artista sin foto muestra el ícono de persona, no un peón de ajedrez.
+- Archivos: `windows/src/lib/components/common/{PageHeader,SectionHeading,DialogFrame,LikeIcon}.svelte` (nuevos), `HorizontalNavigation.svelte`, `MediaArtwork.svelte`, `MediaCard.svelte`, `windows/src/lib/components/{ArtistCredits,FeaturedArtistLink,FeaturedTrackTitle}.svelte`, `windows/src/lib/horizontal/rail.ts` (nuevo), `windows/src/lib/appearance/preferences.ts`, `windows/src/lib/styles/tokens.css`, `windows/scripts/ui-common.test.mjs` (nuevo), `windows/scripts/horizontal-navigation-browser.mjs`.
+- Pruebas: `ui-common` y `track-list-dom` pasan.
+- Límites: Visto en el banco de Edge con respuestas grabadas, no en la app instalada.
+- Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: [FIX-251](#fix-251), [FIX-261](#fix-261), [FIX-341](#fix-341), [FIX-363](#fix-363). GEN-04, GEN-06, GEN-07, GEN-08, GEN-09, GEN-10, GEN-12, GEN-15, GEN-16. El desvanecido lateral vuelve sólo en ventanas chicas; [FIX-363](#fix-363) lo había quitado en todas.
+- Paridad: No aplica a Mac: son componentes de Svelte y las flechas de carril no existen allá.
 
 <a id="fix-375"></a>
 
