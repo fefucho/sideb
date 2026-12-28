@@ -1,7 +1,7 @@
 # PLAN-037 — Llevar a Mac los cambios reales del rework de Windows
 
 - Fecha: 2026-12-28 (America/Montevideo).
-- Estado: **código escrito, sin compilar ni probar** (se escribió desde Windows, sin Swift ni SDK de Apple). La casilla marcada significa sólo que el código está.
+- Estado: **código escrito, compila y pasa las pruebas en el CI de macOS** ([macOS CI 52282349425](https://github.com/fefucho/sideb/actions/runs/52282349425), `e45e9a5`, 2026-12-28). Se escribió desde Windows, sin ver la app en una Mac. La casilla marcada no incluye revisión visual.
 - Pedido del usuario: «fijate q hay que pasar a macos que son los cambios reales y no arreglos de widnwos y hacelos tambien».
 - Origen: FIX-376…FIX-426 y PAR-071…PAR-077. Registro: [FIX-427](../../FIXES.md#fix-427) (A, B, C, K, L), [FIX-428](../../FIXES.md#fix-428) (D, E, F), [FIX-429](../../FIXES.md#fix-429) (G), [FIX-430](../../FIXES.md#fix-430) (H, I, M).
 - Alcance: `apple/`. Sin cambios de `core/`; Windows sólo recibe regenerado el catálogo de textos compartidos.
@@ -31,5 +31,6 @@
 ## Verificación
 
 - Hecho en Windows: sintaxis con tree-sitter, catálogos con `sync-localizations.mjs --portable --check` (1.225 claves) y lectura del diff contrastando las API usadas con el código existente. Nada de esto detecta errores de tipos.
-- Escritas y sin correr: `ProviderTextTests`, `SearchRelevanceTests`, `CollectionDetailTests`, y casos en `QuickSearchPresentationTests`, `SettingsModalTests`, `LyricSeekPlaybackTests`, `LyricsScrollCoordinatorTests` y `PlayerBarTitleMotionTests`.
-- **Pendiente en Mac:** `swift build`, `swift test --package-path apple`, build numerada y revisión visual. Nada de esto se da por hecho.
+- Escritas y aprobadas en el CI de macOS: `ProviderTextTests`, `SearchRelevanceTests`, `CollectionDetailTests`, y casos en `QuickSearchPresentationTests`, `SettingsModalTests`, `LyricSeekPlaybackTests`, `LyricsScrollCoordinatorTests` y `PlayerBarTitleMotionTests`.
+- **CI de macOS:** `build_xcframework.sh` y `swift test --package-path apple --no-parallel` aprobados en [macOS CI 52282349425](https://github.com/fefucho/sideb/actions/runs/52282349425).
+- **Pendiente en Mac:** build numerada y revisión visual y de audio. Nada de esto se da por hecho.
