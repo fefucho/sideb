@@ -29,7 +29,7 @@
   input { flex:1; width:0; min-width:0; height:100%; padding:0; border:0; outline:0; color:inherit; background:none; font:inherit; font-size:14px; text-overflow:ellipsis; } input::placeholder { color:var(--control-muted); opacity:1; }
   .clear { width:28px; height:28px; margin-inline-end:5px; } .clear svg { width:14px; height:14px; } .clear:hover { color:#fff; background:var(--sideb-surface-hover); } .empty { display:none; }
   button:focus-visible { outline:2px solid var(--sideb-highlight); outline-offset:-2px; }
-  @container collection-column (max-width:559px) {
+  @container collection-column (min-width:264px) and (max-width:559px) {
     .filter:not(.open) { flex:none; width:40px; } .filter:not(.open) input:not(:global(.shown)) { visibility:hidden; flex:none; } .filter:not(.open) .glass { color:var(--control-foreground); }
     .filter.open { flex:1; } .open .empty { display:grid; }
   }

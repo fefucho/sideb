@@ -77,6 +77,17 @@ if(!process.execArgv.includes('--conditions=browser')) {
     const off=await plays(counted,false);assert.equal(off.host.querySelectorAll('td.plays').length,0);assert.equal(off.host.querySelectorAll('col.plays-column').length,0);await off.dispose();
     const none=await plays(counted.map(song=>({...song,playCount:null})),true);assert.equal(none.host.querySelectorAll('td.plays').length,0);await none.dispose();
   });
+  test('the narrowest page leaves the room of plays and duration to the title; any wider one keeps both',async()=>{
+    const own=Object.getOwnPropertyDescriptor(dom.HTMLElement.prototype,'clientWidth');
+    for(const [width,columns] of [[355,0],[399,0],[400,1],[640,1]]){
+      Object.defineProperty(dom.HTMLElement.prototype,'clientWidth',{configurable:true,get:()=>width});
+      const f=await plays(counted.map(song=>({...song,duration:'3:00'})),true);await new Promise(resolve=>setTimeout(resolve,40));await tick();
+      assert.deepEqual(['plays','duration'].map(name=>f.host.querySelectorAll(`col.${name}-column`).length),[columns,columns],`${width}px`);
+      assert.equal(f.host.querySelectorAll('tr.track-row')[0].children.length,f.host.querySelectorAll('col').length,'every row matches the columns');
+      await f.dispose();
+    }
+    if(own)Object.defineProperty(dom.HTMLElement.prototype,'clientWidth',own);else delete dom.HTMLElement.prototype.clientWidth;
+  });
   const ownedSource=`<script>
     import TrackList from '$lib/components/common/TrackList.svelte';
     let {items,canReorder=true,onMenu,onMove}=$props();

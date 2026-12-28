@@ -58,10 +58,11 @@ test('fullscreen collapses to its origin and the lateral panel is not a covered 
   assert.doesNotMatch(fullscreen, /presentation|toggleSidebar/, 'FullscreenNowPlaying stays a pure host: origin lives in the presentation state');
 });
 
-test('the panel reserves its real width and the navigation folds by derivation, never by writing the preference', () => {
+test('the panel reserves its real width and the navigation only collapses when the user asks', () => {
   assert.match(page, /contentReserve\(\{ presented: sidebarOpen, width: playbackWidth \}\)/);
   assert.match(page, /windowWidth = \$derived\(viewportWidth \/ \$appearance\.interfaceScale\)/);
-  assert.match(page, /compact: navCompact \}\)/);
+  assert.match(page, /\n    collapsed=\{sidebarCollapsed\}\n/, 'nothing but the preference folds the column');
+  assert.doesNotMatch(page, /navCompact|needsCompactNavigation/);
   assert.equal(page.match(/setSidebarCollapsed\(/g).length, 1, 'only the user toggle writes the collapsed preference');
   assert.match(page, /if \(commit\) appearance\.setPlaybackSidebarWidth\(next\)/);
   assert.match(page, /style:margin-right=\{pageReserve \? `\$\{pageReserve\}px` : undefined\}/);

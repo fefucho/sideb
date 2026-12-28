@@ -62,9 +62,11 @@
   const hasAlbum = $derived(!hideAlbumColumn && !showAlbumInSubtitle && albumFits && items.some(track => Boolean(track.album)));
   /** From 1100 px of table the artist gets its own column, like Mac; below that it stays under the title (GEN-12). */
   const hasArtist = $derived(hasAlbum && tableWidth >= 1100);
-  const hasDuration = $derived(items.some(track => Boolean(track.duration)));
+  /** In the narrowest page the title needs the room of the short data more (FIX-431). */
+  const dataFits = $derived(tableWidth === 0 || tableWidth >= 400);
+  const hasDuration = $derived(dataFits && items.some(track => Boolean(track.duration)));
   const playCounts = $derived(showPlayCount ? items.map(track => formatPlayCount(track.playCount, $language, (key, args, lang) => text(key, args, lang))) : []);
-  const hasPlays = $derived(playCounts.some(Boolean));
+  const hasPlays = $derived(dataFits && playCounts.some(Boolean));
   const columnCount = $derived(3 + [hasArtist, hasAlbum, hasPlays, hasDuration].filter(Boolean).length);
   /** Fixed, so filtering, sorting or an owned playlist never shifts the columns (PLA-06, PLA-17). */
   const actionWidth = $derived(onToggleLike ? 76 : 44);

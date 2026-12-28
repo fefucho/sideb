@@ -1,7 +1,7 @@
 import type { SidebarCollapseMode } from '$lib/appearance/preferences';
 
 export type EffectiveSidebarMode = 'expanded' | 'icons' | 'hidden';
-export interface NavigationPresentationInput { collapseMode: SidebarCollapseMode; collapsed: boolean; fullscreen: boolean; /** The playback panel needs the room of an expanded column (`needsCompactNavigation`). */ compact?: boolean }
+export interface NavigationPresentationInput { collapseMode: SidebarCollapseMode; collapsed: boolean; fullscreen: boolean; }
 export interface NavigationPresentation {
   /** Column that actually occupies space: 253/60 px (+12 floating) or none. */
   sidebar: EffectiveSidebarMode;
@@ -17,9 +17,7 @@ export const NATIVE_TITLEBAR_HEIGHT = 32;
 export const TOPNAV_TITLEBAR_HEIGHT = 78;
 
 /** Single derivation of every layout state; callers never keep loose flags that could contradict it. */
-export function deriveNavigationPresentation({ collapseMode, collapsed, fullscreen, compact = false }: NavigationPresentationInput): NavigationPresentation {
-  // Folded for now, whatever the collapse mode: the stored preference is not touched and the column comes back alone.
-  if (!collapsed && compact) return { sidebar: 'icons', showTopNav: false, showReopen: false, titlebarHeight: NATIVE_TITLEBAR_HEIGHT };
+export function deriveNavigationPresentation({ collapseMode, collapsed, fullscreen }: NavigationPresentationInput): NavigationPresentation {
   if (!collapsed) return { sidebar: 'expanded', showTopNav: false, showReopen: false, titlebarHeight: NATIVE_TITLEBAR_HEIGHT };
   if (collapseMode === 'icons') return { sidebar: 'icons', showTopNav: false, showReopen: false, titlebarHeight: NATIVE_TITLEBAR_HEIGHT };
   const showTopNav = !fullscreen;

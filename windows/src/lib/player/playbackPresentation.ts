@@ -85,7 +85,7 @@ export const SIDEBAR = {
   captionHeight: 32,
   padding: 20,
   headerHeight: 58,
-  /** Smallest useful page: under it the navigation folds to icons and the panel gives width (LAT-01). */
+  /** Comfortable page: under it the panel gives width, down to its minimum (LAT-01). */
   minContent: 480,
   bar: { button: 44, margin: 20, bottom: 35, gap: 16, maxWidth: 820, narrowContent: 780 },
 } as const;
@@ -102,24 +102,16 @@ export const defaultSidebarWidth = (windowWidth: number): number =>
 
 /**
  * Width on screen. The stored choice is never rewritten: it only gives way while the window cannot keep
- * `minContent` for the page next to the navigation folded to icons.
+ * `minContent` for the page next to the navigation, which stays as the user left it (FIX-431).
  */
-export function effectiveSidebarWidth(input: { windowWidth: number; iconsReserve: number; preferred: number | null }): number {
+export function effectiveSidebarWidth(input: { windowWidth: number; navReserve: number; preferred: number | null }): number {
   const wanted = sidebarWidth(input.preferred ?? defaultSidebarWidth(input.windowWidth));
-  return Math.round(Math.max(SIDEBAR.minWidth, Math.min(wanted, finite(input.windowWidth) - finite(input.iconsReserve) - SIDEBAR.minContent)));
+  return Math.round(Math.max(SIDEBAR.minWidth, Math.min(wanted, finite(input.windowWidth) - finite(input.navReserve) - SIDEBAR.minContent)));
 }
 
 /** Room taken from the page: always the whole panel, which never covers it (LAT-01). */
 export function contentReserve(input: { presented: boolean; width?: number }): number {
   return input.presented ? sidebarWidth(input.width) : 0;
-}
-
-/**
- * Whether an expanded navigation column must fold to icons for now: the panel would leave the page under
- * `minContent`. Derived, so it is undone by itself. The fullscreen player keeps the column as the user left it (FIX-426).
- */
-export function needsCompactNavigation(input: { mode: PlaybackMode; windowWidth: number; expandedReserve: number; width: number }): boolean {
-  return input.mode === 'sidebar' && finite(input.windowWidth) - finite(input.expandedReserve) - finite(input.width) < SIDEBAR.minContent;
 }
 
 /** Height of the panel contents: window minus the caption strip the window buttons keep at its top. */
