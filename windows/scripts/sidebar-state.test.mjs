@@ -26,14 +26,14 @@ test('sidebar bottom content defaults to the queue like macOS, validates storage
 
 test('cover geometry keeps the square card and the immersive portrait video as macOS',()=>{
  const card=layout.sidebarArtworkGeometry(380,628,false);
- assert.equal(card.cardSide,340,'cover matches the title column: panel minus 20 px per side');assert.equal(card.cardTop,56);
+ assert.equal(card.cardSide,340,'cover matches the title column: panel minus 20 px per side');assert.equal(card.cardTop,65);
  assert.equal(card.metadataTop,card.cardTop+card.cardSide+17);assert.equal(card.metadataWidth,340,'text keeps the 20 px margin');
  assert.deepEqual([card.videoWidth,card.videoHeight,card.videoTop],[340,340,card.cardTop]);
- const shrunk=layout.sidebarArtworkGeometry(380,420,false);assert.equal(shrunk.metadataWidth,Math.min(340,shrunk.cardSide),'metadata aligns with a shrunk card');
  const portrait=layout.sidebarArtworkGeometry(380,628,true);
  assert.deepEqual([portrait.videoWidth,portrait.videoHeight,portrait.videoTop,portrait.metadataWidth],[380,628,0,340]);
  assert.equal(portrait.metadataTop,628-16-68,'metadata anchors to the bottom over the faded video');
- const short=layout.sidebarArtworkGeometry(380,420,false);assert.equal(short.cardSide,420-56-17-68,'low panels shrink the card before anything else');
+ const short=layout.sidebarArtworkGeometry(380,452,false,40);assert.equal(short.cardSide,452-40-65-17-68,'low panels shrink the card before anything else');
+ assert.equal(short.metadataWidth,340,'title and actions keep the full width under a smaller card (LAT-05)');
  assert.equal(layout.sidebarArtworkGeometry(NaN,-5,false).cardSide,0);
 });
 
@@ -71,17 +71,28 @@ test('video suspension policy: a brief scroll suspends but only tab, motion or h
  assert.equal(suspended(true,at(0),true),true,'reduced motion suspends');
 });
 
-test('footer and upcoming visibility follow the macOS thresholds',()=>{
- assert.equal(layout.showsUpcoming(839,'artwork'),false);assert.equal(layout.showsUpcoming(840,'artwork'),true);
- assert.equal(layout.showsUpcoming(900,'artwork',true),false,'portrait never shows it');assert.equal(layout.showsUpcoming(900,'lyrics'),false);
- assert.equal(layout.sidebarFooterHeight(628,'lyrics'),Math.min(240,Math.max(200,628*.24))+68+16);
- assert.equal(layout.sidebarFooterHeight(900,'artwork',true),Math.min(240,Math.max(200,900*.24)));
- assert.ok(layout.sidebarFooterHeight(900,'artwork',false)>=Math.min(240,Math.max(200,900*.24))+134);
- assert.equal(layout.progressToTransportSpacing(628),layout.sidebarLayout.progressToTransportGap,'fixed, no longer height dependent');
- assert.equal(1800-layout.sidebarFooterHeight(1800,'artwork'),56+340+17+68,'ideal hero height with the title-width cover');
- assert.equal(layout.sidebarLayout.metadataSpacing+6,layout.sidebarLayout.gap,'cover → title glyph gap');
- assert.equal(layout.sidebarLayout.progressTopGap+20,layout.sidebarLayout.progressGap,'artist glyph → bar top is measured from the bar');
- assert.equal(9+13+layout.sidebarLayout.progressToTransportGap,layout.sidebarLayout.progressGap+1,'bar bottom → play top = progressGap + 1 with the time labels');
+test('one height of controls for the three tabs and «Ahora suena» without empty room',()=>{
+ const footer=(height,panel)=>layout.sidebarFooterHeight(height,panel);
+ assert.equal(footer(608,'artwork'),156);assert.equal(footer(1000,'artwork'),176);
+ for(const height of [608,1000])assert.deepEqual(['lyrics','queue'].map(panel=>footer(height,panel)-footer(height,'artwork')),[64,64],'only the track metadata is added');
+ const at=(windowHeight,width=380,extra={})=>{const height=windowHeight-32;return layout.nowPlayingLayout({width,height:height-footer(height,'artwork'),portrait:false,content:'queue',upcoming:30,recommendations:true,...extra});};
+ const rows=windowHeight=>{const value=at(windowHeight,windowHeight>1000?420:380);return [value.upcomingRows,value.recommendedRows];};
+ assert.deepEqual([640,720,900,1152].map(rows),[[1,0],[1,0],[1,1],[3,3]]);
+ // Short panels say the next song in one line, and the cover gives the room (LAT-07).
+ assert.deepEqual([560,640,720,900].map(height=>{const value=at(height);return [value.upcomingLine,value.blockHeight];}),[[false,0],[true,42],[true,42],[false,98]]);
+ for(const height of [640,720]){const value=at(height),area=height-32-footer(height-32,'artwork'),cover=layout.sidebarArtworkGeometry(380,area,false,value.reserve);
+  assert.ok(cover.cardSide>=176,`${height}: ${cover.cardSide}`);assert.ok(cover.metadataTop+68<=value.blockTop,`${height}: the line starts under the title`);}
+ assert.equal(at(640,380,{upcoming:0}).upcomingLine,false);
+ for(let height=600;height<=1600;height+=10){
+  const value=at(height),area=height-32-footer(height-32,'artwork');
+  assert.ok(area-value.sheetTop>=40,`${height}: the header of the recommendations is always visible (LAT-09)`);
+  assert.equal(value.blockTop+value.blockHeight,value.sheetTop,`${height}: queue and sheet touch`);
+  const used=65+340+17+68;if(value.upcomingRows&&value.upcomingRows<8)assert.ok(value.blockTop-used<54,`${height}: no gap where another song would fit (${value.blockTop-used})`);
+  assert.ok(value.upcomingRows<=8);
+ }
+ assert.equal(at(1152,420,{recommendations:false}).recommendedRows,0);assert.ok(at(1152,420,{recommendations:false}).upcomingRows>3,'without recommendations the queue takes the room');
+ assert.ok(at(1152,420,{upcoming:0}).recommendedRows>3,'without a queue the recommendations take it');
+ const portrait=at(1000,380,{portrait:true});assert.deepEqual([portrait.upcomingRows,portrait.blockHeight,portrait.recommendedRows],[0,0,0],'portrait video keeps the whole height');
 });
 
 const entry=(entryId,queueIndex,extra={})=>({entryId,queueIndex,videoId:'v'+entryId,title:'T'+entryId,artists:'A',thumbnail:null,duration:60,...extra});

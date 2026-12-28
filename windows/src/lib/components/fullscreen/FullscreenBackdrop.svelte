@@ -38,7 +38,7 @@
 <style>
   /* Keep artwork sampling window-sized as Apple does, even though Windows clips
      the visible canvas at its sidebar. Foreground reservation stays independent. */
-  .fullscreen-backdrop { position: absolute; inset: 0; left: calc(-1 * var(--sidebar-width, 0px)); width: 100vw; z-index: -1; overflow: hidden; pointer-events: none; background: #1b1b1e; }
+  .fullscreen-backdrop { position: absolute; inset: 0; left: calc(var(--sidebar-bleed, 0px) - var(--sidebar-width, 0px)); width: 100vw; z-index: -1; overflow: hidden; pointer-events: none; background: #1b1b1e; }
   /* Inside the playback sidebar: fills the panel instead of the window. */
   .contained { left: 0; width: auto; }
   .missing { background: linear-gradient(180deg, rgb(7% 7% 8%), #1b1b1e); }

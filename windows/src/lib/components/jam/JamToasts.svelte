@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { t, language } from '$lib/i18n';
+  import { liquidGlass } from '$lib/glass/liquidGlass';
   import type { JamNoticeView } from '$lib/jam/types';
   import { noticeText, noticeTone } from './view';
 
@@ -20,7 +21,7 @@
 <div class="toasts" data-jam-toasts role="region" aria-label={$t('jam.panel.title')}>
   {#each toasts as toast (toast.id)}
     {@const tone = noticeTone(toast.key)}
-    <div class={`toast ${tone}`} role={tone === 'warning' ? 'alert' : 'status'} data-toast-id={toast.id} data-toast-key={toast.key}>
+    <div use:liquidGlass={'sheet'} class={`toast ${tone}`} role={tone === 'warning' ? 'alert' : 'status'} data-toast-id={toast.id} data-toast-key={toast.key}>
       <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         {#if tone === 'success'}<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.600 7.600-5.400 6a.9.9 0 0 1-1.300.1l-2.600-2.400 1.200-1.300 1.900 1.700 4.800-5.300Z" />
         {:else if tone === 'warning'}<path d="M12 2.500 1.500 21h21Zm-1 6h2v6h-2Zm0 8h2v2h-2Z" />
@@ -40,8 +41,8 @@
   .toast { animation: toast-in 200ms ease-out; }
   @keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .toast { background: color-mix(in srgb, #000 45%, var(--sideb-acrylic-surface, rgb(43 43 49 / 78%))); backdrop-filter: var(--sideb-acrylic-blur); -webkit-backdrop-filter: var(--sideb-acrylic-blur); }
+  @supports (backdrop-filter: blur(1px)) {
+    .toast { background: color-mix(in srgb, #000 45%, var(--sideb-acrylic-surface, rgb(43 43 49 / 78%))); backdrop-filter: var(--sideb-acrylic-blur); }
   }
   .icon { flex: none; width: 15px; height: 15px; } .success .icon { color: #34c759; } .warning .icon { color: #ff9f0a; } .info .icon { color: rgb(255 255 255 / 80%); }
   .text { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }

@@ -490,6 +490,34 @@ export class AccountController {
   addToPlaylist(id: string, song: SongDto) {
     return this.runPlaylistMutation(id, 'add_to_playlist', { playlistId: id, videoId: song.videoId });
   }
+  /**
+   * Adds several songs one after the other (the provider has no batch command). A song that fails does not stop the
+   * rest: the ones left out are returned so they can be shown and retried.
+   */
+  async addSongsToPlaylist(id: string, songs: SongDto[], onProgress?: (done: number) => void): Promise<SongDto[]> {
+    if (!this.data.loggedIn) throw new Error('Iniciá sesión para modificar esta playlist.');
+    if (!songs.length) return [];
+    const key = this.playlistMutationKey(id);
+    if (this.data.pendingIds.has(key)) throw new Error('Ya hay un cambio en curso para esta playlist.');
+    const generation = this.generation;
+    this.data.pendingIds.add(key); this.data.actionError = null; this.emit();
+    const failed: SongDto[] = [];
+    try {
+      for (const [index, song] of songs.entries()) {
+        try { await this.rpc<void>('add_to_playlist', { playlistId: id, videoId: song.videoId }); }
+        catch { failed.push(song); }
+        if (generation !== this.generation) throw new Error('La sesión cambió durante la operación.');
+        onProgress?.(index + 1);
+      }
+      this.invalidateCatalog();
+      await this.load('playlists');
+      return failed;
+    } finally {
+      if (generation === this.generation) { this.data.pendingIds.delete(key); this.emit(); }
+    }
+  }
+  /** First page of Tus Me Gusta when it is already loaded; never asks for it. */
+  likedSongs(): SongDto[] { return this.likedPlaylist?.items ?? []; }
   removeFromPlaylist(id: string, song: SongDto) {
     if (!song.setVideoId) return Promise.reject(new Error('No se pudo identificar esta canción dentro de la playlist.'));
     return this.runPlaylistMutation(id, 'remove_from_playlist', { playlistId: id, videoId: song.videoId, setVideoId: song.setVideoId });

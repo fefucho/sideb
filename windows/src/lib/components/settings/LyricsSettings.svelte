@@ -1,16 +1,13 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
-  import { lyricsPreferences, lyricsSources, type LyricsSourceId } from '$lib/player/lyricsPreferences';
-  import ControlButton from '../common/ControlButton.svelte';
+  import { isDefaultLyricsDisplay, lyricsPreferences, lyricsSources, type LyricsSourceId } from '$lib/player/lyricsPreferences';
+  import LyricsSourcesSettings from './LyricsSourcesSettings.svelte';
+  import ResetRow from './ResetRow.svelte';
   import SettingsGroup from './SettingsGroup.svelte';
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSelect from './SettingsSelect.svelte';
   import SettingsSlider from './SettingsSlider.svelte';
   import SettingsSwitch from './SettingsSwitch.svelte';
-
-  let boiduEnabled = $state<boolean | null>(null);
-  let boiduPending = $state(false);
 
   const sourceOptions = $derived(
     lyricsSources.map(entry => ({
@@ -23,33 +20,6 @@
     { value: 'karaoke', label: $t('lyrics.experimental.mode.karaoke') },
     { value: 'reading', label: $t('lyrics.experimental.mode.reading') },
   ]);
-
-  onMount(() => {
-    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
-      boiduEnabled = true;
-      return;
-    }
-    void import('@tauri-apps/api/core')
-      .then(({ invoke }) => invoke<boolean>('get_lyrics_boidu_enabled'))
-      .then(enabled => { boiduEnabled = enabled; })
-      .catch(() => { boiduEnabled = true; });
-  });
-
-  async function toggleBoidu(enabled: boolean) {
-    if (boiduPending) return;
-    const previous = boiduEnabled;
-    boiduEnabled = enabled;
-    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
-    boiduPending = true;
-    try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      boiduEnabled = await invoke<boolean>('set_lyrics_boidu_enabled', { enabled });
-    } catch {
-      boiduEnabled = previous;
-    } finally {
-      boiduPending = false;
-    }
-  }
 </script>
 <div class="stack">
   <SettingsGroup title={$t('windows.settings.group.lyricsDisplay')}>
@@ -66,7 +36,8 @@
       {/snippet}
     </SettingsRow>
     <div class="preview" aria-hidden="true">
-      <p class="sample" style={`font-size:${Math.round($lyricsPreferences.fontSize * 0.62)}px`} class:reading={$lyricsPreferences.mode === 'reading'}>
+      <span class="caption">{$t('windows.settings.lyrics.previewCaption')}</span>
+      <p class="sample" style={`font-size:${$lyricsPreferences.fontSize}px`} class:reading={$lyricsPreferences.mode === 'reading'}>
         {$t('windows.settings.lyrics.previewSample')}
       </p>
     </div>
@@ -88,42 +59,39 @@
           onChange={enabled => lyricsPreferences.setShowRomanization(enabled)} />
       {/snippet}
     </SettingsRow>
-    <div class="actions">
-      <ControlButton size="utility" onclick={() => lyricsPreferences.reset()}>{$t('windows.settings.lyrics.resetDefaults')}</ControlButton>
-    </div>
+    <ResetRow title={$t('windows.settings.lyrics.resetDisplay')} subtitle={$t('windows.settings.lyrics.resetDisplay.hint')} disabled={isDefaultLyricsDisplay($lyricsPreferences)} onReset={() => lyricsPreferences.resetDisplay()} />
   </SettingsGroup>
 
-  <SettingsGroup title={$t('windows.settings.group.lyricsProviders')}>
+  <SettingsGroup settingId="lyrics-sources" title={$t('lyrics.sources.title')} intro={$t('lyrics.sources.hint')}>
     <SettingsRow settingId="lyrics-source" title={$t('windows.settings.lyrics.defaultSource')} subtitle={$t('windows.settings.lyrics.defaultSource.hint')}>
       {#snippet children({ labelId, hintId })}
         <SettingsSelect id="lyrics-source-picker" labelledby={labelId} describedby={hintId} value={$lyricsPreferences.defaultSource} options={sourceOptions}
           onChange={value => lyricsPreferences.setDefaultSource(value as LyricsSourceId)} />
       {/snippet}
     </SettingsRow>
-    <SettingsRow settingId="lyrics-boidu" title={$t('windows.settings.lyrics.boidu')} subtitle={$t('windows.settings.lyrics.boidu.hint')}>
-      {#snippet children({ labelId, hintId })}
-        <SettingsSwitch id="lyrics-boidu-toggle" labelledby={labelId} describedby={hintId} checked={boiduEnabled !== false} disabled={boiduEnabled === null || boiduPending}
-          onChange={enabled => void toggleBoidu(enabled)} />
-      {/snippet}
-    </SettingsRow>
+    <LyricsSourcesSettings />
   </SettingsGroup>
 </div>
 <style>
   .stack { display:flex; flex-direction:column; gap:22px; min-width:0; }
+  /* Real size: the box always keeps room for two lines at the largest size, so the rows below never jump. */
   .preview {
-    background:linear-gradient(135deg, rgb(163 61 69 / 11%), rgb(20 20 25 / 72%));
     display:flex;
-    align-items:center;
-    min-height:62px;
+    flex-direction:column;
+    justify-content:center;
+    gap:6px;
+    box-sizing:border-box;
+    min-height:158px;
+    background:linear-gradient(135deg, rgb(163 61 69 / 14%), rgb(20 20 25 / 72%));
   }
+  .caption { font-size:11px; line-height:15px; color:rgb(255 255 255 / 56%); }
   .sample {
     margin:0;
     font-weight:700;
     line-height:1.25;
-    letter-spacing:-0.015em;
+    letter-spacing:-.18px;
     color:#f5f5f8;
-    transition:font-size 120ms ease;
+    text-wrap:balance;
   }
-  .sample.reading { font-weight:500; letter-spacing:0; }
-  .actions { display:flex; justify-content:flex-end; }
+  .sample.reading { color:rgb(255 255 255 / 82%); }
 </style>

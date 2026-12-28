@@ -27,7 +27,7 @@ if(!process.execArgv.includes('--conditions=browser')) {
   assert.equal(text(host).includes('Listen again'),false);assert.equal(text(host).includes('Personal pick'),false);
   assert.equal([...host.querySelectorAll('.section-heading h2')].length>=3,true,'Songs, Artists and Albums headings');
   const grid=host.querySelector('.song-grid');assert.ok(grid,'songs form a grid');
-  assert.equal(grid.querySelectorAll('.song-row').length,3,'three rows, and only the columns follow the width');
+  assert.equal(grid.querySelectorAll('.search-row').length,3,'three rows, and only the columns follow the width');
   assert.ok(host.querySelector('[role=status] .spinner'),'the pending Playlists category shows a placeholder');
   assert.equal([...host.querySelectorAll('button')].some(button=>/more results|Cargar más/i.test(button.textContent)),false,'category sections are complete; «show all» replaces paging');
   const showAll=[...host.querySelectorAll('.section-heading button')];assert.ok(showAll.length>=1);
@@ -45,7 +45,7 @@ if(!process.execArgv.includes('--conditions=browser')) {
 
  test('a filtered page keeps the provider list, including its titled shelves',async()=>{
   const {host,done}=await mounted({filtered:true});
-  assert.ok(text(host).includes('Listen again'));assert.equal(host.querySelector('.song-grid'),null);
+  assert.ok(text(host).includes('Volver a escuchar'),'the provider heading is translated when drawn');assert.equal(host.querySelector('.song-grid'),null);
   await done();
  });
 }

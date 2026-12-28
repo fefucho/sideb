@@ -27,8 +27,23 @@ pub(crate) async fn jam_send(runtime: Runtime<'_>, message: Value) -> Result<(),
 }
 
 #[tauri::command]
-pub(crate) async fn jam_leave(runtime: Runtime<'_>) -> Result<(), CommandError> {
+pub(crate) async fn jam_leave(
+    app: AppHandle,
+    runtime: Runtime<'_>,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
     runtime.inner().leave().await;
+    // What was playing stays, now as an ordinary queue that can continue by itself (FUL-05).
+    let released = state.playback.lock().ok().and_then(|mut playback| {
+        playback.queue.release_jam().then(|| {
+            playback.radio_exhausted = false;
+            playback.to_dto()
+        })
+    });
+    if let Some(snapshot) = released {
+        let _ = app.emit("playback-state-changed", &snapshot);
+        super::playback::maybe_prefetch_radio(app);
+    }
     Ok(())
 }
 

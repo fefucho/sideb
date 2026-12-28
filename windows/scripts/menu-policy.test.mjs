@@ -37,6 +37,10 @@ test('owned playlist has editor, ordered sort submenu and deletion', () => {
   assert.ok(actions(list).includes('edit-playlist'));
   assert.deepEqual(list.find(item => item.id === 'sort-playlist').children.map(item => item.action.sort), ['default','newest','oldest','title','artist','album']);
   assert.ok(list.find(item => item.id === 'sort-playlist').children.find(item => item.checked).action.sort === 'artist');
+  const opened = menuItems({ kind: 'playlist', card: card('PLown'), detail: { owned: true, sortEditable: true } }, { view: 'playlist_detail', currentId: 'VLPLown' }, facts);
+  assert.ok(!opened.some(item => item.id === 'sort-playlist'), 'the open playlist sorts from its own button'); assert.ok(actions(opened).includes('edit-playlist'));
+  // Deleting is the last entry, on its own and marked as dangerous (NAV-03).
+  assert.ok(list.at(-1).action?.id === 'delete-playlist' || list.at(-1).id === 'delete-playlist'); assert.equal(list.at(-1).danger, true); assert.equal(list.at(-2).separator, true);
 });
 test('remove playlist song requires ownership and exact occurrence ID; current destination links hidden', () => {
   assert.ok(actions(menuItems({ kind: 'song', song }, { playlistOwned: true, playlistId: 'PL', view: 'album_detail', currentId: 'album' }, facts)).includes('remove-playlist'));
@@ -62,4 +66,13 @@ test('only the bottom bar menu leads with dislike (FIX-339); other now-playing s
   assert.ok(!actions(menuItems({ kind: 'song', song }, { nowPlaying: true }, facts)).includes('dislike'));
   assert.ok(!actions(menuItems({ kind: 'song', song }, {}, facts)).includes('dislike'));
   assert.equal(menuItems({ kind: 'song', song }, { nowPlaying: true, dislike: true }, { ...facts, loggedIn: false })[0].disabled, true, 'needs a signed-in account like Like');
+});
+test('a pinned collection is reordered from its own menu, and only there', () => {
+  for (const kind of ['album', 'playlist', 'artist']) {
+    const target = { kind, card: { ...card('x'), kind } };
+    const items = menuItems(target, { move: { up: null, down: () => {} } }, facts);
+    assert.equal(items.find(item => item.id === 'move-up').disabled, true, kind);
+    assert.equal(items.find(item => item.id === 'move-down').disabled, false, kind);
+    assert.ok(!menuItems(target, {}, facts).some(item => item.id === 'move-up'), kind);
+  }
 });

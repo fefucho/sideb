@@ -1,8 +1,10 @@
 <script lang="ts">
   import ControlSegments from '$lib/components/common/ControlSegments.svelte';
 
-  import { fade } from 'svelte/transition';
   import { onMount } from 'svelte';
+  import { interfaceZoom } from '$lib/appearance/zoom';
+  import { fluidMotionActive } from '$lib/motion/fluidMotion';
+  import { springDuration, springEase, springs } from '$lib/motion/spring';
   import { t } from '$lib/i18n';
   import GeniusPanel from './GeniusPanel.svelte';
   import TrackInformation from './TrackInformation.svelte';
@@ -11,6 +13,7 @@
   import PlayerIcon from "../player/PlayerIcon.svelte";
   import type { PlaybackStateDto, QueueEntryDto, SongDto, BrowseCardDto } from "$lib/types";
   import ArtistCredits from "$lib/components/ArtistCredits.svelte";
+  import type { Credit } from '$lib/featured/artists';
   import FeaturedTrackTitle from "$lib/components/FeaturedTrackTitle.svelte";
   import QueuePanel from './QueuePanel.svelte';
   import LyricsPanel from './LyricsPanel.svelte';
@@ -27,11 +30,17 @@
   import { useJamUi } from '$lib/components/jam/context';
   import { isJamLive } from '$lib/components/jam/view';
   import JamPanelHost from './JamPanelHost.svelte';
+  import LikeIcon from '$lib/components/common/LikeIcon.svelte';
+  import MoreIcon from '$lib/components/common/MoreIcon.svelte';
 
   type Panel = "queue" | "lyrics" | "related" | "jam";
   interface Props {
     session: number;
     pullDistance?:number; pulling?:boolean;
+    /** Width of the side player it opened from and goes back to; 0 when it was the bar. */
+    panelWidth?:number;
+    /** Whether it is still growing over the page it opened from. */
+    onGrow?:(growing:boolean)=>void;
     confirmedVolume?:number; volumeFeedback?:boolean; volumeAnnouncement?:string;
     onVolumeSurfaceChange?:()=>void;
     playback: PlaybackStateDto; geniusState:GeniusState;geniusController:GeniusController;onOpenExternal:(url:string)=>void;
@@ -48,10 +57,10 @@
     onRefreshRecommendations: () => void;
     onSuspendRecommendations?: () => void;
     onPlayRecommendation: (song: SongDto) => void;
-    onEnqueueRecommendation: (song: SongDto) => void;
+    /** Resolves to true once the song is really in the queue: the row only confirms then. */
+    onEnqueueRecommendation: (song: SongDto) => Promise<boolean>;
     onSongContextMenu: (event: MouseEvent, song: SongDto) => void;
     onArtistContextMenu: (event: MouseEvent, artist: BrowseCardDto) => void;
-    onClose: () => void;
     selectedPanel?: Panel;
     lyricsMode?: 'synced' | 'genius';
     onShowGenius?: () => void;
@@ -69,13 +78,13 @@
     likedIds?: Set<string>;
     pendingIds?: Set<string>;
     likesLoading?: boolean;
-    onToggleQueueLike?: (entry: QueueEntryDto) => void;
+    onToggleQueueLike?: (entry: Pick<QueueEntryDto, 'videoId'>) => void;
     onDislikeQueueEntry?: (entry: QueueEntryDto) => void;
     onRecommendationAction?: (entryId: string, placement: 'next' | 'end' | 'now' | 'remove', generation: number) => void | PlaybackStateDto | Promise<void | PlaybackStateDto>;
   }
 
   let {
-    session,pullDistance=0,pulling=false,confirmedVolume=100,volumeFeedback=false,volumeAnnouncement='',onVolumeSurfaceChange,geniusState,geniusController,onOpenExternal,playback, focusQueueEntryId=null, onQueueFocusHandled, onSelectQueue, onTogglePlayback, onClose, selectedPanel, lyricsMode='synced', onShowGenius, onSelectPanel, onOpenArtist, onOpenAlbum,
+    session,panelWidth=0,onGrow,pullDistance=0,pulling=false,confirmedVolume=100,volumeFeedback=false,volumeAnnouncement='',onVolumeSurfaceChange,geniusState,geniusController,onOpenExternal,playback, focusQueueEntryId=null, onQueueFocusHandled, onSelectQueue, onTogglePlayback, selectedPanel, lyricsMode='synced', onShowGenius, onSelectPanel, onOpenArtist, onOpenAlbum,
     onOpenMenu, onQueueContextMenu, loggedIn = false, liked = false, likePending = false,
     onToggleLike, onRetryRadio, onRetrySource, likedIds = new Set<string>(), pendingIds = new Set<string>(), likesLoading = false,
     onToggleQueueLike, onDislikeQueueEntry, onRecommendationAction,
@@ -84,9 +93,22 @@
     onSongContextMenu, onArtistContextMenu,
   }: Props = $props();
   let showInformation=$state(false);
+  // «(feat. …)» that does not fit in the title goes to the artist line, as in the player bar and side panel (LAT-06).
+  let guests=$state<Credit[]|null>(null);
   let informationButton: HTMLButtonElement;
   function closeInformation() { onVolumeSurfaceChange?.(); showInformation=false; informationButton?.focus({preventScroll:true}); }
   let reduced=$state(false);
+  /** Fades in; with fluid motion it grows out of the side player it came from, or of the bar, and goes back into it. */
+  function present(node:HTMLElement) {
+    if(!$fluidMotionActive)return {duration:reduced?0:160,css:(t:number)=>`opacity:${t}`};
+    const box=node.getBoundingClientRect(),zoom=interfaceZoom(node),bar=document.querySelector('.player-bar')?.getBoundingClientRect();
+    const [top,right,bottom,left,radius]=panelWidth?[0,0,0,box.width/zoom-panelWidth,0]
+      :bar?.width?[(bar.top-box.top)/zoom,(box.right-bar.right)/zoom,(box.bottom-bar.bottom)/zoom,(bar.left-box.left)/zoom,bar.height/2/zoom]:[box.height/zoom,0,0,0,0];
+    return {duration:springDuration(springs.panel),easing:springEase(springs.panel),css:(t:number)=>{
+      const away=Math.max(0,1-t),side=(value:number)=>`${(Math.max(0,value)*away).toFixed(1)}px`;
+      return `clip-path:inset(${side(top)} ${side(right)} ${side(bottom)} ${side(left)} round ${side(radius)});opacity:${Math.min(1,t*4)}`;
+    }};
+  }
   onMount(()=>{const media=window.matchMedia('(prefers-reduced-motion:reduce)');const sync=()=>reduced=media.matches;sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync);});
   const informationTrackKey=$derived(JSON.stringify([playback.currentTrack?.videoId,playback.generation]));
   $effect(()=>{informationTrackKey;showInformation=false;});
@@ -108,9 +130,10 @@
   const currentArtworkCandidates = $derived(artworkCandidates(currentTrack?.thumbnail));
   const selectedArtworkUrl = $derived(nextArtworkUrl(currentArtworkCandidates, activeFailedArtworkUrls));
 
+  /** Letras before Cola, as in the side player and the bar's shortcuts (CON-09). */
   const panels = $derived<{id:Panel;label:string}[]>([
-    { id: "queue", label: $t("queue.title") },
     { id: "lyrics", label: $t("fullscreen.lyrics") },
+    { id: "queue", label: $t("windows.fullscreen.queueTab") },
     { id: "related", label: $t("fullscreen.related") },
     // Offered only while a Jam is live; outside a Jam, Connections in the bar handles joining.
     ...(showJamTab ? [{ id: "jam" as const, label: $t("jam.surface.tab") }] : []),
@@ -141,7 +164,7 @@
   <img src={url} alt={$t('windows.fullscreen.artwork', [title])} onerror={() => handleArtworkError(trackKey, url)} />
 {/snippet}
 
-<section id="fullscreen-now-playing" class="fullscreen" class:pulling style:transform={`translateY(${reduced?0:Math.max(0,pullDistance)}px)`} transition:fade={{duration:reduced?0:160}} aria-label={$t('windows.fullscreen.region')}>
+<section id="fullscreen-now-playing" class="fullscreen" class:pulling style:transform={`translateY(${reduced?0:Math.max(0,pullDistance)}px)`} transition:present onintrostart={()=>onGrow?.($fluidMotionActive)} onintroend={()=>onGrow?.(false)} aria-label={$t('windows.fullscreen.region')}>
   <FullscreenBackdrop thumbnail={currentTrack?.thumbnail} trackKey={artworkTrackKey} />
 
   <div class="pull-surface" data-gesture-pull aria-hidden="true"></div>
@@ -179,18 +202,21 @@
         <span class="volume-adjacent" class:visible={volumeFeedback && showInformation} aria-hidden="true">{$t('player.volumePercentage',[Math.round(confirmedVolume)])}</span>
         <div class="track-info" data-volume-excluded role="group" aria-label={$t('windows.ui.currentSong')} oncontextmenu={(event) => { if (onOpenMenu && currentTrack) { event.preventDefault(); onOpenMenu(event); } }}>
           <div class="title-line">
-            <h1 title={currentTrack?.title ?? $t('player.noPlayback')}>{#if currentTrack}<FeaturedTrackTitle track={currentTrack} {onOpenArtist} prefetch />{:else}{$t('player.noPlayback')}{/if}</h1>
+            <h1 data-title-room title={currentTrack?.title ?? $t('player.noPlayback')}>{#if currentTrack}<FeaturedTrackTitle track={currentTrack} {onOpenArtist} prefetch onGuests={value => guests = value} />{:else}{$t('player.noPlayback')}{/if}</h1>
             {#if loggedIn && onToggleLike && currentTrack}
               <button class="like-button" onkeydown={trackMenuKey} type="button" class:liked disabled={likePending || playback.isLoading} aria-pressed={liked} aria-label={$t(liked ? 'detail.track.unlike' : 'detail.track.like')} title={$t(liked ? 'detail.track.unlike' : 'detail.track.like')} onclick={onToggleLike}>
-                <svg viewBox="2 1.68 20 20" aria-hidden="true" fill={liked ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.7c0 4.2-6.4 9.1-8.8 11-2.4-1.9-8.8-6.8-8.8-11a4.9 4.9 0 0 1 8.8-3.1 4.9 4.9 0 0 1 8.8 3.1Z" /></svg>
+                <LikeIcon filled={liked} size={22} />
               </button>
             {/if}
             <button bind:this={informationButton} class="information-button" onkeydown={trackMenuKey} type="button" disabled={!currentTrack} aria-pressed={showInformation} aria-controls="track-information-card" aria-label={$t(showInformation ? 'fullscreen.backToArtwork' : 'fullscreen.songInformation')} title={$t(showInformation ? 'fullscreen.backToArtwork' : 'fullscreen.songInformation')} onclick={()=>{onVolumeSurfaceChange?.();showInformation=!showInformation;if(showInformation)void geniusController.ensureNow();}}>
               <svg viewBox="1.5 1.5 21 21" aria-hidden="true" fill="none"><circle cx="12" cy="12" r="9.3" stroke="currentColor" stroke-width="1.8" fill={showInformation?'currentColor':'none'}/><path d="M12 10.5v6.2" stroke={showInformation?'#1a1a1f':'currentColor'} stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.15" fill={showInformation?'#1a1a1f':'currentColor'}/></svg>
             </button>
+            {#if onOpenMenu && currentTrack}
+              <button class="more-button" type="button" aria-haspopup="menu" aria-label={$t('menu.more_options')} title={$t('menu.more_options')} onclick={onOpenMenu} onkeydown={trackMenuKey}><MoreIcon /></button>
+            {/if}
           </div>
           <div class="artist-line">
-            <ArtistCredits showContentRating={false} track={currentTrack ?? undefined} artistRuns={currentTrack?.artistRuns} artists={currentTrack?.artists ?? $t('player.selectTrack')} artistId={currentTrack?.artistId} {onOpenArtist} album={currentTrack?.album} albumId={currentTrack?.albumId} {onOpenAlbum} />
+            <ArtistCredits showContentRating={false} track={currentTrack ?? undefined} {guests} artistRuns={currentTrack?.artistRuns} artists={currentTrack?.artists ?? $t('player.selectTrack')} artistId={currentTrack?.artistId} {onOpenArtist} album={currentTrack?.album} albumId={currentTrack?.albumId} {onOpenAlbum} />
           </div>
         </div>
       </div>
@@ -198,15 +224,20 @@
 
     <div class="side-column" data-volume-excluded>
       <div class="panel-toolbar">
-        <div class="panel-tabs">
+        <div class="panel-tabs" class:four={panels.length > 3}>
           <ControlSegments appearance="toolbar" id="fullscreen-tab" panelId="fullscreen-panel" label={$t('windows.fullscreen.panel')}
-            options={panels} value={panel} onChange={selectPanel} collapseLabels>
+            options={panels} value={panel} onChange={selectPanel}>
             {#snippet icon(id)}<PlayerIcon name={id === 'jam' ? (jamLive ? 'connections-live' : 'connections') : id} size={14} />{/snippet}
           </ControlSegments>
         </div>
-        <button type="button" class="close-button" onclick={onClose} aria-label={$t('player.closeFullscreen')} title={$t('player.closeFullscreen')}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18" /></svg>
-        </button>
+        <!-- One place for the panel's own action (refresh here; the options of Letras and Genius land on it), so the tabs never move. -->
+        <span class="panel-action">
+          {#if panel === 'related'}
+            <button type="button" class="refresh-button" disabled={recommendationsState.loading || !currentTrack} onclick={onRefreshRecommendations} aria-label={$t('windows.ui.getNewRecommendationsForThisTrack')} title={$t('windows.ui.getNewRecommendationsForThisTrack')}>
+              <svg class:spinning={recommendationsState.loading} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8a8 8 0 1 0 1 8M20 3v5h-5" /></svg>
+            </button>
+          {/if}
+        </span>
       </div>
 
       <div id="fullscreen-panel" class="panel" role="tabpanel" tabindex="0" aria-labelledby={`fullscreen-tab-${panel}`}>
@@ -223,7 +254,8 @@
           {/if}
         {:else}
           <RecommendedPanel snapshot={recommendationsState} {currentTrack} isPlaying={playback.isPlaying}
-            onRefresh={onRefreshRecommendations} onSuspend={onSuspendRecommendations} onPlaySong={onPlayRecommendation} onPlayNext={onEnqueueRecommendation}
+            onRefresh={onRefreshRecommendations} onSuspend={onSuspendRecommendations} onPlaySong={onPlayRecommendation} onEnqueue={onEnqueueRecommendation}
+            {loggedIn} {likedIds} {pendingIds} onToggleLike={onToggleQueueLike}
             {onOpenArtist} {onOpenAlbum} {onSongContextMenu} {onArtistContextMenu} />
         {/if}
       </div>
@@ -234,7 +266,7 @@
 
 <style>
   .fullscreen {transition:transform 180ms ease-out;} .fullscreen.pulling {transition:none;} @media(prefers-reduced-motion:reduce){.fullscreen{transition:none;}}
-  .pull-surface { position: absolute; top: 4px; left: 20%; right: 20%; height: 30px; z-index: 1; touch-action: none; }
+  .pull-surface { position: absolute; top: 4px; left: calc(var(--sidebar-bleed, 0px) + 20cqw); right: 20cqw; height: 30px; z-index: 1; touch-action: none; }
   .artwork-flip {position:relative;width:100%;aspect-ratio:1;perspective:1200px;filter:drop-shadow(0 10px 22px #0006);}
   .artwork-front,.artwork-back {position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;transition:transform .48s ease-in-out,opacity .48s ease-in-out;border-radius:8px;}
   .artwork-front {transform:rotateY(0);opacity:1;}
@@ -243,9 +275,12 @@
   .flipped .artwork-back {transform:rotateY(0);opacity:1;}
   @media(prefers-reduced-motion:reduce){.artwork-front,.artwork-back{transition:none;}}
 
-  .fullscreen { position: fixed; inset: 0 0 0 var(--sidebar-width, 0px); z-index: 80; box-sizing: border-box; container-type: inline-size; height: 100dvh; max-height: 100dvh; overflow: hidden; isolation: isolate; color: #fff; background: #1b1b1e; }
-  .close-button { position: relative; z-index: 2; flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 6px; border: 0; border-radius: 8px; color: rgb(255 255 255 / 75%); background: rgb(255 255 255 / 9%); cursor: pointer; }
-  .close-button:hover { color: #fff; background: rgb(255 255 255 / 16%); }.close-button svg { width: 18px; height: 18px; }
+  /* The floating sidebar is glass: the artwork backdrop bleeds under it and only the contents are kept beside it (FIX-426). */
+  .fullscreen { position: fixed; inset: 0 0 0 calc(var(--sidebar-width, 0px) - var(--sidebar-bleed, 0px)); padding-left: var(--sidebar-bleed, 0px); z-index: 80; box-sizing: border-box; container-type: inline-size; height: 100dvh; max-height: 100dvh; overflow: hidden; isolation: isolate; color: #fff; background: #1b1b1e; }
+  .refresh-button { position: relative; z-index: 2; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: rgb(255 255 255 / 75%); background: rgb(255 255 255 / 9%); cursor: pointer; }
+  .refresh-button:hover:not(:disabled) { color: #fff; background: rgb(255 255 255 / 16%); }.refresh-button svg { width: 16px; height: 16px; }
+  .refresh-button:disabled { opacity: .5; cursor: default; }.spinning { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .spinning { animation: none; } }
   .layout {
     --inset: clamp(24px, 3.5cqw, 48px);
     --column-gap: clamp(24px, 2.8cqw, 40px);
@@ -310,19 +345,30 @@
   /* Apple action typography follows artwork width: 20→22 at 300→500 logical pixels.
      The enclosing art-block is the query container. SVG viewBoxes center the visible ink,
      including the heart's asymmetric vertical extent, instead of its unused 24px canvas. */
-  .like-button, .information-button { display: grid; box-sizing: border-box; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; color: rgb(255 255 255 / 70%); background: transparent; cursor: pointer; }
-  .like-button svg, .information-button svg { display:block; width:clamp(20px,calc(20px + (100cqw - 300px) * .01),22px); height:clamp(20px,calc(20px + (100cqw - 300px) * .01),22px); }
-  .information-button[aria-pressed=true] {color:white;} .information-button:disabled{opacity:.5;cursor:default;}.like-button:hover, .information-button:hover { color: white; background: rgb(255 255 255 / 10%); }.like-button.liked { color: #d06c70; }.like-button:disabled { opacity: .5; cursor: wait; }
-  .side-column { container-type:inline-size; container-name:panel-column; display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; align-items: center; gap: 14px; overflow: hidden; }
+  .like-button, .information-button, .more-button { display: grid; box-sizing: border-box; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; color: rgb(255 255 255 / 70%); background: transparent; cursor: pointer; }
+  .like-button :global(svg), .information-button svg, .more-button :global(svg) { display:block; width:clamp(20px,calc(20px + (100cqw - 300px) * .01),22px); height:clamp(20px,calc(20px + (100cqw - 300px) * .01),22px); }
+  .information-button[aria-pressed=true] {color:white;} .information-button:disabled{opacity:.5;cursor:default;}.like-button:hover, .information-button:hover, .more-button:hover { color: white; background: rgb(255 255 255 / 10%); }.like-button:disabled { opacity: .5; cursor: wait; }
+  .side-column { container-type:inline-size; container-name:panel-column; display: flex; min-width: 0; min-height: 0; height: 100%; flex-direction: column; align-items: center; --side-gap: 14px; gap: var(--side-gap); overflow: hidden; }
 
-
-  .panel-toolbar { display:grid; grid-template-columns:minmax(0,1fr) 32px; align-items:center; gap:12px; width:100%; min-width:0; flex:none; }
-  .panel-tabs { container-type:inline-size; display:flex; justify-content:center; min-width:0; }
-  .panel { box-sizing: border-box; display: flex; width: 100%; min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
+  .panel-toolbar { display:grid; grid-template-columns:minmax(0,1fr) 40px; align-items:center; gap:8px; width:100%; height:40px; min-width:0; flex:none; }
+  .panel-action { position:relative; z-index:2; display:grid; width:40px; height:40px; }
+  .panel-tabs { container-type:inline-size; container-name:panel-tabs; display:flex; justify-content:center; min-width:0; }
+  /* Not enough room for every name: the selected tab keeps its own and the others stay as icons with a tooltip (FUL-10). */
+  @container panel-tabs (max-width:319px) {
+    .panel-tabs :global(.sideb-control[data-selected=false]) { width:var(--control-segment-height); padding:0; }
+    .panel-tabs :global(.sideb-control[data-selected=false] .sideb-segment-label) { display:none; }
+  }
+  @container panel-tabs (max-width:409px) {
+    .panel-tabs.four :global(.sideb-control[data-selected=false]) { width:var(--control-segment-height); padding:0; }
+    .panel-tabs.four :global(.sideb-control[data-selected=false] .sideb-segment-label) { display:none; }
+  }
+  .panel { box-sizing: border-box; display: flex; width: 100%; min-width: 0; min-height: 0; flex: 1;
+    /* Letras and Genius draw their «…» on the toolbar line, left of the close button (FUL-09). Each panel clips its own scroller. */
+    --panel-options-top: calc(-40px - var(--side-gap)); --panel-options-right: 0px; --panel-options-size: 40px; }
   button:focus-visible { outline: 2px solid #d06c70; outline-offset: 3px; }
 
   .title-line h1 {font-size:clamp(21px,calc(21px + (100cqw - 300px) * .035),28px);}
   .artist-line {font-size:clamp(14.5px,calc(14.5px + (100cqw - 300px) * .015),17.5px);}
-  @container(max-width:700px){.side-column{gap:10px;}}
+  @container(max-width:700px){.side-column{--side-gap:10px;}}
 
 </style>

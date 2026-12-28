@@ -72,25 +72,19 @@
   }
 </script>
 <div class="stack">
-  <SettingsGroup title={$t('windows.settings.group.language')}>
+  <SettingsGroup>
     <SettingsRow settingId="language" title={$t('settings.language')}>
       {#snippet children({ labelId })}
         <SettingsSelect labelledby={labelId} value={$language} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]}
           onChange={value => setLanguage(value === 'en' ? 'en' : 'es')} />
       {/snippet}
     </SettingsRow>
-  </SettingsGroup>
-
-  <SettingsGroup title={$t('windows.settings.group.startup')}>
     <SettingsRow settingId="play-on-start" title={$t('windows.settings.playOnStart')} subtitle={$t('windows.settings.playOnStart.hint')}>
       {#snippet children({ labelId, hintId })}
         <SettingsSwitch id="play-on-start-toggle" labelledby={labelId} describedby={hintId} checked={$appPreferences.playOnStart} disabled={pendingPlayOnStart} onChange={togglePlayOnStart} />
       {/snippet}
     </SettingsRow>
-  </SettingsGroup>
-
-  <SettingsGroup title={$t('menu.search')}>
-    <div class="slot" data-flush><SearchVideoSettings /></div>
+    <SearchVideoSettings />
   </SettingsGroup>
 
   {#if host && snapshot}
@@ -130,5 +124,4 @@
 </div>
 <style>
   .stack { display:flex; flex-direction:column; gap:22px; min-width:0; }
-  .slot > :global(.row) { padding:13px 16px; }
 </style>

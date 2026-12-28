@@ -19,8 +19,8 @@ async function compileFile(filename) {
   let code = filename.endsWith('.svelte') ? compile(source, { filename, generate: 'server' }).js.code
     : ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   code = code.replace(/import\s+['"][^'"]+\.css['"];?/g, '');
-  for (const match of [...code.matchAll(/from\s+(['"])(\.\/[^'"]+)\1/g)]) {
-    let target = path.resolve(path.dirname(filename), match[2]);
+  for (const match of [...code.matchAll(/from\s+(['"])((?:\.|\$lib)\/[^'"]+)\1/g)]) {
+    let target = match[2].startsWith('$lib') ? match[2].replace('$lib', path.join(root, 'src/lib')) : path.resolve(path.dirname(filename), match[2]);
     if (!path.extname(target)) target += '.ts';
     code = code.replace(match[0], `from '${await compileFile(target)}'`);
   }

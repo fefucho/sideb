@@ -34,11 +34,13 @@ test('reactive language updates preserve descriptors and installation preference
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) } });
   try {
     const resources = JSON.parse(await readFile(new URL('../src/lib/i18n/windows.json', import.meta.url), 'utf8'));
+    const overrides = JSON.parse(await readFile(new URL('../src/lib/i18n/windows-overrides.json', import.meta.url), 'utf8'));
     const source = await readFile(new URL('../src/lib/i18n/index.ts', import.meta.url), 'utf8');
     const formatUrl = `data:text/javascript;base64,${Buffer.from(output).toString('base64')}`;
     const index = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
       .replaceAll("'svelte/store'", JSON.stringify(pathToFileURL(require.resolve('svelte/store')).href))
       .replace("import catalog from './catalog.json';", `const catalog = ${JSON.stringify(catalog)};`)
+      .replace("import overrides from './windows-overrides.json';", `const overrides = ${JSON.stringify(overrides)};`)
       .replace("import windows from './windows.json';", `const windows = ${JSON.stringify(resources)};`)
       .replaceAll("'./format'", JSON.stringify(formatUrl));
     const load = async suffix => import(`data:text/javascript;base64,${Buffer.from(index + '\n//' + suffix).toString('base64')}`);

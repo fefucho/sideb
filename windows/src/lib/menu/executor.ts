@@ -33,6 +33,7 @@ export class MenuExecutor {
   constructor(private ports: MenuExecutorPorts) {}
   async execute(action: MenuAction, target: MenuTarget, origin: MenuOrigin) {
     const p = this.ports;
+    if (action.type === 'player') { origin.player?.find(control => control.id === action.control)?.run(); return; }
     const valid = p.begin(['play', 'shuffle', 'radio'].includes(action.type), origin);
     const id = target.kind === 'song' ? target.song.videoId : target.card.id;
     if (action.type === 'share') {
@@ -56,6 +57,7 @@ export class MenuExecutor {
       if (action.type === 'delete-playlist') { p.deletePlaylist(target.detail); return; }
       if (action.type === 'sort-playlist') { await p.sortPlaylist(id, action.sort); return; }
     }
+    if (action.type === 'move-up' || action.type === 'move-down') { (action.type === 'move-up' ? origin.move?.up : origin.move?.down)?.(); return; }
     if (target.kind === 'song') {
       if (target.queueRecommendationId && ['play', 'enqueue-next', 'enqueue-end', 'remove-queue'].includes(action.type)) {
         if (!valid() || !p.recommendationAction || target.queueRecommendationGeneration === undefined || target.queueRecommendationSession === undefined) return;

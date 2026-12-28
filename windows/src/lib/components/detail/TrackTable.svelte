@@ -8,6 +8,7 @@
     onPlay: (index: number) => void; onOpenArtist?: (id: string) => void;
     onOpenAlbum?: (id: string) => void; hideAlbumColumn?: boolean;
     showAlbumInSubtitle?: boolean; numbered?: boolean; flush?: boolean; origin?: MenuOrigin; showPlayCount?: boolean;
+    likedIds?: Set<string>; pendingIds?: Set<string>; onToggleLike?: (track: SongDto) => void;
   }
   let props: Props = $props();
 </script>

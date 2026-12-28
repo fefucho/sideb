@@ -2,6 +2,12 @@ import type {BrowseCardDto,SearchSectionDto,SongDto} from '../types';
 import {contentRating} from '../contentRating';
 
 export interface SearchSectionRow {card:BrowseCardDto|null;song:SongDto|null;itemIndex:number|null;songIndex?:number|null}
+
+/** Characters that draw nothing: controls, format marks, separators and the "filler" letters some uploads use as a title. */
+const INVISIBLE=/[\p{C}\p{Z}\p{M}\u115F\u1160\u2800\u3164\uFFA0]/gu;
+/** A row without a visible title is an empty line on screen, so the search surfaces leave it out (BUS-12). */
+export function hasVisibleTitle(title:string|null|undefined):boolean { return Boolean(title&&title.replace(INVISIBLE,'')); }
+
 export interface SearchSectionProjection {primary:SearchSectionRow|null;related:SearchSectionRow[];remaining:SearchSectionRow[];explicit:boolean}
 
 /** YouTube omits the artist from the rows under an artist's top result (the artist is implied by the

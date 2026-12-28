@@ -125,7 +125,7 @@
 
 <style>
   /* 4px of vertical room keeps focus rings of the first row from being clipped by the scroller. */
-  .track { box-sizing:border-box; width:100%; height:calc(var(--rail-height) + 8px); margin:-4px 0; padding:4px var(--featured-trailing,28px) 4px var(--lead); overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; }
+  .track { box-sizing:border-box; width:100%; height:calc(var(--rail-height) + 8px); margin:-4px 0; padding:4px var(--featured-trailing,var(--page-gutter)) 4px var(--lead); overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; }
   .track::-webkit-scrollbar { display:none; width:0; height:0; }
   .track:focus-visible { outline:2px solid var(--sideb-highlight); outline-offset:-2px; }
   .space { position:relative; height:100%; }

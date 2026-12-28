@@ -1,7 +1,8 @@
 :root {
   color-scheme: dark;
   --sideb-background: #1b1b1e;
-  --sideb-track-artwork-radius: 2px;
+  /* Every small song or album cover in a row (CON-08). */
+  --sideb-track-artwork-radius: 4px;
   --sideb-sidebar: #24242a;
   --sideb-accent: #a33d45;
   --sideb-highlight: #d06c70;
@@ -10,14 +11,15 @@
   --sideb-surface-border: rgb(255 255 255 / 8%);
   --sideb-acrylic-fallback: #353538;
   --sideb-acrylic-surface: rgb(43 43 49 / 78%);
+  --sideb-bar-surface: #353538;
   --sideb-acrylic-blur: blur(20px) saturate(1.4);
   --sideb-acrylic-border: rgb(255 255 255 / 20%);
 
   /* One control family: categories, actions and grouped panel selectors. */
-  --control-category-height: 48px;
-  --control-category-font: 16px;
-  --control-category-padding: 20px;
-  --control-category-gap: 10px;
+  --control-category-height: 40px;
+  --control-category-font: 14px;
+  --control-category-padding: 16px;
+  --control-category-gap: 8px;
   --control-action-height: 40px;
   --control-action-font: 14px;
   --control-action-padding: 16px;
@@ -72,7 +74,18 @@
   --control-prominent-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 3px 8px rgb(0 0 0 / 20%);
   --control-transition: 140ms ease-out;
 
-  --home-header-inset-inline: 28px;
+  /* One page grid: every page, shelf and table starts and ends at the same margin (GEN-16). */
+  --page-gutter: 32px;
+  --page-header-top: 24px;
+  --page-header-gap: 14px;
+  --page-header-bottom: 14px;
+  --page-title-size: 40px;
+  --section-heading-height: 44px;
+  /* Square cards of every horizontal shelf outside Inicio (artist, library, search, album). */
+  --shelf-card-width: 176px;
+  --shelf-gap: 18px;
+
+  --home-header-inset-inline: var(--page-gutter);
   --home-header-inset-block-start: 24px;
   --home-header-inset-block-end: 12px;
   --home-chip-gap: var(--control-category-gap);
@@ -82,9 +95,9 @@
   --home-chip-band-margin-block-end: 4px;
   --home-feed-inset-block-start: 10px;
   --home-feed-inset-block-end: 120px;
-  --home-shelf-header-inset-inline: 28px;
+  --home-shelf-header-inset-inline: var(--page-gutter);
   --home-shelf-header-height: 46px;
-  --home-shelf-inset-inline: 28px;
+  --home-shelf-inset-inline: var(--page-gutter);
   --home-shelf-column-gap: 16px;
   --home-card-artwork-size: 160px;
   --home-card-artwork-size-narrow: 140px;
@@ -100,15 +113,21 @@
   --home-compact-artwork-radius: 8px;
 }
 
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+@supports (backdrop-filter: blur(1px)) {
   :root {
     --sideb-acrylic-surface: rgb(43 43 49 / 62%);
+    /* Playback bar and its round button: more solid than the rest, they always float over covers and titles (GEN-01). */
+    --sideb-bar-surface: rgb(36 36 41 / 77%);
   }
 }
 
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+@supports (backdrop-filter: blur(1px)) {
   :root { --control-surface: var(--sideb-acrylic-surface); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root { --control-surface: var(--sideb-acrylic-fallback); }
+  :root { --control-surface: var(--sideb-acrylic-fallback); --sideb-bar-surface: var(--sideb-acrylic-fallback); }
 }
+
+/* No classic Windows scrollbars anywhere: wheel, touch, keys, dragging and the ‹ › keep working. Vertical panels show the
+   optional floating indicator of `overlayScrollbar` instead (GEN-02, GEN-11). */
+*, *::before, *::after { scrollbar-width: none; }

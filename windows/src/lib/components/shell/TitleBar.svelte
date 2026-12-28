@@ -4,9 +4,9 @@
   import type { Window as TauriWindow } from '@tauri-apps/api/window';
   import type { UnlistenFn } from '@tauri-apps/api/event';
 
-  /** showHistory=false while the top navigation owns Back/Forward; reserveLeading keeps room for its compact reopen control. */
-  let { onBack, onForward, canBack = false, canForward = false, modalOpen = false, showHistory = true, reserveLeading = false }:
-    { onBack?: () => void; onForward?: () => void; canBack?: boolean; canForward?: boolean; modalOpen?: boolean; showHistory?: boolean; reserveLeading?: boolean } = $props();
+  /** showHistory=false while the top navigation owns Back/Forward. */
+  let { onBack, onForward, canBack = false, canForward = false, modalOpen = false, showHistory = true }:
+    { onBack?: () => void; onForward?: () => void; canBack?: boolean; canForward?: boolean; modalOpen?: boolean; showHistory?: boolean } = $props();
 
   let nativeWindow: TauriWindow | null = null;
   let isMaximized = $state(false);
@@ -64,7 +64,7 @@
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleFromDragRegion(); }
   }}></div>
 
-  {#if showHistory}<nav class="history-controls" class:reserve-leading={reserveLeading} inert={modalOpen} aria-label={$t('windows.ui.sidebarAndNavigationControls')}>
+  {#if showHistory}<nav class="history-controls" inert={modalOpen} aria-label={$t('windows.ui.sidebarAndNavigationControls')}>
     <button type="button" class="history-button" aria-label={$t('navigation.back')} title={$t('navigation.back')} disabled={!canBack} onclick={onBack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
     <button type="button" class="history-button" aria-label={$t('navigation.forward')} title={$t('navigation.forward')} disabled={!canForward} onclick={onForward}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
   </nav>{/if}
@@ -105,14 +105,15 @@
   .window-controls { display: flex; align-items: center; height: 100%; }
   .history-button:hover:not(:disabled) { background:rgb(255 255 255 / 10%); }
   .history-button:focus-visible { outline:2px solid #d06c70; outline-offset:-3px; }
-  .history-controls { display:flex; height:100%; margin-right:8px; flex:none; }
+  /* Beside the window buttons, or left of the playback sidebar when it is open: they move the page, not the song (LAT-08).
+     --playback-reserve already follows the real width of that panel. */
+  .history-controls { position:absolute; top:0; right:max(146px, calc(var(--playback-reserve, 0px) + 12px)); display:flex; height:min(100%, 32px); }
   .history-button { display:grid; place-items:center; width:32px; border:0; border-radius:5px; background:transparent; color:#dedee2; cursor:pointer; }
   .history-button:disabled { opacity:.3; cursor:default; }
   .history-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   .window-controls { width: 138px; flex: 0 0 138px; justify-content: stretch; }
-  /* Native buttons keep their 32px height even when the strip grows to 78px for the top navigation. */
-  .window-controls { height: min(100%, 32px); align-self: flex-start; }
-  .history-controls.reserve-leading { margin-left: 40px; }
+  /* Native buttons keep their 32px height even when the strip grows for the top navigation, and stay above its drag area. */
+  .window-controls { position: relative; z-index: 1; height: min(100%, 32px); align-self: flex-start; }
   .window-button {
     display: inline-flex;
     align-items: center;
@@ -122,9 +123,9 @@
     background: transparent;
     cursor: pointer;
   }
-  /* Over the right playback sidebar only the 32px strip above it is draggable; the 78px topnav strip stops at --topnav-right. */
+  /* Over the right playback sidebar only the 32px strip above it is draggable; the taller topnav strip stops where it starts. */
   .drag-region { height: min(100%, var(--playback-top, var(--titlebar-height, 32px))); align-self: flex-start; flex: 1; cursor: default; }
-  .drag-region.topnav-drag::before { content: ''; position: absolute; inset: 0 var(--topnav-right, 154px) 0 0; }
+  .drag-region.topnav-drag::before { content: ''; position: absolute; inset: 0 var(--playback-reserve, 0px) 0 0; }
   .drag-region:focus-visible { outline: 2px solid #d06c70; outline-offset: -3px; }
   .window-button { height: 100%; flex: 1; }
   .window-button:hover { background: rgb(255 255 255 / 10%); }

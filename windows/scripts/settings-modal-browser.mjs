@@ -22,7 +22,6 @@ window.__TAURI_INTERNALS__={
   invoke:async(cmd)=>{
     if(cmd==='get_storage_usage')return {audioCacheBytes:67108864,animatedArtworkBytes:19293798,visualProviderBytes:9646899,databaseBytes:4299161,playbackStateBytes:314572,totalBytes:100663294};
     if(cmd==='get_app_preferences')return {normalizeVolume:true,autoplay:true,stickyShuffle:false,preventDuplicates:false,enableHistory:true,playOnStart:false};
-    if(cmd==='get_lyrics_boidu_enabled')return true;
     if(cmd==='get_animated_artwork_cache_size')return 19293798;
     return 0;
   },
@@ -63,26 +62,26 @@ try{
     for(const category of allCategories){
       await evaluate(`document.querySelector('button.item[data-category="${category}"]').click()`);await settle(120);
       const m=await evaluate(`(()=>{const r=e=>{const b=e.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,bottom:b.bottom}};
-        const panel=document.querySelector('.panel'),side=document.querySelector('.side'),detail=document.querySelector('.detail'),content=document.querySelector('.content'),cols=document.querySelector('.columns');
-        return {panel:r(panel),side:r(side),detail:r(detail),content:r(content),detailScroll:{sw:detail.scrollWidth,cw:detail.clientWidth},
-          items:[...document.querySelectorAll('button.item')].map(r),columns:cols?getComputedStyle(cols).gridTemplateColumns.split(' ').length:0,
-          rows:[...document.querySelectorAll('.rows')].map(r),overflowX:[...document.querySelectorAll('.content *')].filter(e=>e.getBoundingClientRect().right>detail.getBoundingClientRect().right+0.5&&getComputedStyle(e).position!=='fixed').length,
+        const panel=document.querySelector('.panel'),side=document.querySelector('.side'),detail=document.querySelector('.settings-detail'),content=document.querySelector('.content'),header=document.querySelector('.pane-header');
+        return {panel:r(panel),side:r(side),detail:r(detail),content:r(content),header:r(header),scrim:r(document.querySelector('.scrim')),detailScroll:{sw:detail.scrollWidth,cw:detail.clientWidth},
+          items:[...document.querySelectorAll('button.item')].map(r),          rows:[...document.querySelectorAll('.rows')].map(r),overflowX:[...document.querySelectorAll('.content *')].filter(e=>e.getBoundingClientRect().right>detail.getBoundingClientRect().right+0.5&&getComputedStyle(e).position!=='fixed').length,
           title:getComputedStyle(document.querySelector('h2')).fontSize}})()`);
-      const expectedW=Math.min(clamp(width-48,780,1240),width-24),expectedH=Math.min(clamp(height-96,520,860),height-32-24);
+      const small=width<=1100,expectedW=Math.min(width-(small?24:48),1240),expectedH=Math.min(height-(small?56:76),860);
       assert.ok(Math.abs(m.panel.w-expectedW)<=1,`panel width ${m.panel.w} vs ${expectedW} @${width}x${height}`);
       assert.ok(Math.abs(m.panel.h-expectedH)<=1,`panel height ${m.panel.h} vs ${expectedH} @${width}x${height}`);
-      assert.ok(m.panel.w>=780&&m.panel.h>=520||width<804||height<576,'minimum panel size');
+      assert.deepEqual([m.scrim.x,m.scrim.y,m.scrim.w,m.scrim.h],[0,0,width,height],'the backdrop covers the whole window');
       assert.ok(m.panel.w<=1240&&m.panel.h<=860,'maximum panel size');
       assert.ok(m.panel.x>=0&&m.panel.right<=width&&m.panel.y>=32&&m.panel.bottom<=height,`panel stays inside the window below the titlebar @${width}x${height}`);
       assert.ok(Math.abs((m.panel.x+m.panel.w/2)-width/2)<=1,'horizontally centered');
-      assert.ok(Math.abs(m.side.w-256)<=1,'sidebar is 256px');
-      assert.ok(m.items.every(item=>Math.abs(item.h-34)<=0.5),'sidebar items are 34px tall');
+      assert.ok(Math.abs(m.side.w-(small?228:256))<=1,'sidebar width');
+      assert.ok(m.items.every(item=>Math.abs(item.h-(small?32:34))<=0.5),'sidebar item height');
       assert.equal(m.detailScroll.sw<=m.detailScroll.cw,true,`no horizontal scroll in ${category} @${width}x${height}`);
       assert.equal(m.overflowX,0,`content never exceeds the detail pane in ${category} @${width}x${height}`);
-      assert.equal(m.title,'24px');
-      assert.ok(m.content.w<= (category==='homeFeed'?980:740)+0.5,'content max width');
-      if(category==='homeFeed')assert.equal(m.columns,m.detail.w>=896?2:1,`Home feed uses ${m.detail.w>=896?'two columns':'one column'} at detail width ${m.detail.w}`);
-      evidence.push({width,height,category,panel:[m.panel.w,m.panel.h],detail:m.detail.w,columns:m.columns});
+      assert.equal(m.title,m.detail.w<=900?'20px':'22px');
+      assert.ok(m.content.w<=740.5,'one width for every section');
+      const header=await evaluate(`(()=>{const d=document.querySelector('.settings-detail');d.scrollTop=d.scrollHeight;return document.querySelector('.pane-header').getBoundingClientRect().y})()`);
+      assert.equal(header,m.header.y,'the section title stays while its content scrolls');await evaluate("document.querySelector('.settings-detail').scrollTop=0");
+      evidence.push({width,height,category,panel:[m.panel.w,m.panel.h],detail:m.detail.w});
       if(width===1280||width===960){const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(cache,`settings-${width}x${height}-${category}.png`),Buffer.from(shot.data,'base64'));}
     }
   }

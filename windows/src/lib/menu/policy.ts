@@ -19,6 +19,7 @@ export function menuItems(target: MenuTarget, origin: MenuOrigin, facts: MenuFac
       case 'open-artist': return 'person';
       case 'share': return 'share';
       case 'remove-playlist': case 'delete-playlist': return 'trash';
+      case 'move-up': case 'move-down': return id;
       case 'remove-queue': return 'minus';
       case 'dislike': return 'dislike';
       case 'edit-playlist': return 'edit';
@@ -33,6 +34,11 @@ export function menuItems(target: MenuTarget, origin: MenuOrigin, facts: MenuFac
   if (target.kind === 'song') {
     const { song, entryId } = target;
     const current = !!origin.nowPlaying || !!entryId && entryId === origin.currentQueueEntryId;
+    if (origin.player?.length) {
+      const icons = { shuffle: 'shuffle', repeat: 'refresh', lyrics: 'text', genius: 'edit' } as const;
+      for (const { id, label, checked } of origin.player) result.push({ id: `player-${id}`, label, icon: icons[id], checked, action: { type: 'player', control: id } });
+      group();
+    }
     if (origin.nowPlaying && origin.dislike) { add('dislike', 'No me gusta (quitar de la cola)', auth); group(); }
     if (!origin.nowPlaying && !current) add('play', target.queueRecommendationId ? 'Play suggestion now' : 'Reproducir ahora');
     if (song.videoId) add('radio', 'Iniciar radio');
@@ -48,18 +54,21 @@ export function menuItems(target: MenuTarget, origin: MenuOrigin, facts: MenuFac
     if (song.albumId && !(origin.view === 'album_detail' && origin.currentId === song.albumId)) add('open-album', 'Ir al álbum');
     if (song.artistId && !(origin.view === 'artist_detail' && origin.currentId === song.artistId)) add('open-artist', 'Ir al artista');
     add('share', 'Copiar enlace');
+    if (origin.move) { group(); add('move-up', 'Mover arriba', !origin.move.up); add('move-down', 'Mover abajo', !origin.move.down); }
     if (origin.playlistOwned && origin.playlistId && song.setVideoId) { group(); add('remove-playlist', 'Quitar de esta playlist', auth); }
     if (target.queueRecommendationId) { group(); add('remove-queue', 'Dismiss suggestion'); }
     else if (entryId && !current) { group(); add('remove-queue', 'Quitar de la cola'); }
     return result;
   }
   const id = target.card.id.replace(/^VL/, '');
+  // Order of the pinned items of Biblioteca (BIB-07).
+  const reorder = () => { if (origin.move) { group(); add('move-up', 'Mover arriba', !origin.move.up); add('move-down', 'Mover abajo', !origin.move.down); } };
   if (target.kind === 'artist') {
     if (!target.detail || target.detail.radioPlaylistId) add('radio', 'Iniciar radio');
     // A card has no subscription capability until its full profile has been loaded.
     if (target.detail) add('subscribe', target.detail.subscribed ? 'Cancelar suscripción' : 'Suscribirse', auth);
     if (!(origin.view === 'artist_detail' && origin.currentId === id)) add('open', 'Ir al artista');
-    group(); add('share', 'Copiar enlace'); return result;
+    group(); add('share', 'Copiar enlace'); reorder(); return result;
   }
   const dynamic = target.kind === 'playlist' && id.startsWith('RD');
   add('play', dynamic ? 'Reproducir mix' : 'Reproducir');
@@ -77,14 +86,16 @@ export function menuItems(target: MenuTarget, origin: MenuOrigin, facts: MenuFac
   if (!(origin.view === view && origin.currentId?.replace(/^VL/, '') === id)) add('open', target.kind === 'album' ? 'Ir al álbum' : dynamic ? 'Ver mix' : 'Ir a la playlist');
   if (target.kind === 'album' && target.detail?.artistId) add('open-artist', 'Ir al artista');
   add('share', 'Copiar enlace');
+  reorder();
   if (target.kind === 'playlist' && target.detail?.owned && id !== 'LM' && !dynamic) {
     group(); add('edit-playlist', 'Editar detalles…', auth);
-    if (target.detail.sortEditable) {
+    // The open playlist already has it in its Ordenar button (PLA-10).
+    if (target.detail.sortEditable && !(origin.view === view && origin.currentId?.replace(/^VL/, '') === id)) {
       result.push({ id: 'sort-playlist', label: localize('Ordenar por'), icon: 'sort', disabled: auth, children: [
         ['default', 'Orden manual', 'reorder'], ['newest', 'Más recientes', 'history'], ['oldest', 'Más antiguas', 'clock'], ['title', 'Título', 'text'], ['artist', 'Artista', 'person'], ['album', 'Álbum', 'disc'],
       ].map(([sort, label, icon]) => ({ id: `sort-${sort}`, label: localize(label), icon: icon as MenuIconName, checked: (target.detail?.sort ?? 'default') === sort, action: { type: 'sort-playlist', sort } })) });
     }
-    add('delete-playlist', 'Eliminar playlist…', auth);
+    group(); add('delete-playlist', 'Eliminar playlist…', auth); result.at(-1)!.danger = true;
   }
   return result;
 }

@@ -43,7 +43,7 @@
 {#if ui}
   <button bind:this={button} type="button" class={`connections-button ${className}`} class:live class:open data-connections aria-haspopup="dialog" aria-expanded={open} aria-controls="jam-connections-flyout"
     aria-label={label} title={tooltip} onclick={() => open = !open}>
-    <PlayerIcon name={live ? 'connections-live' : 'connections'} size={19} />
+    <PlayerIcon name={live ? 'connections-live' : 'connections'} size={18} />
     {#if live}<span class="host-badge" data-host-badge aria-hidden="true"><JamAvatar name={host?.name} imageUrl={host?.imageUrl ?? null} size={9} /></span>
     {:else if hasInvites}<span class="invite-badge" data-invite-badge aria-hidden="true"></span>{/if}
   </button>
@@ -53,7 +53,7 @@
 {/if}
 
 <style>
-  .connections-button { position: relative; display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; color: rgb(255 255 255 / 65%); background: transparent; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+  .connections-button { position: relative; display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; color: rgb(255 255 255 / 78%); background: transparent; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
   .connections-button:hover, .connections-button.open { color: #fff; background: rgb(255 255 255 / 10%); }
   .connections-button:active { background-color: rgb(255 255 255 / 6%); }
   .connections-button.live { color: var(--sideb-highlight, #d06c70); }

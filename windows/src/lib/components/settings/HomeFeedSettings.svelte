@@ -5,116 +5,98 @@
   import ControlButton from '../common/ControlButton.svelte';
   import ControlSegments from '../common/ControlSegments.svelte';
   import VirtualStack from '../common/VirtualStack.svelte';
+  import ResetRow from './ResetRow.svelte';
   import SettingsGroup from './SettingsGroup.svelte';
   import SettingsRow from './SettingsRow.svelte';
-  import SettingsSwitch from './SettingsSwitch.svelte';
+  import SettingsSelect from './SettingsSelect.svelte';
+  import SettingsSortRow from './SettingsSortRow.svelte';
   interface Category { key: string; title: string }
   interface Props { settings: HomeSettings; kind: CollectionKind; categories: Category[]; libraryError: string | null; onChange: (settings: HomeSettings) => void; onKind: (kind: CollectionKind) => void; onRetryLibrary: () => void; scrollSelector: string }
   let { settings, kind, categories, libraryError, onChange, onKind, onRetryLibrary, scrollSelector }: Props = $props();
-  let query = $state(''); let dragSource: number | null = null; let dragCategory: string | null = null;
-  $effect(() => { kind; dragSource = null; });
+  /** Same height as `SettingsSortRow` without an explanation, plus its divider. */
+  const SHELF_HEIGHT = 45;
+  let query = $state('');
   const field = $derived(kind === 'albums' ? 'albumSources' : 'playlistSources');
   const sources = $derived(settings[field]);
+  const sourcesUntouched = $derived(JSON.stringify(sources) === JSON.stringify(defaults()[field]));
   const ordered = $derived(settings.categoryOrderMode === 'custom' ? [...categories].sort((a, b) => { const rank = (key: string) => { const i = settings.categoryOrder.indexOf(key); return i < 0 ? 1e9 : i; }; return rank(a.key) - rank(b.key); }) : categories);
   const filtered = $derived(ordered.filter(category => normalized(category.title).includes(normalized(query)) || normalized(providerHeading(category.title, $language)).includes(normalized(query))));
-  const orderDescription = $derived($t(settings.categoryOrderMode === 'youtube' ? 'settings.orderYouTube' : settings.categoryOrderMode === 'custom' ? 'settings.orderCustom' : 'settings.orderSideB'));
+  const hidden = $derived(settings.hiddenCategoryKeys.length);
   function moveSource(from: number, to: number) { onChange({ ...settings, [field]: move(sources, from, to) }); }
-  function moveCategory(key: string, to: number) { onChange(orderCategories(settings, move(ordered.map(category => category.key), ordered.findIndex(category => category.key === key), to))); }
+  function moveCategory(from: number, to: number) { onChange(orderCategories(settings, move(ordered.map(category => category.key), from, to))); }
   function toggleCategory(key: string, show: boolean) { onChange({ ...settings, hiddenCategoryKeys: show ? settings.hiddenCategoryKeys.filter(k => k !== key) : [...settings.hiddenCategoryKeys, key] }); }
-  function dropSource(event: DragEvent, to: number) { event.preventDefault(); if (dragSource !== null) moveSource(dragSource, to); dragSource = null; }
-  function dropCategory(event: DragEvent, key: string) { event.preventDefault(); if (dragCategory) moveCategory(dragCategory, ordered.findIndex(category => category.key === key)); dragCategory = null; }
+  /** The personal order is kept while another one is in use, so choosing «Personalizado» again brings it back. */
+  function chooseOrder(mode: string) {
+    if (mode === 'custom') onChange(settings.categoryOrder.length ? { ...settings, categoryOrderMode: 'custom' } : orderCategories(settings, ordered.map(category => category.key)));
+    else onChange({ ...settings, categoryOrderMode: mode === 'youtube' ? 'youtube' : 'sideB' });
+  }
 </script>
-{#snippet moveButtons(title: string, index: number, count: number, up: () => void, down: () => void)}
-  <button type="button" class="step" aria-label={$t('settings.up', [title])} disabled={index === 0} onclick={up}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4l3.5 3.5" /></svg></button>
-  <button type="button" class="step" aria-label={$t('settings.down', [title])} disabled={index >= count - 1} onclick={down}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>
-{/snippet}
 <div class="stack">
-  <SettingsGroup title={$t('settings.featured')}>
-    <SettingsRow title={$t('settings.featuredKind')}>
+  <SettingsGroup settingId="home-sources" title={$t('windows.settings.home.featured')} intro={$t('windows.settings.home.featured.hint')}>
+    <SettingsRow title={$t('windows.settings.home.kind')} subtitle={$t('windows.settings.home.kind.hint')}>
       {#snippet children()}
         <ControlSegments id="settings-featured-kind" appearance="toolbar" label={$t('settings.featuredKind')} value={kind} onChange={onKind}
           options={[{ id: 'albums', label: $t('sidebar.albums') }, { id: 'playlists', label: $t('windows.ui.playlists') }]} />
       {/snippet}
     </SettingsRow>
-  </SettingsGroup>
-  <div class="columns" data-setting-id="home-sources">
-    <SettingsGroup title={$t('windows.settings.group.sources')} footer={$t('settings.sourcesHint')}>
+    <div class="list" data-flush data-sort-list role="list" aria-label={$t('windows.settings.home.featured')}>
       {#each sources as row, index (row.source)}
-        {@const title = $t('settings.source.' + row.source)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="line" ondragover={event => { if (dragSource !== null) event.preventDefault(); }} ondrop={event => dropSource(event, index)}>
-          <button type="button" class="handle" draggable="true" aria-label={$t('settings.dragAX', [title])} title={$t('settings.drag', [title])}
-            ondragstart={event => { dragSource = index; event.dataTransfer?.setData('text/plain', row.source); }} ondragend={() => dragSource = null}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3.5h8M2 6h8M2 8.5h8" /></svg></button>
-          <span class="name" id={`source-${row.source}`}>{title}</span>
-          {@render moveButtons(title, index, sources.length, () => moveSource(index, index - 1), () => moveSource(index, index + 1))}
-          <SettingsSwitch labelledby={`source-${row.source}`} checked={row.enabled}
-            onChange={enabled => onChange({ ...settings, [field]: sources.map(r => r.source === row.source ? { ...r, enabled } : r) })} />
-        </div>
+        <SettingsSortRow list={`home-${field}`} itemId={row.source} title={$t('settings.source.' + row.source)} {index} count={sources.length} checked={row.enabled}
+          onMove={moveSource} onToggle={enabled => onChange({ ...settings, [field]: sources.map(r => r.source === row.source ? { ...r, enabled } : r) })} />
       {/each}
-      {#if !sources.some(s => s.enabled)}<p class="note" role="status">{$t('settings.enableSource')}</p>{/if}
-      {#if libraryError}
-        <div class="note-row"><p class="error" role="alert">{$t('settings.libraryError')}</p><ControlButton size="utility" onclick={onRetryLibrary}>{$t('settings.retryLibrary')}</ControlButton></div>
-      {/if}
-      <div class="actions"><ControlButton size="utility" onclick={() => onChange({ ...settings, [field]: defaults()[field] })}>{$t('settings.restoreSources')}</ControlButton></div>
-    </SettingsGroup>
-    <SettingsGroup title={$t('settings.categories')} footer={`${$t('settings.categoriesHint')}\n${orderDescription}`}>
-      {#if categories.length > 8}
-        <div class="filter"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
-          <input type="search" aria-label={$t('settings.searchCategory')} placeholder={$t('settings.searchCategory')} bind:value={query} /></div>
-      {/if}
-      {#if !categories.length}<p class="note">{$t('settings.categoriesLoading')}</p>{:else if !filtered.length}<p class="note">{$t('settings.noCategories')}</p>{/if}
-      {#if filtered.length}
-        <div class="virtual" data-flush>
-          <VirtualStack items={filtered} height={() => 49} key={category => category.key} {scrollSelector}>
-            {#snippet children(category)}
-              {@const index = ordered.findIndex(c => c.key === category.key)}
-              {@const title = providerHeading(category.title, $language)}
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <div class="line category" ondragover={event => { if (dragCategory) event.preventDefault(); }} ondrop={event => dropCategory(event, category.key)}>
-                <button type="button" class="handle" draggable="true" aria-label={$t('settings.dragAX', [title])} title={$t('settings.drag', [title])}
-                  ondragstart={event => { dragCategory = category.key; event.dataTransfer?.setData('text/plain', category.key); }} ondragend={() => dragCategory = null}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3.5h8M2 6h8M2 8.5h8" /></svg></button>
-                <span class="name" title={title}>{title}</span>
-                {@render moveButtons(title, index, ordered.length, () => moveCategory(category.key, index - 1), () => moveCategory(category.key, index + 1))}
-                <SettingsSwitch label={$t('windows.settings.showCategory', [title])} checked={!settings.hiddenCategoryKeys.includes(category.key)} onChange={show => toggleCategory(category.key, show)} />
-              </div>
-            {/snippet}
-          </VirtualStack>
-        </div>
-      {/if}
-      <div class="actions wrap">
-        <ControlButton size="utility" onclick={() => onChange({ ...settings, hiddenCategoryKeys: [] })}>{$t('settings.showAll')}</ControlButton>
-        <ControlButton size="utility" onclick={() => onChange({ ...settings, categoryOrderMode: 'youtube', categoryOrder: [] })}>{$t('settings.youtubeOrder')}</ControlButton>
-        <ControlButton size="utility" onclick={() => onChange({ ...settings, categoryOrderMode: 'sideB', categoryOrder: [] })}>{$t('settings.restoreOrder')}</ControlButton>
+    </div>
+    {#if !sources.some(s => s.enabled)}<p class="note" role="status">{$t('settings.enableSource')}</p>{/if}
+    {#if libraryError}
+      <div class="note-row"><p class="error" role="alert">{$t('settings.libraryError')}</p><ControlButton size="utility" onclick={onRetryLibrary}>{$t('settings.retryLibrary')}</ControlButton></div>
+    {/if}
+    <ResetRow title={$t('windows.settings.home.resetSources')} subtitle={$t('windows.settings.home.resetSources.hint')} disabled={sourcesUntouched} onReset={() => onChange({ ...settings, [field]: defaults()[field] })} />
+  </SettingsGroup>
+
+  <SettingsGroup settingId="home-shelves" title={$t('windows.settings.home.shelves')} intro={$t('windows.settings.home.shelves.hint')}>
+    <SettingsRow settingId="home-order" title={$t('windows.settings.home.order')} subtitle={$t('windows.settings.home.order.hint')}>
+      {#snippet children({ labelId, hintId })}
+        <SettingsSelect id="home-order-picker" labelledby={labelId} describedby={hintId} value={settings.categoryOrderMode} onChange={chooseOrder}
+          options={[{ value: 'sideB', label: $t('windows.settings.home.order.sideB') }, { value: 'youtube', label: $t('windows.settings.home.order.youtube') }, { value: 'custom', label: $t('windows.settings.home.order.custom') }]} />
+      {/snippet}
+    </SettingsRow>
+    <SettingsRow title={hidden ? $t('windows.settings.home.hidden', [String(hidden)]) : $t('windows.settings.home.noneHidden')}>
+      {#snippet children()}
+        <ControlButton id="home-show-all" size="utility" disabled={!hidden} onclick={() => onChange({ ...settings, hiddenCategoryKeys: [] })}>{$t('windows.settings.home.showAll')}</ControlButton>
+      {/snippet}
+    </SettingsRow>
+    {#if categories.length > 8}
+      <label class="filter" data-flush><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+        <input type="search" aria-label={$t('settings.searchCategory')} placeholder={$t('settings.searchCategory')} bind:value={query} /></label>
+    {/if}
+    {#if !categories.length}<p class="note quiet">{$t('settings.categoriesLoading')}</p>{:else if !filtered.length}<p class="note quiet">{$t('settings.noCategories')}</p>{/if}
+    {#if filtered.length}
+      <div class="shelves" data-flush data-sort-list role="list" aria-label={$t('windows.settings.home.shelves')}>
+        <VirtualStack items={filtered} height={() => SHELF_HEIGHT} key={category => category.key} {scrollSelector}>
+          {#snippet children(category)}
+            {@const title = providerHeading(category.title, $language)}
+            <div class="shelf">
+              <SettingsSortRow list="home-shelves" itemId={category.key} {title} index={ordered.findIndex(c => c.key === category.key)} count={ordered.length}
+                switchLabel={$t('windows.settings.showCategory', [title])} checked={!settings.hiddenCategoryKeys.includes(category.key)}
+                onMove={moveCategory} onToggle={show => toggleCategory(category.key, show)} />
+            </div>
+          {/snippet}
+        </VirtualStack>
       </div>
-    </SettingsGroup>
-  </div>
+    {/if}
+  </SettingsGroup>
 </div>
 <style>
   .stack { display:flex; flex-direction:column; gap:22px; min-width:0; }
-  /* Two columns when the detail pane is wide enough for two readable lists (Apple: ViewThatFits at 2 x 400). */
-  .columns { display:grid; grid-template-columns:minmax(0,1fr); gap:22px; align-items:start; min-width:0; }
-  @container settings-detail (min-width:896px) { .columns { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  .line { display:flex; align-items:center; gap:8px; min-width:0; min-height:28px; transition:background-color 140ms ease; }
-  .line:hover { background:rgb(255 255 255 / 2%); }
-  .category { box-sizing:border-box; height:49px; padding:0 16px; border-bottom:1px solid rgb(255 255 255 / 6%); }
-  .virtual + .actions { border-top:0; }
-  .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13.5px; font-weight:500; line-height:18px; color:#f4f4f7; }
-  button { border:0; color:inherit; font:inherit; cursor:pointer; }
-  .handle, .step { display:inline-flex; align-items:center; justify-content:center; flex:none; padding:0; border-radius:6px; background:transparent; color:rgb(255 255 255 / 54%); }
-  .handle { width:20px; height:26px; cursor:grab; opacity:.75; }
-  .step { width:24px; height:24px; }
-  .handle:hover, .step:hover:not(:disabled) { background:rgb(255 255 255 / 10%); color:#fff; }
-  .step:disabled { opacity:.28; cursor:default; }
-  svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
-  .handle:focus-visible, .step:focus-visible { outline:2px solid var(--sideb-highlight, #d06c70); outline-offset:1px; }
+  .list > :global(:not(:first-child)) { border-top:1px solid rgb(255 255 255 / 6%); }
+  .shelf { box-sizing:border-box; height:45px; border-bottom:1px solid rgb(255 255 255 / 6%); }
+  .shelves { margin-bottom:-1px; }
   .note { margin:0; font-size:12px; line-height:17px; color:#f2b66b; }
+  .note.quiet { color:rgb(255 255 255 / 56%); }
   .note-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .error { margin:0; font-size:12px; line-height:17px; color:#ffb9c0; }
-  .actions { display:flex; justify-content:flex-end; gap:8px; }
-  .actions.wrap { flex-wrap:wrap; justify-content:flex-start; }
-  .filter { display:flex; align-items:center; gap:8px; color:rgb(255 255 255 / 54%); }
-  .filter svg { width:14px; height:14px; flex:none; }
-  .filter input { flex:1; min-width:0; box-sizing:border-box; height:28px; border:0; background:transparent; color:#f4f4f7; font:inherit; font-size:13px; }
-  .filter input::placeholder { color:rgb(255 255 255 / 40%); }
-  .filter input:focus-visible { outline:2px solid var(--sideb-highlight, #d06c70); outline-offset:2px; border-radius:4px; }
+  .filter { display:flex; align-items:center; gap:10px; height:44px; box-sizing:border-box; padding:0 16px; color:rgb(255 255 255 / 56%); }
+  .filter:focus-within { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--sideb-highlight, #d06c70) 75%, transparent); color:rgb(255 255 255 / 80%); }
+  .filter svg { width:14px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; }
+  .filter input { flex:1; min-width:0; box-sizing:border-box; height:100%; border:0; outline:0; background:transparent; color:#f4f4f7; font:inherit; font-size:13px; }
+  .filter input::placeholder { color:rgb(255 255 255 / 56%); }
 </style>

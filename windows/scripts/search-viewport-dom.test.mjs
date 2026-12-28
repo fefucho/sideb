@@ -34,29 +34,29 @@ if(!process.execArgv.includes('--conditions=browser')){
   let app;flushSync(()=>app=mount(Fixture,{target:host,props:{onCall:(...args)=>calls.push(args)},intro:false}));await settle();
   const scroll=host.querySelector('.results-scroll'),viewport=host.querySelector('.search-viewport');
   let maximum=host.querySelectorAll('.search-entry').length;
-  assert.ok(maximum<40);assert.equal(host.querySelectorAll('h2').length,1,'principal does not duplicate its section title');
-  const primary=host.querySelector('.principal .play');primary.focus();primary.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));await settle();
+  assert.ok(maximum<40);assert.equal(host.querySelectorAll('h2').length,2,'the principal says «Mejor resultado» and the list keeps its own title');
+  const primary=host.querySelector('.principal .primary');primary.focus();primary.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));await settle();
   assert.equal(document.activeElement.closest('[data-search-entry]').dataset.searchEntry,'section:1:list-0:song:0','ArrowDown skips a heading without primary controls');
   document.activeElement.blur();await settle();
-  scroll.scrollTop=140+44+4500*58;scroll.dispatchEvent(new Event('scroll'));await settle();
+  scroll.scrollTop=44+140+44+4500*58;scroll.dispatchEvent(new Event('scroll'));await settle();
   maximum=Math.max(maximum,host.querySelectorAll('.search-entry').length);
   const row=host.querySelector('[data-search-entry="section:1:list-0:song:4500"]');assert.ok(row);
-  row.querySelector('.play').click();flushSync();assert.equal(calls.at(-1)[0],'play');assert.equal(calls.at(-1)[1].setVideoId,'occurrence-4500');
+  row.querySelector('.primary').click();flushSync();assert.equal(calls.at(-1)[0],'play');assert.equal(calls.at(-1)[1].setVideoId,'occurrence-4500');
   const prior=scroll.scrollTop;
   host.querySelector('[data-append]').click();await settle();assert.equal(scroll.scrollTop,prior);assert.ok(host.querySelector('[data-search-entry="section:1:list-0:song:4500"]'));
-  row.querySelector('.play').focus();flushSync();
-  scroll.scrollTop=140+44+4800*58;scroll.dispatchEvent(new Event('scroll'));await settle();assert.ok(host.contains(row),'focused row stays mounted outside overscan');
+  row.querySelector('.primary').focus();flushSync();
+  scroll.scrollTop=44+140+44+4800*58;scroll.dispatchEvent(new Event('scroll'));await settle();assert.ok(host.contains(row),'focused row stays mounted outside overscan');
   row.querySelector('.more').click();await settle();assert.ok(document.querySelector('[role="menu"]'));
   document.querySelector('[role="menuitem"]').focus();await settle();
-  scroll.scrollTop=140+44+100*58;scroll.dispatchEvent(new Event('scroll'));await settle();assert.ok(host.contains(row),'menu owner stays mounted');
+  scroll.scrollTop=44+140+44+100*58;scroll.dispatchEvent(new Event('scroll'));await settle();assert.ok(host.contains(row),'menu owner stays mounted');
   document.querySelector('[role="menuitem"]').click();await settle();assert.ok(!host.contains(row),'unpinned row recycles after menu closes');
   for(const gesture of [{key:'ContextMenu'},{key:'F10',shiftKey:true}]){
-   const owner=host.querySelector('[data-search-entry*="song:"]'),play=owner.querySelector('.play');play.focus();
+   const owner=host.querySelector('[data-search-entry*="song:"]'),play=owner.querySelector('.primary');play.focus();
    const event=new KeyboardEvent('keydown',{...gesture,bubbles:true,cancelable:true});play.dispatchEvent(event);await settle();assert.equal(event.defaultPrevented,true);
    document.querySelector('[role="menuitem"]').focus();await settle();
-   scroll.scrollTop=140+44+4800*58;scroll.dispatchEvent(new Event('scroll'));await settle();assert.ok(host.contains(owner),'keyboard popup keeps its original owner mounted after focus moves');
+   scroll.scrollTop=44+140+44+4800*58;scroll.dispatchEvent(new Event('scroll'));await settle();assert.ok(host.contains(owner),'keyboard popup keeps its original owner mounted after focus moves');
    document.querySelector('[role="menuitem"]').click();await settle();assert.ok(!host.contains(owner),'closing keyboard popup releases owner');
-   scroll.scrollTop=140+44+100*58;scroll.dispatchEvent(new Event('scroll'));await settle();
+   scroll.scrollTop=44+140+44+100*58;scroll.dispatchEvent(new Event('scroll'));await settle();
   }
   host.querySelector('[data-document]').click();await settle();assert.equal(scroll.scrollTop,0,'new query/filter document starts at the top');
   assert.ok(host.textContent.includes('Resultado 10000'));
@@ -67,10 +67,9 @@ if(!process.execArgv.includes('--conditions=browser')){
   const host=document.createElement('div');document.body.append(host);let app;
   flushSync(()=>app=mount(Fixture,{target:host,props:{},intro:false}));await settle();
   const scroll=host.querySelector('.results-scroll');
-  Object.defineProperty(scroll,'offsetWidth',{configurable:true,value:1017});resize(scroll);await settle();
-  assert.equal(host.querySelector('.search-page').style.getPropertyValue('--search-scrollbar-gutter'),'17px','header shares the results content width when a classic scrollbar consumes space');
-  const first=host.querySelector('[data-search-entry="section:1:list-0:song:0"]');first.querySelector('.play').focus();flushSync();
-  scroll.scrollTop=140+44+4500*58;scroll.dispatchEvent(new Event('scroll'));await settle();
+  assert.ok(scroll.contains(host.querySelector('.search-form')),'field, filters and results share one scroller, so they always have the same width');
+  const first=host.querySelector('[data-search-entry="section:1:list-0:song:0"]');first.querySelector('.primary').focus();flushSync();
+  scroll.scrollTop=44+140+44+4500*58;scroll.dispatchEvent(new Event('scroll'));await settle();
   const previous=scroll.scrollTop;
   heights.set(first.dataset.searchEntry,210);resize(first);await settle();assert.equal(scroll.scrollTop,previous+152);
   host.querySelector('[data-active]').click();await settle();const keys=[...host.querySelectorAll('[data-search-entry]')].map(node=>node.dataset.searchEntry);
@@ -83,11 +82,11 @@ if(!process.execArgv.includes('--conditions=browser')){
   const host=document.createElement('div');document.body.append(host);const calls=[];let app;
   flushSync(()=>app=mount(Fixture,{target:host,props:{count:20,onCall:(...args)=>calls.push(args)},intro:false}));await settle();
   const input=host.querySelector('input');input.focus();await settle();
-  const preview=host.querySelector('.preview-content');assert.equal(preview.querySelectorAll('.query-suggestion').length,3);assert.equal(preview.querySelectorAll('.song-row').length,2);
+  const preview=host.querySelector('.preview-content');assert.equal(preview.querySelectorAll('.query-suggestion').length,3);assert.equal(preview.querySelectorAll('.search-row').length,2);
   // The top result and the song group come first and the completions last; the keyboard walks them in that order.
-  input.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));flushSync();assert.equal(document.activeElement,preview.querySelector('.song-row .play'));
+  input.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));flushSync();assert.equal(document.activeElement,preview.querySelector('.search-row .primary'));
   for(let index=0;index<2;index++){document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));flushSync();}
-  assert.equal(document.activeElement,preview.querySelector('.query-suggestion'));preview.querySelector('.song-row .play').click();flushSync();assert.equal(calls.at(-1)[0],'play');assert.equal(calls.at(-1)[1].setVideoId,'occurrence-0');
+  assert.equal(document.activeElement,preview.querySelector('.query-suggestion'));preview.querySelector('.search-row .primary').click();flushSync();assert.equal(calls.at(-1)[0],'play');assert.equal(calls.at(-1)[1].setVideoId,'occurrence-0');
   input.focus();await settle();const outside=host.querySelector('[data-outside]');const event=new dom.PointerEvent('pointerdown',{bubbles:true,cancelable:true});outside.dispatchEvent(event);outside.click();await settle();assert.equal(event.defaultPrevented,false);assert.equal(calls.at(-1)[0],'outside');assert.equal(host.querySelector('.preview-popover'),null);assert.equal(input.value,'homecoming');
   input.focus();await settle();input.dispatchEvent(new Event('compositionstart',{bubbles:true}));host.querySelector('.search-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));assert.ok(!calls.some(call=>call[0]==='submit'));
   input.dispatchEvent(new Event('compositionend',{bubbles:true}));host.querySelector('.search-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));assert.equal(calls.at(-1)[0],'submit');

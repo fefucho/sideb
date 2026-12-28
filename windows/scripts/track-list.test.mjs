@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../src/lib/components/common/trackList.ts', import.meta.url), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { visibleTrackRange, trackSegments, occurrenceKey, selectionFor, normalizeHistoryDate } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const { visibleTrackRange, trackSegments, occurrenceKey, selectionFor } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 
 test('large-list windows preserve bounded row count and exact total spacer height at middle and end', () => {
   for (const top of [0, 52 * 485, 52 * 999, 52 * 1100]) {
@@ -55,12 +55,4 @@ test('duplicate songs keep separate selected occurrences and modifiers never tri
   assert.deepEqual([...range.selected], keys);
   const removed = selectionFor(keys, additive.selected, 2, additive.anchor, false, true);
   assert.deepEqual([...removed.selected], [keys[0]]);
-});
-
-test('history normalizes provider date titles and preserves already localized or unknown dates', () => {
-  assert.equal(normalizeHistoryDate(' Today '), 'Hoy');
-  assert.equal(normalizeHistoryDate('yesterday'), 'Ayer');
-  assert.equal(normalizeHistoryDate('Monday, October 5'), 'Lunes, octubre 5');
-  assert.equal(normalizeHistoryDate('Viernes, 2 de octubre'), 'Viernes, 2 de octubre');
-  assert.equal(normalizeHistoryDate('Mayhem mix'), 'Mayhem mix');
 });

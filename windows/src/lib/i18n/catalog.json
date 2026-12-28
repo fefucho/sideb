@@ -39,14 +39,6 @@
     "es": "Usuario",
     "en": "User"
   },
-  "app.accept": {
-    "es": "Aceptar",
-    "en": "OK"
-  },
-  "app.addSongError": {
-    "es": "No se pudo añadir la canción",
-    "en": "Couldn’t add the song"
-  },
   "app.audioOutput": {
     "es": "Salida de audio / AirPlay",
     "en": "Audio output / AirPlay"
@@ -391,6 +383,26 @@
     "es": "Guardar",
     "en": "Save"
   },
+  "detail.count.available": {
+    "es": "%@ de %@ canciones disponibles",
+    "en": "%@ of %@ songs available"
+  },
+  "detail.count.loaded": {
+    "es": "%@ canciones cargadas",
+    "en": "%@ songs loaded"
+  },
+  "detail.count.matches": {
+    "es": "%@ de %@ canciones",
+    "en": "%@ of %@ songs"
+  },
+  "detail.count.matches_partial": {
+    "es": "%@ de %@+ canciones",
+    "en": "%@ of %@+ songs"
+  },
+  "detail.count.songs": {
+    "es": "%@ canciones",
+    "en": "%@ songs"
+  },
   "detail.description.readFullHint": {
     "es": "Hacé clic para leer la descripción completa",
     "en": "Click to read the full description"
@@ -467,6 +479,106 @@
     "es": "No se pudieron cargar más canciones: %@",
     "en": "Couldn’t load more songs: %@"
   },
+  "detail.playlistCreator.add": {
+    "es": "Agregar canciones",
+    "en": "Add songs"
+  },
+  "detail.playlistCreator.adding": {
+    "es": "Agregando %@ de %@…",
+    "en": "Adding %@ of %@…"
+  },
+  "detail.playlistCreator.addSong": {
+    "es": "Agregar %@",
+    "en": "Add %@"
+  },
+  "detail.playlistCreator.creating": {
+    "es": "Creando…",
+    "en": "Creating…"
+  },
+  "detail.playlistCreator.descriptionLength": {
+    "es": "La descripción no puede superar los 5000 caracteres.",
+    "en": "The description can’t exceed 5,000 characters."
+  },
+  "detail.playlistCreator.descriptionPlaceholder": {
+    "es": "Opcional",
+    "en": "Optional"
+  },
+  "detail.playlistCreator.empty": {
+    "es": "Las canciones que elijas aparecen acá. También podés crearla vacía.",
+    "en": "The songs you pick show up here. You can also create it empty."
+  },
+  "detail.playlistCreator.invalidCharacters": {
+    "es": "El nombre no puede llevar < ni >.",
+    "en": "The name can’t contain < or >."
+  },
+  "detail.playlistCreator.liked": {
+    "es": "Me gusta",
+    "en": "Liked"
+  },
+  "detail.playlistCreator.nameLength": {
+    "es": "El nombre tiene que tener entre 1 y 150 caracteres.",
+    "en": "The name must contain between 1 and 150 characters."
+  },
+  "detail.playlistCreator.namePlaceholder": {
+    "es": "Ponele un nombre",
+    "en": "Give it a name"
+  },
+  "detail.playlistCreator.noResults": {
+    "es": "No encontramos canciones para «%@».",
+    "en": "No songs found for “%@”."
+  },
+  "detail.playlistCreator.noSongs": {
+    "es": "Sin canciones",
+    "en": "No songs"
+  },
+  "detail.playlistCreator.noSuggestions": {
+    "es": "Buscá una canción para agregarla.",
+    "en": "Search for a song to add it."
+  },
+  "detail.playlistCreator.open": {
+    "es": "Abrir lista",
+    "en": "Open playlist"
+  },
+  "detail.playlistCreator.partialBody": {
+    "es": "«%@» ya está en tu biblioteca. Estas canciones no se pudieron agregar:",
+    "en": "“%@” is already in your library. These songs couldn’t be added:"
+  },
+  "detail.playlistCreator.partialTitle": {
+    "es": "La lista se creó, pero faltan canciones",
+    "en": "The playlist was created, but some songs are missing"
+  },
+  "detail.playlistCreator.playing": {
+    "es": "Sonando",
+    "en": "Playing"
+  },
+  "detail.playlistCreator.privateHint": {
+    "es": "Solo vos",
+    "en": "Only you"
+  },
+  "detail.playlistCreator.publicHint": {
+    "es": "Cualquiera puede encontrarla",
+    "en": "Anyone can find it"
+  },
+  "detail.playlistCreator.recent": {
+    "es": "Escuchadas hace poco",
+    "en": "Recently played"
+  },
+  "detail.playlistCreator.removeSong": {
+    "es": "Quitar %@",
+    "en": "Remove %@"
+  },
+  "detail.playlistCreator.search": {
+    "es": "Buscar por canción o artista",
+    "en": "Search by song or artist"
+  },
+  "detail.playlistCreator.searchFailed": {
+    "es": "No se pudo buscar. Probá de nuevo.",
+    "en": "Couldn’t search. Try again."
+  },
+  "detail.playlistCreator.unlistedHint": {
+    "es": "Solo quien tenga el enlace",
+    "en": "Only people with the link"
+  },
   "detail.playlistEditor.createTitle": {
     "es": "Nueva lista de reproducción",
     "en": "New playlist"
@@ -498,6 +610,26 @@
   "detail.playlistEditor.visibility": {
     "es": "Visibilidad",
     "en": "Visibility"
+  },
+  "detail.releases.name": {
+    "es": "Nombre",
+    "en": "Name"
+  },
+  "detail.releases.newest": {
+    "es": "Más nuevos",
+    "en": "Newest"
+  },
+  "detail.releases.oldest": {
+    "es": "Más viejos",
+    "en": "Oldest"
+  },
+  "detail.releases.order": {
+    "es": "Ordenar discografía",
+    "en": "Sort releases"
+  },
+  "detail.releases.viewArtist": {
+    "es": "Ver artista",
+    "en": "Go to artist"
   },
   "detail.search.clear": {
     "es": "Borrar búsqueda",
@@ -974,14 +1106,6 @@
   "explore.see_all_named": {
     "es": "Ver todo: %@",
     "en": "See all: %@"
-  },
-  "explore.shortcut.global_region": {
-    "es": "Global y tu región",
-    "en": "Global and your region"
-  },
-  "explore.shortcut.new_arrivals": {
-    "es": "Recién llegados",
-    "en": "Just released"
   },
   "explore.subtitle.category_fallback": {
     "es": "Encontrá algo nuevo para escuchar.",
@@ -2211,6 +2335,26 @@
     "es": "Nueva lista",
     "en": "New playlist"
   },
+  "library.no_match.albums": {
+    "es": "No encontramos «%@» en tus álbumes",
+    "en": "We couldn’t find “%@” in your albums"
+  },
+  "library.no_match.all": {
+    "es": "No encontramos «%@» en tu biblioteca",
+    "en": "We couldn’t find “%@” in your library"
+  },
+  "library.no_match.artists": {
+    "es": "No encontramos «%@» en tus artistas",
+    "en": "We couldn’t find “%@” in your artists"
+  },
+  "library.no_match.playlists": {
+    "es": "No encontramos «%@» en tus listas",
+    "en": "We couldn’t find “%@” in your playlists"
+  },
+  "library.no_match.songs": {
+    "es": "No encontramos «%@» en tus canciones",
+    "en": "We couldn’t find “%@” in your songs"
+  },
   "library.open_card": {
     "es": "Abrir %@",
     "en": "Open %@"
@@ -2222,6 +2366,10 @@
   "library.pin.down": {
     "es": "Mover %@ abajo",
     "en": "Move %@ down"
+  },
+  "library.pin.options": {
+    "es": "Opciones de %@ fijado",
+    "en": "Pinned options for %@"
   },
   "library.pin.up": {
     "es": "Mover %@ arriba",
@@ -2242,6 +2390,10 @@
   "library.search.cancel": {
     "es": "Cancelar",
     "en": "Cancel"
+  },
+  "library.search.clear": {
+    "es": "Borrar búsqueda",
+    "en": "Clear search"
   },
   "library.search.collections": {
     "es": "Filtra las colecciones disponibles del proveedor.",
@@ -2278,6 +2430,10 @@
   "library.search.rest": {
     "es": "Buscar en el resto",
     "en": "Search remaining songs"
+  },
+  "library.search.youtube": {
+    "es": "Buscar en YouTube Music",
+    "en": "Search YouTube Music"
   },
   "library.see_all": {
     "es": "Ver todos",
@@ -2580,8 +2736,12 @@
     "en": "Keep checking lower sources when an earlier one only has line-level sync."
   },
   "lyrics.sources.reset": {
-    "es": "Restablecer orden",
-    "en": "Reset order"
+    "es": "Restablecer fuentes",
+    "en": "Reset sources"
+  },
+  "lyrics.sources.resetHint": {
+    "es": "Vuelve al orden inicial y activa todas.",
+    "en": "Goes back to the initial order and turns them all on."
   },
   "lyrics.sources.title": {
     "es": "Fuentes de letras",
@@ -3511,6 +3671,10 @@
     "es": "Ver discografía completa",
     "en": "View full discography"
   },
+  "search.kind.artist": {
+    "es": "Artista",
+    "en": "Artist"
+  },
   "search.loading.catalog": {
     "es": "Buscando en el catálogo…",
     "en": "Searching the catalog…"
@@ -3518,6 +3682,10 @@
   "search.loading.quick": {
     "es": "Buscando respuestas rápidas…",
     "en": "Finding quick results…"
+  },
+  "search.no_clear_matches": {
+    "es": "No hay coincidencias claras con «%@». Esto es lo que devolvió YouTube Music.",
+    "en": "Nothing clearly matches “%@”. This is what YouTube Music returned."
   },
   "search.open_card": {
     "es": "Abrir %@",
@@ -3704,16 +3872,16 @@
     "en": "Continue with similar songs when the current queue ends. Manually started radios always continue."
   },
   "settings.categories": {
-    "es": "Categorías de Inicio",
-    "en": "Home categories"
+    "es": "Estantes de Inicio",
+    "en": "Home shelves"
   },
   "settings.categoriesHint": {
-    "es": "Ocultar un estante no impide que su fuente aporte destacados.",
-    "en": "Hiding a shelf still lets its source contribute featured collections."
+    "es": "Las filas que siguen: cuáles se ven y en qué orden. Ocultar una no la saca de los destacados.",
+    "en": "The rows below: which ones show and in what order. Hiding one does not remove it from featured."
   },
   "settings.categoriesLoading": {
-    "es": "Las categorías aparecerán cuando cargue Inicio.",
-    "en": "Categories will appear when Home loads."
+    "es": "Los estantes van a aparecer cuando cargue Inicio.",
+    "en": "Shelves will appear when Home loads."
   },
   "settings.category.account": {
     "es": "Cuenta",
@@ -3808,12 +3976,12 @@
     "en": "Attenuates low volumes by up to 30 dB to fine-tune loud outputs. The percentage, mute and maximum are unchanged."
   },
   "settings.featured": {
-    "es": "Destacados",
-    "en": "Featured"
+    "es": "Destacados de Inicio",
+    "en": "Featured on Home"
   },
   "settings.featuredKind": {
-    "es": "Tipo de recomendaciones de Inicio",
-    "en": "Home recommendation type"
+    "es": "Qué muestran las tarjetas grandes de arriba",
+    "en": "What the large cards at the top show"
   },
   "settings.fullscreenBackdrop": {
     "es": "Fondo en pantalla completa",
@@ -3852,8 +4020,8 @@
     "en": "Privacy"
   },
   "settings.group.sources": {
-    "es": "Fuentes de recomendación",
-    "en": "Recommendation Sources"
+    "es": "Fuentes de los destacados",
+    "en": "Featured sources"
   },
   "settings.group.startup": {
     "es": "Inicio",
@@ -3927,6 +4095,18 @@
     "es": "Cómo se abren las letras de cada canción.",
     "en": "How lyrics open for each song."
   },
+  "settings.lyrics.reset": {
+    "es": "Restablecer",
+    "en": "Reset"
+  },
+  "settings.lyrics.resetAppearance": {
+    "es": "Restablecer apariencia de las letras",
+    "en": "Reset lyrics appearance"
+  },
+  "settings.lyrics.resetAppearance.hint": {
+    "es": "Vuelve a los valores iniciales de este grupo. No cambia las fuentes.",
+    "en": "Goes back to the initial values of this group. Sources stay as they are."
+  },
   "settings.lyrics.romanization": {
     "es": "Mostrar romanización",
     "en": "Show romanization"
@@ -3956,8 +4136,8 @@
     "en": "Lights up each word as it is sung when the source allows it."
   },
   "settings.noCategories": {
-    "es": "No hay categorías con ese nombre.",
-    "en": "No categories match that name."
+    "es": "No hay estantes con ese nombre.",
+    "en": "No shelves match that name."
   },
   "settings.normalizeVolume": {
     "es": "Normalizar volumen",
@@ -3999,17 +4179,65 @@
     "es": "Omite canciones que ya están presentes en la cola al agregar nuevas pistas.",
     "en": "Skips songs that are already in the queue when adding new tracks."
   },
+  "settings.privacy.artwork": {
+    "es": "Portadas animadas",
+    "en": "Animated artwork"
+  },
+  "settings.privacy.artwork.detail": {
+    "es": "Apple Music",
+    "en": "Apple Music"
+  },
   "settings.privacy.cacheIdentity": {
     "es": "Identificador de caché",
     "en": "Cache identifier"
   },
   "settings.privacy.footer": {
-    "es": "Side B se conecta directamente a los servidores de streaming. Ningún dato de navegación ni credencial se envía a servidores de terceros.",
-    "en": "Side B connects directly to streaming endpoints. No telemetry or credentials are sent to third parties."
+    "es": "Tu sesión de YouTube Music queda en esta Mac. Side B no la comparte con otros servicios ni envía estadísticas de uso.",
+    "en": "Your YouTube Music session stays on this Mac. Side B does not share it with other services or send usage statistics."
+  },
+  "settings.privacy.genius": {
+    "es": "Información y significado",
+    "en": "About and meaning"
+  },
+  "settings.privacy.genius.detail": {
+    "es": "Genius",
+    "en": "Genius"
+  },
+  "settings.privacy.github": {
+    "es": "Actualizaciones",
+    "en": "Updates"
+  },
+  "settings.privacy.github.detail": {
+    "es": "GitHub, sin datos de lo que escuchás",
+    "en": "GitHub, with nothing about what you play"
+  },
+  "settings.privacy.lyrics": {
+    "es": "Letras",
+    "en": "Lyrics"
+  },
+  "settings.privacy.lyrics.detail": {
+    "es": "Las fuentes que tengas activadas en Letras",
+    "en": "The sources you have turned on in Lyrics"
+  },
+  "settings.privacy.services": {
+    "es": "Para sumar lo que YouTube Music no tiene, consulta otros servicios con datos de la canción: título, artista, álbum, duración o video.",
+    "en": "To add what YouTube Music doesn't have, it asks other services using song details: title, artist, album, length or video."
+  },
+  "settings.privacy.servicesTitle": {
+    "es": "Qué consulta Side B",
+    "en": "What Side B asks elsewhere"
   },
   "settings.privacy.sessionStorage": {
     "es": "Almacenamiento de sesión",
     "en": "Session storage"
+  },
+  "settings.privacy.spotify": {
+    "es": "Videos y Jam",
+    "en": "Videos and Jam"
+  },
+  "settings.privacy.spotify.detail": {
+    "es": "Spotify, sólo si conectás tu cuenta de Spotify",
+    "en": "Spotify, only if you connect your Spotify account"
   },
   "settings.resetSkipped": {
     "es": "Restablecer",
@@ -4048,12 +4276,12 @@
     "en": "Turn this off to hide videos in search results and suggestions. Songs, artists, albums, and playlists still appear."
   },
   "settings.searchCategory": {
-    "es": "Buscar categoría",
-    "en": "Search categories"
+    "es": "Buscar estante",
+    "en": "Search shelves"
   },
   "settings.searchCategoryAX": {
-    "es": "Buscar categoría de Inicio",
-    "en": "Search Home categories"
+    "es": "Buscar estante de Inicio",
+    "en": "Search Home shelves"
   },
   "settings.searchPlaceholder": {
     "es": "Buscar en configuración...",
@@ -4076,8 +4304,8 @@
     "en": "Search Settings"
   },
   "settings.showAll": {
-    "es": "Mostrar todas las categorías",
-    "en": "Show all categories"
+    "es": "Mostrar todos los estantes",
+    "en": "Show all shelves"
   },
   "settings.sidebarBottomContent.cardTitle": {
     "es": "Reproductor lateral",
@@ -4156,8 +4384,8 @@
     "en": "Recommended for you"
   },
   "settings.sourcesHint": {
-    "es": "Las fuentes se usan de arriba abajo, hasta completar un máximo de seis páginas.",
-    "en": "Sources are used from top to bottom, up to six pages."
+    "es": "Las tarjetas grandes se llenan con estas fuentes, empezando por la primera, hasta seis páginas.",
+    "en": "The large cards are filled from these sources, starting with the first one, up to six pages."
   },
   "settings.stickyShuffle": {
     "es": "Mantener aleatorio entre sesiones y colas",
@@ -4256,12 +4484,12 @@
     "en": "Interface language, startup, search and updates."
   },
   "settings.subtitle.homeFeed": {
-    "es": "Elegí y ordená las fuentes y categorías que aparecen en Inicio.",
-    "en": "Choose and order the sources and categories shown on Home."
+    "es": "Elegí qué muestran los destacados y qué estantes aparecen en Inicio.",
+    "en": "Choose what featured cards show and which shelves appear on Home."
   },
   "settings.subtitle.lyrics": {
-    "es": "Modo, tamaño, traducción, romanización y fuente preferida.",
-    "en": "Mode, size, translation, romanization and preferred source."
+    "es": "Modo, tamaño, traducción, romanización y fuentes.",
+    "en": "Mode, size, translation, romanization and sources."
   },
   "settings.subtitle.playback": {
     "es": "Cola de reproducción, audio y contenido de la barra lateral.",
@@ -4276,8 +4504,8 @@
     "en": "Disk usage, local caches and data folder."
   },
   "settings.subtitle.visualProviders": {
-    "es": "Letras sincronizadas, créditos y material visual de proveedores externos.",
-    "en": "Synced lyrics, credits and visuals from external providers."
+    "es": "Material visual de proveedores externos, como los videos de Canvas.",
+    "en": "Visuals from external providers, such as Canvas videos."
   },
   "settings.title": {
     "es": "Configuración",
@@ -4596,12 +4824,24 @@
     "en": "Reconnect…"
   },
   "visualProvider.remove": {
-    "es": "Desinstalar y borrar token",
-    "en": "Uninstall and delete token"
+    "es": "Desinstalar…",
+    "en": "Uninstall…"
+  },
+  "visualProvider.removeAction": {
+    "es": "Desinstalar",
+    "en": "Uninstall"
+  },
+  "visualProvider.removeConfirm": {
+    "es": "¿Desinstalar %@?",
+    "en": "Uninstall %@?"
+  },
+  "visualProvider.removeDeletesToken": {
+    "es": "También se borra el acceso guardado en esta Mac.",
+    "en": "The access saved on this Mac is deleted too."
   },
   "visualProvider.removeKeepsSession": {
-    "es": "Desinstalar (conserva la sesión de Spotify)",
-    "en": "Uninstall (keeps the Spotify session)"
+    "es": "Tu sesión de Spotify se conserva: el Jam la sigue usando.",
+    "en": "Your Spotify session is kept: Jam still uses it."
   },
   "visualProvider.saveToken": {
     "es": "Guardar token en el Llavero",

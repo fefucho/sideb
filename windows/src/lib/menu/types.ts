@@ -7,7 +7,13 @@ export type MenuTarget =
   | { kind: 'album'; card: BrowseCardDto; detail?: AlbumDetailDto }
   | { kind: 'artist'; card: BrowseCardDto; detail?: ArtistDetailDto }
   | { kind: 'playlist'; card: BrowseCardDto; detail?: PlaylistDetailDto };
+/** Reorder steps of an owned-playlist row; an undefined step is the end of the list. */
+export interface MenuMove { up?: () => void; down?: () => void }
+/** Player buttons that a narrow bar has no room for (BAR-01); labels come already translated. */
+export interface MenuPlayerControl { id: 'shuffle' | 'repeat' | 'lyrics' | 'genius'; label: string; checked?: boolean; run: () => void }
 export interface MenuOrigin {
+  player?: MenuPlayerControl[];
+  move?: MenuMove;
   playbackScope?: 'source';
   view?: string;
   currentId?: string | null;
@@ -19,13 +25,21 @@ export interface MenuOrigin {
   dislike?: boolean;
 }
 export interface MenuService { open(event: MouseEvent | KeyboardEvent, target: MenuTarget, origin?: MenuOrigin): void }
-export type MenuAction = { type: 'play' | 'shuffle' | 'radio' | 'enqueue-next' | 'enqueue-end' | 'like' | 'save-song' | 'save-collection' | 'subscribe' | 'open' | 'open-album' | 'open-artist' | 'share' | 'remove-playlist' | 'remove-queue' | 'dislike' | 'edit-playlist' | 'delete-playlist' | 'new-playlist' }
+export type MenuAction = { type: 'play' | 'shuffle' | 'radio' | 'enqueue-next' | 'enqueue-end' | 'like' | 'save-song' | 'save-collection' | 'subscribe' | 'open' | 'open-album' | 'open-artist' | 'share' | 'remove-playlist' | 'move-up' | 'move-down' | 'remove-queue' | 'dislike' | 'edit-playlist' | 'delete-playlist' | 'new-playlist' }
   | { type: 'add-to-playlist'; playlistId: string }
+  | { type: 'player'; control: MenuPlayerControl['id'] }
   | { type: 'sort-playlist'; sort: string };
-export type MenuIconName = 'play' | 'shuffle' | 'radio' | 'queue-next' | 'queue-end' | 'heart' | 'heart-remove' | 'heart-fill' | 'bookmark' | 'bookmark-fill' | 'music-list' | 'list-add' | 'plus' | 'disc' | 'person' | 'share' | 'trash' | 'minus' | 'edit' | 'sort' | 'reorder' | 'history' | 'clock' | 'text' | 'bell' | 'bell-off' | 'refresh' | 'dislike';
-export interface MenuItem { id: string; label: string; icon?: MenuIconName; disabled?: boolean; checked?: boolean; action?: MenuAction; children?: MenuItem[]; separator?: boolean }
+export type MenuIconName = 'settings' | 'sign-out' | 'play' | 'shuffle' | 'radio' | 'queue-next' | 'queue-end' | 'heart' | 'heart-remove' | 'heart-fill' | 'bookmark' | 'bookmark-fill' | 'music-list' | 'list-add' | 'plus' | 'disc' | 'person' | 'share' | 'trash' | 'move-up' | 'move-down' | 'minus' | 'edit' | 'sort' | 'reorder' | 'history' | 'clock' | 'text' | 'bell' | 'bell-off' | 'refresh' | 'dislike';
+export interface MenuItem { id: string; label: string; icon?: MenuIconName; disabled?: boolean; checked?: boolean; action?: MenuAction; children?: MenuItem[]; separator?: boolean;
+  /** Cannot be undone: drawn in light red, after a separator. */
+  danger?: boolean }
 export interface MenuFacts { loggedIn: boolean; likedIds: Set<string>; playlists: BrowseCardDto[] }
-export interface MenuRequest { identity?:number; x: number; y: number; target: MenuTarget; origin: MenuOrigin; focus: HTMLElement | null }
+export interface MenuRequest { identity?:number; x: number; y: number;
+  /** Control that opened the menu; the menu hangs from it instead of covering it. Null for a right click. */
+  anchor?: HTMLElement | null;
+  /** What the menu acts on (the control or the row under the right click); it stays marked while the menu is open. */
+  source?: HTMLElement | null;
+  target: MenuTarget; origin: MenuOrigin; focus: HTMLElement | null }
 export const MENU_CONTEXT = Symbol('sideb-menu');
 
 export function songFromHome(item: HomeItemDto): SongDto {

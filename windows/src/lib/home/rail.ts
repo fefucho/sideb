@@ -6,8 +6,8 @@
  * height. Everything here is pure so it can be tested without a DOM.
  */
 export const FEATURED = {
-  /** Leading inset of the rails and headings. */
-  inset: 28,
+  /** Leading inset of the rails and headings: `--page-gutter`. */
+  inset: 32,
   /** Air between the Speed Dial block and the collections block. */
   sectionGap: 30,
   headerHeight: 38,

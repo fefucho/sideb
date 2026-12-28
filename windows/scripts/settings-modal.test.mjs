@@ -46,7 +46,7 @@ if(!process.execArgv.includes('--conditions=browser')){
     assert.equal(new Set(ids).size,9);
     assert.deepEqual(categories.settingsSections,['app','content','account']);
     const section=Object.fromEntries(categories.settingsCategories.map(c=>[c.id,c.section]));
-    assert.deepEqual(section,{general:'app',playback:'app',lyrics:'app',appearance:'app',shortcuts:'app',homeFeed:'content',visualProviders:'content',account:'account',storage:'account'});
+    assert.deepEqual(section,{general:'app',playback:'app',lyrics:'app',appearance:'app',shortcuts:'app',homeFeed:'content',visualProviders:'content',account:'account',storage:'app'});
     for(const language of ['es','en'])for(const c of categories.settingsCategories){
       assert.ok(text(c.titleKey,[],language).length>0&&text(c.subtitleKey,[],language).length>0,`${c.id}/${language}`);
       assert.notEqual(text(c.subtitleKey,[],language),c.subtitleKey);
@@ -57,7 +57,11 @@ if(!process.execArgv.includes('--conditions=browser')){
     assert.deepEqual(categories.matchingCategories('',translate).map(c=>c.id),ids);
     assert.deepEqual(categories.matchingCategories('ATAJOS',translate).map(c=>c.id),['shortcuts'],'case-insensitive title');
     assert.ok(categories.matchingCategories('reproduccion',translate).some(c=>c.id==='playback'),'diacritic-insensitive title');
-    assert.ok(categories.matchingCategories('privacidad',translate).some(c=>c.id==='account'),'subtitle match');
+    assert.ok(categories.matchingCategories('privacidad',translate).some(c=>c.id==='account'),'group match');
+    assert.ok(!categories.matchingCategories('barra',translate).some(c=>c.id==='playback'),'section descriptions are not searched: nothing in Playback explains the match');
+    assert.deepEqual(categories.matchingSettings('lrclib',translate).map(item=>item.id),['lyrics-source-lrclib'],'a lyrics source leads to its own row');
+    assert.deepEqual(categories.highlightParts('Reproducción automática','DUCCION'),['Repro','ducción',' automática'],'highlight ignores case and accents');
+    assert.deepEqual(categories.highlightParts('uno dos tres cuatro cinco','cinco',8),['…cuatro ','cinco','']);
     assert.ok(categories.matchingSettings('normalizar',translate).some(item=>item.id==='normalize-volume'),'row-level search finds setting');
     assert.ok(categories.matchingCategories('normalizar',translate).some(c=>c.id==='playback'),'category search includes matching rows');
     assert.deepEqual(categories.matchingCategories('zzzz',translate),[]);
@@ -69,17 +73,18 @@ if(!process.execArgv.includes('--conditions=browser')){
       assert.equal(dialog.getAttribute('aria-modal'),'true');assert.equal(dialog.getAttribute('aria-label'),'Settings');
       assert.equal(document.activeElement,target.querySelector('.close'),'initial focus lands on the close button');
       const nav=target.querySelector('nav');assert.ok(nav.getAttribute('aria-label'));
-      assert.deepEqual([...nav.querySelectorAll('.section-title')].map(n=>n.textContent),['App','Content','Account']);
-      assert.deepEqual([...nav.querySelectorAll('button.item')].map(n=>n.dataset.category),['general','playback','lyrics','appearance','shortcuts','homeFeed','visualProviders','account','storage']);
+      assert.deepEqual([...nav.querySelectorAll('.section-title')].map(n=>n.textContent),['App','Content'],'a lone «Account» item needs no heading of the same name');
+      assert.deepEqual([...nav.querySelectorAll('[role="group"]')].map(n=>n.getAttribute('aria-label')),['App','Content','Account']);
+      assert.deepEqual([...nav.querySelectorAll('button.item')].map(n=>n.dataset.category),['general','playback','lyrics','appearance','shortcuts','storage','homeFeed','visualProviders','account']);
       assert.ok([...nav.querySelectorAll('button.item')].every(n=>n.querySelector('svg[aria-hidden="true"]')),'monochrome outline icon per item');
       assert.equal(nav.querySelectorAll('[aria-current="page"]').length,1);
       assert.equal(target.querySelector('h2').textContent,'General');
-      for(const [id,title] of [['playback','Playback'],['lyrics','Lyrics'],['appearance','Appearance'],['shortcuts','Keyboard Shortcuts'],['homeFeed','Home Feed'],['visualProviders','Visual Providers'],['account','Account'],['storage','Storage']]){
+      for(const [id,title] of [['playback','Playback'],['lyrics','Lyrics'],['appearance','Appearance'],['shortcuts','Keyboard Shortcuts'],['homeFeed','Home Feed'],['visualProviders','Player videos'],['account','Account'],['storage','Storage']]){
         await open(target,id);assert.equal(target.querySelector('h2').textContent,title);
         assert.equal(nav.querySelector('[aria-current="page"]').dataset.category,id);
         assert.equal(target.querySelector('.content').dataset.category,id);
       }
-      setLanguage('es');await settle();assert.deepEqual([...nav.querySelectorAll('.section-title')].map(n=>n.textContent),['Aplicación','Contenido','Cuenta']);
+      setLanguage('es');await settle();assert.deepEqual([...nav.querySelectorAll('.section-title')].map(n=>n.textContent),['Aplicación','Contenido']);
     });
   });
 
@@ -88,8 +93,10 @@ if(!process.execArgv.includes('--conditions=browser')){
       const input=target.querySelector('input[type="search"]');
       const type=async value=>{input.value=value;input.dispatchEvent(new dom.Event('input',{bubbles:true}));await settle();};
       const items=()=>[...target.querySelectorAll('nav button.item')].map(n=>n.dataset.category);
-      await type('short');assert.deepEqual(items(),['shortcuts']);
-      await type('session');assert.ok(items().includes('account'),'subtitle text is searchable');
+      await type('short');assert.deepEqual(items(),['general','shortcuts'],'the open section stays listed above the results');
+      assert.equal(target.querySelector('nav [aria-current="page"]').dataset.category,'general');assert.equal(target.querySelector('nav [data-category="shortcuts"] mark').textContent,'Short');
+      await type('session');assert.ok(items().includes('account'),'explanations are searchable');
+      assert.equal(target.querySelector('[data-setting-match="privacy"] .match-detail mark').textContent,'session','a match in the explanation is shown');
       await type('loudness');
       assert.ok(items().includes('playback'),'row keyword surfaces parent category');
       const matchBtn=target.querySelector('button.match-item[data-setting-match="normalize-volume"]');
@@ -99,7 +106,7 @@ if(!process.execArgv.includes('--conditions=browser')){
       assert.equal(target.querySelector('[data-setting-id="normalize-volume"]').getAttribute('data-highlighted'),'true','target row is highlighted');
       await click(target.querySelector('.clear'));
       await open(target,'general');
-      await type('qqqq');assert.deepEqual(items(),[]);assert.equal(target.querySelector('nav [role="status"]').textContent,'No results');
+      await type('qqqq');assert.deepEqual(items(),['general']);assert.equal(target.querySelector('nav [role="status"]').textContent,'No results');
       assert.equal(target.querySelector('h2').textContent,'General','selected pane stays visible while filtering');
       await click(target.querySelector('.clear'));assert.equal(input.value,'');assert.equal(items().length,9);assert.equal(document.activeElement,input);
     });
@@ -125,7 +132,7 @@ if(!process.execArgv.includes('--conditions=browser')){
       focusables[0].focus();const backward=key(focusables[0],'Tab',{shiftKey:true});assert.equal(backward.defaultPrevented,true);assert.equal(document.activeElement,focusables.at(-1));
       focusables[1].focus();const middle=key(focusables[1],'Tab');assert.equal(middle.defaultPrevented,false,'inner Tab keeps native order');
       const first=target.querySelector('nav button.item');first.focus();key(first,'ArrowDown');assert.equal(document.activeElement.dataset.category,'playback');
-      key(document.activeElement,'End');assert.equal(document.activeElement.dataset.category,'storage');key(document.activeElement,'Home');assert.equal(document.activeElement.dataset.category,'general');
+      key(document.activeElement,'End');assert.equal(document.activeElement.dataset.category,'account');key(document.activeElement,'Home');assert.equal(document.activeElement.dataset.category,'general');
     });
   });
 
@@ -160,6 +167,10 @@ if(!process.execArgv.includes('--conditions=browser')){
       mode.value='reading';mode.dispatchEvent(new dom.Event('change',{bubbles:true}));await settle();assert.equal(lyricsPreferences.current().mode,'reading');
       const source=target.querySelector('#lyrics-source-picker');source.value='lrclib';source.dispatchEvent(new dom.Event('change',{bubbles:true}));await settle();assert.equal(lyricsPreferences.current().defaultSource,'lrclib');
       const motion=target.querySelector('#lyrics-word-motion-toggle');await click(motion);assert.equal(lyricsPreferences.current().wordMotion,false);
+      assert.equal(target.querySelector('#lyrics-boidu-toggle'),null,'Boidu has a single switch: its row in the source list');
+      const resetLyrics=()=>[...target.querySelectorAll('.row')].find(r=>r.querySelector('.title').textContent==='Reset lyrics appearance').querySelector('button');
+      await click(resetLyrics());assert.deepEqual([lyricsPreferences.current().mode,lyricsPreferences.current().wordMotion,lyricsPreferences.current().defaultSource],['karaoke',true,'lrclib'],'resetting the appearance keeps the chosen source');
+      assert.equal(resetLyrics().disabled,true,'nothing left to reset');
       await open(target,'appearance');
       const toggle=target.querySelector('#animated-artwork-toggle');assert.equal(toggle.getAttribute('aria-checked'),'true');
       await click(toggle);assert.equal(toggle.getAttribute('aria-checked'),'false');
@@ -190,24 +201,30 @@ if(!process.execArgv.includes('--conditions=browser')){
       assert.equal(target.querySelector('.content').dataset.category,'homeFeed');
       const kind=[...target.querySelectorAll('[aria-pressed]')];assert.deepEqual(kind.map(b=>b.getAttribute('aria-pressed')),['true','false']);
       await click(kind[1]);assert.deepEqual(kinds,['playlists']);
-      const first=target.querySelector('.line');
+      const first=target.querySelector('.sort-row');
       const name=first.querySelector('.name').textContent;
       const down=first.querySelector('button[aria-label^="Move"][aria-label$="down"]');await click(down);
       assert.equal(changes.at(-1).albumSources[1].source,props.settings.albumSources[0].source,'moving down swaps the first two sources');
       const sw=first.querySelector('[role="switch"]');assert.equal(sw.getAttribute('aria-checked'),String(props.settings.albumSources[0].enabled));
       await click(sw);assert.equal(changes.at(-1).albumSources[0].enabled,!props.settings.albumSources[0].enabled);
       assert.equal(first.querySelector('[role="switch"]').getAttribute('aria-labelledby'),first.querySelector('.name').id);assert.ok(name.length>0);
-      assert.equal(first.querySelector('.handle').getAttribute('draggable'),'true');
+      assert.equal(first.getAttribute('draggable'),'true');
+      key(first.querySelector('.handle'),'ArrowDown');await settle();assert.equal(changes.at(-1).albumSources[1].source,props.settings.albumSources[0].source,'the handle moves its row with the keyboard');
       await click(target.querySelector('[role="alert"] + button, .note-row button'));assert.equal(retried,1);
-      const before=changes.length;
-      const buttons=[...target.querySelectorAll('.actions button')];
-      await click(buttons.find(b=>b.textContent.includes('Restore sources')));assert.deepEqual(changes.at(-1).albumSources,defaults().albumSources);
-      await click(buttons.find(b=>b.textContent.includes('Show all')));assert.deepEqual(changes.at(-1).hiddenCategoryKeys,[]);
-      await click(buttons.find(b=>b.textContent.includes('YouTube order')));assert.equal(changes.at(-1).categoryOrderMode,'youtube');
-      await click(buttons.find(b=>b.textContent.includes('Side B order')));assert.equal(changes.at(-1).categoryOrderMode,'sideB');
-      assert.equal(changes.length,before+4);
-      assert.ok(target.querySelector('input[type="search"][aria-label="Search categories"]'),'category filter appears above 8 categories');
-      assert.ok(target.querySelector('footer, .footer'),'footer carries the order description');
+      const resetSources=[...target.querySelectorAll('.row')].find(r=>r.querySelector('.title').textContent==='Reset sources').querySelector('button');
+      assert.equal(resetSources.disabled,true,'reset is off while the sources are the original ones');assert.equal(target.querySelector('#home-show-all').disabled,true,'nothing is hidden');
+      const order=target.querySelector('#home-order-picker');assert.equal(order.value,'sideB');assert.deepEqual([...order.options].map(o=>o.value),['sideB','youtube','custom']);
+      order.value='youtube';order.dispatchEvent(new dom.Event('change',{bubbles:true}));await settle();assert.equal(changes.at(-1).categoryOrderMode,'youtube');
+      order.value='custom';order.dispatchEvent(new dom.Event('change',{bubbles:true}));await settle();assert.equal(changes.at(-1).categoryOrderMode,'custom');assert.deepEqual(changes.at(-1).categoryOrder,cats.map(c=>c.key));
+      assert.ok(target.querySelector('input[type="search"][aria-label="Search shelves"]'),'category filter appears above 8 categories');
+    });
+    const moved={...defaults(),albumSources:[...defaults().albumSources].reverse(),hiddenCategoryKeys:['c1'],categoryOrderMode:'youtube',categoryOrder:['c3','c0']};
+    await withSettings({...props,settings:moved},async target=>{
+      await open(target,'homeFeed');
+      await click([...target.querySelectorAll('.row')].find(r=>r.querySelector('.title').textContent==='Reset sources').querySelector('button'));assert.deepEqual(changes.at(-1).albumSources,defaults().albumSources);
+      await click(target.querySelector('#home-show-all'));assert.deepEqual(changes.at(-1).hiddenCategoryKeys,[]);
+      const order=target.querySelector('#home-order-picker');order.value='custom';order.dispatchEvent(new dom.Event('change',{bubbles:true}));await settle();
+      assert.deepEqual(changes.at(-1).categoryOrder,['c3','c0'],'going back to the custom order recovers it');
     });
   });
 
@@ -217,8 +234,8 @@ if(!process.execArgv.includes('--conditions=browser')){
     const settings={...defaults(),hiddenCategoryKeys:['c1']};
     await withSettings(baseProps({categories:cats,settings,onChange:s=>changes.push(s)}),async target=>{
       await open(target,'homeFeed');
-      assert.equal(target.querySelector('input[type="search"][aria-label="Search categories"]'),null,'few categories need no filter');
-      const rows=()=>[...target.querySelectorAll('.line.category')];
+      assert.equal(target.querySelector('input[type="search"][aria-label="Search shelves"]'),null,'few categories need no filter');
+      const rows=()=>[...target.querySelectorAll('.shelf .sort-row')];
       assert.equal(rows().length,3,'virtualized list renders its rows');
       const switches=rows().map(r=>r.querySelector('[role="switch"]'));
       assert.deepEqual(switches.map(s=>s.getAttribute('aria-checked')),['true','false','true']);
@@ -242,7 +259,8 @@ if(!process.execArgv.includes('--conditions=browser')){
       const check=[...target.querySelectorAll('button')].find(b=>b.textContent.includes('Check for Updates'));await click(check);assert.deepEqual(calls,[['check',true]]);
       await open(target,'account');assert.match(target.textContent,/Demo/);assert.match(target.textContent,/@demo/);assert.match(target.textContent,/d@example\.test/);
       await click([...target.querySelectorAll('button')].find(b=>b.textContent.trim()==='Sign Out'));assert.equal(calls.at(-1),'logout');
-      assert.match(target.textContent,/DPAPI/);
+      assert.match(target.textContent,/session stays on this PC, protected by Windows/);
+      for(const service of ['Genius','Apple Music','Spotify','GitHub'])assert.ok(target.querySelector('.services').textContent.includes(service),service+' is disclosed');
     },context);
     state.auth={state:'guest',name:null,email:null,thumbnail:null,message:null};
     await withSettings(baseProps(),async target=>{
@@ -253,7 +271,7 @@ if(!process.execArgv.includes('--conditions=browser')){
     await withSettings(baseProps(),async target=>{assert.match(target.textContent,/Network down/);},context);
     await withSettings(baseProps(),async target=>{
       assert.doesNotMatch(target.textContent,/Installed:/,'no updater, no update group');
-      await open(target,'account');assert.doesNotMatch(target.textContent,/Sign In|Sign Out/);assert.match(target.textContent,/DPAPI/);
+      await open(target,'account');assert.doesNotMatch(target.textContent,/Sign In|Sign Out/);assert.match(target.textContent,/protected by Windows/);
     });
   });
 
@@ -266,15 +284,37 @@ if(!process.execArgv.includes('--conditions=browser')){
     });
   });
 
-  test('imported section components render inside their own groups and an empty one leaves no card',async()=>{
+  test('General keeps its loose options in one card and Settings hosts the shared rows',async()=>{
     await withSettings(baseProps(),async target=>{
-      await open(target,'general');assert.ok(target.querySelector('.slot #search-show-videos'),'search videos section is hosted');
-      assert.ok([...target.querySelectorAll('h3')].some(h=>h.textContent==='Search'),'group heading comes from Settings');
-      await open(target,'playback');assert.ok(target.querySelector('.slot #sidebar-bottom-content'),'sidebar lyrics section is hosted');
-      assert.ok([...target.querySelectorAll('h3')].some(h=>h.textContent==='Sidebar Player'),'sidebar lyrics heading is supplied by Settings');
-      await open(target,'visualProviders');assert.ok(target.querySelector('.slot .provider'),'visual providers section is hosted');
+      await open(target,'general');const card=target.querySelector('.rows');
+      assert.ok(card.querySelector('#search-show-videos')&&card.querySelector('#play-on-start-toggle')&&card.querySelector('[data-setting-id="language"]'),'language, resume and videos share the first card');
+      await open(target,'playback');assert.ok(target.querySelector('#sidebar-bottom-content'));
+      assert.ok([...target.querySelectorAll('h3')].some(h=>h.textContent==='Sidebar Player'),'sidebar player heading is supplied by Settings');
+      await open(target,'appearance');assert.doesNotMatch(target.querySelector('.content').textContent,/MB|cache/i,'clearing caches lives only in Storage');
+      await open(target,'visualProviders');assert.ok(target.querySelector('.provider'),'player videos section is hosted');
       assert.equal(target.querySelector('.provider [role="switch"]'),null,'nothing installed in the synthetic environment');
     });
+  });
+
+  test('player videos: clear status, a quiet note about the song and uninstall only after confirming',async()=>{
+    const calls=[];const w=globalThis.window;const previous=[w.__TAURI_INTERNALS__,w.__TAURI_EVENT_PLUGIN_INTERNALS__];
+    let state={installed:true,bundledAvailable:true,provider:{id:'p',name:'Spotify Canvas',version:'0.2.0',webLogin:true},enabled:true,hasCredential:true,authBlocked:false,revision:1,statusKey:'visualProvider.status.unresolved',identitySalt:null};
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener(){}};
+    w.__TAURI_INTERNALS__={transformCallback:()=>0,invoke:async cmd=>{calls.push(cmd);if(!/visual_provider/.test(cmd))return null;if(/uninstall/.test(cmd))state={...state,installed:false,provider:null,enabled:false,hasCredential:false,revision:2};return state;}};
+    const uninstalls=()=>calls.filter(cmd=>/uninstall/.test(cmd)).length;
+    try{
+      await withSettings(baseProps(),async target=>{
+        await open(target,'visualProviders');await settle();
+        assert.equal(target.querySelector('.provider .status').textContent,'On');assert.match(target.querySelector('.provider').textContent,/couldn't find a video for this song/);
+        assert.equal(target.querySelector('.advanced-body').hidden,true,'token and folder stay folded');
+        await click(target.querySelector('#visual-provider-uninstall'));
+        const dialog=target.querySelector('[role="alertdialog"]');assert.ok(dialog);assert.equal(dialog.closest('.panel'),null,'the dialog covers the whole window');assert.match(dialog.textContent,/token is deleted/);
+        assert.equal(document.activeElement.textContent.trim(),'Cancel');assert.equal(uninstalls(),0);
+        await click(document.activeElement);assert.equal(target.querySelector('[role="alertdialog"]'),null);assert.equal(uninstalls(),0,'cancelling keeps it installed');
+        await click(target.querySelector('#visual-provider-uninstall'));await click([...target.querySelectorAll('[role="alertdialog"] button')].at(-1));await settle();
+        assert.equal(uninstalls(),1);assert.equal(target.querySelector('[role="alertdialog"]'),null);assert.match(target.querySelector('.provider').textContent,/Not installed/);
+      });
+    }finally{await new Promise(r=>setTimeout(r,20));[w.__TAURI_INTERNALS__,w.__TAURI_EVENT_PLUGIN_INTERNALS__]=previous;}
   });
 
   test('lyrics sources: Tauri receives the canonical lyrics_providers string and an empty string to reset',async()=>{
@@ -283,14 +323,14 @@ if(!process.execArgv.includes('--conditions=browser')){
     w.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{calls.push([cmd,args]);if(cmd==='get_lyrics_sources_config')throw new Error('unavailable');return null;},transformCallback:()=>0};
     try{
       await withSettings(baseProps(),async target=>{
-        await open(target,'visualProviders');
+        await open(target,'lyrics');
         await click(target.querySelector('[aria-label="Move LRCLIB up"]'));
         assert.deepEqual(calls.at(-1),['set_lyrics_sources_config',{providers:'unison,lyricsplus,lrcred,lrclib,boidu,youtube,netease,qq,kugou',preferWords:true}]);
-        await click(target.querySelector('.source[data-source="boidu"] [role="switch"]'));
+        await click(target.querySelector('[data-sort-id="boidu"] [role="switch"]'));
         assert.equal(calls.at(-1)[1].providers,'unison,lyricsplus,lrcred,lrclib,-boidu,youtube,netease,qq,kugou');
         await click(target.querySelector('#lyrics-prefer-words'));
         assert.deepEqual(calls.at(-1)[1],{providers:null,preferWords:false},'prefer-words leaves the order alone');
-        await click([...target.querySelectorAll('button')].find(b=>b.textContent.trim()==='Reset order'));
+        await click([...target.querySelectorAll('.row')].find(r=>r.querySelector('.title').textContent==='Reset sources').querySelector('button'));
         assert.deepEqual(calls.at(-1)[1],{providers:'',preferWords:false});
       });
     }finally{await new Promise(r=>setTimeout(r,20));[w.__TAURI_INTERNALS__,w.__TAURI_EVENT_PLUGIN_INTERNALS__]=previous;}
@@ -298,26 +338,26 @@ if(!process.execArgv.includes('--conditions=browser')){
 
   test('lyrics sources: ranked list, reorder by buttons and keyboard, toggles, warning and reset without Tauri',async()=>{
     await withSettings(baseProps(),async target=>{
-      await open(target,'visualProviders');
-      assert.ok([...target.querySelectorAll('h3')].some(h=>h.textContent==='Lyrics sources'),'lyrics sources group is hosted next to visual providers');
-      const ids=()=>[...target.querySelectorAll('.source')].map(n=>n.dataset.source);
-      const ranks=()=>[...target.querySelectorAll('.source .rank')].map(n=>n.textContent);
+      await open(target,'lyrics');
+      assert.ok([...target.querySelectorAll('h3')].some(h=>h.textContent==='Lyrics sources'),'lyrics sources live in Lyrics');
+      const ids=()=>[...target.querySelectorAll('.sources .sort-row')].map(n=>n.dataset.sortId);
+      const ranks=()=>[...target.querySelectorAll('.sources .rank')].map(n=>n.textContent);
       assert.deepEqual(ids(),['unison','lyricsplus','lrcred','boidu','lrclib','youtube','netease','qq','kugou']);
       assert.deepEqual(ranks(),['1','2','3','4','5','6','7','8','9']);
       assert.match(target.textContent,/Word sync/);assert.match(target.textContent,/Line sync/);
-      assert.match(target.textContent,/Free open catalogue with broad synced lyrics coverage\./);
-      const reset=()=>[...target.querySelectorAll('button')].find(b=>b.textContent.trim()==='Reset order');
+      assert.match(target.textContent,/Free and open, with a huge number of lyrics\./);
+      const reset=()=>[...target.querySelectorAll('.row')].find(r=>r.querySelector('.title').textContent==='Reset sources').querySelector('button');
       assert.equal(reset().disabled,true,'reset is idle until the order is customized');
       const preferWords=target.querySelector('#lyrics-prefer-words');assert.equal(preferWords.getAttribute('aria-checked'),'true');
       await click(preferWords);assert.equal(preferWords.getAttribute('aria-checked'),'false');assert.equal(reset().disabled,true,'prefer-words alone does not customize the order');
       await click(target.querySelector('[aria-label="Move LRCLIB up"]'));
       assert.deepEqual(ids().slice(3,5),['lrclib','boidu']);assert.equal(reset().disabled,false);
-      const row=target.querySelector('.source[data-source="kugou"]');row.focus();key(row,'ArrowUp');await settle();
-      assert.deepEqual(ids().slice(-2),['kugou','qq'],'ArrowUp moves the focused row');
+      const handle=()=>target.querySelector('[data-sort-id="kugou"] .handle');handle().focus();key(handle(),'ArrowUp');await settle();
+      assert.deepEqual(ids().slice(-2),['kugou','qq'],'ArrowUp moves the focused row');assert.equal(document.activeElement,handle(),'focus follows the row');
       assert.equal(target.querySelector('[aria-label="Move Unison up"]').disabled,true);
-      await click(target.querySelector('.source[data-source="unison"] [role="switch"]'));
+      await click(target.querySelector('[data-sort-id="unison"] [role="switch"]'));
       assert.deepEqual(ranks().slice(0,2),['—','1'],'disabled sources lose their rank');
-      for(const node of target.querySelectorAll('.source [role="switch"][aria-checked="true"]')) await click(node);
+      for(const node of target.querySelectorAll('.sources [role="switch"][aria-checked="true"]')) await click(node);
       assert.match(target.textContent,/Enable at least one source to fetch lyrics\./);
       await click(reset());
       assert.deepEqual(ids(),['unison','lyricsplus','lrcred','boidu','lrclib','youtube','netease','qq','kugou']);

@@ -6,8 +6,9 @@
  import {searchPreferences} from '$lib/search/searchPreferences';
  import {categoryTitleKey} from '$lib/search/categories';
  import {isLocalEntry,localKeyOf,quickPresentation} from '$lib/search/quickPresentation';
- import SearchSongRow from './SearchSongRow.svelte';
- import MediaCard from '../common/MediaCard.svelte';
+ import SearchRow from './SearchRow.svelte';
+ import MenuIcon from '../menu/MenuIcon.svelte';
+ import SidebarIcon from '../sidebar/SidebarIcon.svelte';
  interface Props {preview:SearchPreviewData;variant?:'spotlight'|'dropdown';onSelectCard:(card:BrowseCardDto)=>void;onPlaySong:(song:SongDto)=>void;onQuery?:(query:string)=>void;onRemoveSuggestion?:(token:string)=>void;
   /** Recents kept by Side B (opened artists/albums/playlists and played songs), already shaped as suggestion entries. */
   local?:SearchSuggestionEntryDto[];canUndoRecents?:boolean;onRemoveLocal?:(key:string)=>void;onClearRecents?:()=>void;onUndoRecents?:()=>void}
@@ -31,45 +32,36 @@
  <section class="group" class:top={section.style==='top'} aria-label={section.title??undefined}>
   {#if section.title}<header><h4>{section.title}</h4>{#if section.style==='recents'}{#if canUndoRecents}<button type="button" class="action" onclick={()=>onUndoRecents?.()}>{$t('common.undo')}</button>{:else if local.length}<button type="button" class="action" title={$t('search.recents.clear')} onclick={()=>onClearRecents?.()}>{$t('search.quick.clear')}</button>{/if}{/if}</header>{/if}
   {#each section.entries as entry,index (`${entry.id}:${index}`)}
-   <div class="qrow" class:media={Boolean(entry.song||entry.card)}>
-   {#if entry.song}<SearchSongRow spotlight song={entry.song} onPlay={onPlaySong} onOpenArtist={id=>open('artist',id)} onOpenAlbum={id=>open('album',id)}/>
-   {:else if entry.card}<MediaCard card={entry.card} layout="compact" onOpen={()=>onSelectCard(entry.card!)} onOpenArtist={id=>open('artist',id)} onOpenAlbum={id=>open('album',id)}/>
-   {:else}<button type="button" class="query-suggestion" data-search-primary onclick={()=>onQuery?.(queryText(entry))}><span aria-hidden="true">{entry.kind==='history'?'◷':'⌕'}</span><span>{#if entry.runs.length}{#each entry.runs as run}{#if run.bold}<strong>{run.text}</strong>{:else}{run.text}{/if}{/each}{:else}{entry.query}{/if}</span></button>{/if}
-   {#if removable(entry)}<button type="button" class="remove" aria-label={$t(isLocalEntry(entry)?'search.recents.remove':'search.provider.remove_history')} onclick={()=>remove(entry)}>×</button>{/if}
-   </div>
+   {@const removeLabel=$t(isLocalEntry(entry)?'search.recents.remove':'search.provider.remove_history')}
+   {@const onRemove=removable(entry)?()=>remove(entry):undefined}
+   {#if entry.song||entry.card}<SearchRow density={section.style==='top'?'top':'quick'} videoBadge={section.title!==$t(categoryTitleKey.videos)} song={entry.song} card={entry.card} onPlay={onPlaySong} onOpen={onSelectCard} onOpenArtist={id=>open('artist',id)} onOpenAlbum={id=>open('album',id)} {onRemove} {removeLabel}/>
+   {:else}<div class="query"><button type="button" class="query-suggestion" data-search-primary onclick={()=>onQuery?.(queryText(entry))}><span class="query-icon">{#if entry.kind==='history'||section.style==='recents'}<MenuIcon name="clock"/>{:else}<SidebarIcon name="search"/>{/if}</span><span class="query-text">{#if entry.runs.length}{#each entry.runs as run}{#if run.bold}<strong>{run.text}</strong>{:else}{run.text}{/if}{/each}{:else}{entry.query}{/if}</span></button>
+    {#if onRemove}<button type="button" class="remove" aria-label={removeLabel} title={removeLabel} onclick={onRemove}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>{/if}</div>{/if}
   {/each}
  </section>
 {/each}
 </div>
 {#if !preview.isLoading&&!preview.error&&settled&&text&&!presentation.entries.length}<div class="state">{$t('search.empty.quick')}</div>{/if}
 <style>
- .quick{display:flex;flex-direction:column;gap:6px}
+ .quick{display:flex;flex-direction:column;gap:10px}
  .group{display:flex;flex-direction:column}
- .group header{display:flex;align-items:center;justify-content:space-between;padding:6px 10px 3px}
- .group h4{margin:0;color:#aaa;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
- .action{border:0;background:transparent;color:var(--sideb-accent,#d9696f);font:inherit;font-size:11px;cursor:pointer;padding:2px 4px}
- .action:hover{text-decoration:underline}
- .action:focus-visible,.remove:focus-visible,.query-suggestion:focus-visible{outline:2px solid var(--sideb-highlight);outline-offset:-2px}
- .qrow{position:relative}
- .query-suggestion{display:flex;align-items:center;gap:10px;min-height:32px;width:100%;padding:4px 10px;border:0;border-radius:8px;color:inherit;background:transparent;text-align:left;font:inherit;font-size:13px;cursor:pointer}
- .query-suggestion:hover{background:#ffffff0c}
- .query-suggestion span:first-child{width:22px;text-align:center;color:#aaa;font-size:12px}
- .query-suggestion span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- /* The remove cross only shows on hover or focus so rows stay clean. */
- .remove{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:#bbb;font-size:15px;line-height:1;cursor:pointer;opacity:0}
- .media .remove{right:40px}
- .qrow:hover .remove,.qrow:focus-within .remove{opacity:1}
- .remove:hover{background:#ffffff18;color:#fff}
- /* Quick-search density: 32 px artwork and 40 px rows (the results page keeps 44/58). */
- .quick :global(.song-row){min-height:40px;padding:4px 8px}
- .quick :global(.song-row .play){width:32px;height:32px}
- .quick :global(.song-row .credits){margin-top:1px}
- .quick :global(.media-card.compact){height:44px}
- .quick :global(.media-card.compact .art){width:32px;height:32px}
- .quick :global(.media-card.compact .compact-menu){top:8px}
- /* The best result keeps the full-size row on a soft surface. */
- .top .qrow{border-radius:10px;background:#ffffff0f}
- .top :global(.song-row){min-height:58px;padding:7px 10px}.top :global(.song-row .play){width:44px;height:44px}
- .top :global(.media-card.compact){height:56px}.top :global(.media-card.compact .art){width:44px;height:44px}
- .state{display:flex;flex-direction:column;gap:8px;padding:18px 10px;color:#bbb;font-size:13px;}
+ .group header{display:flex;align-items:center;justify-content:space-between;min-height:28px;padding-inline:8px}
+ .group h4{margin:0;color:#b6b6bf;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+ .action{min-height:24px;margin-inline-end:-6px;padding:2px 6px;border:0;border-radius:6px;background:transparent;color:var(--sideb-highlight);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+ .action:hover{background:#ffffff14}
+ .action:focus-visible,.remove:focus-visible{outline:2px solid var(--sideb-highlight);outline-offset:-2px}
+ /* Text searches use the same columns as the media rows: 32 px icon, 10 px gap (BUS-07). */
+ .query{position:relative;border-radius:8px}
+ .query:hover{background:#ffffff0d}
+ .query:has(.query-suggestion:focus-visible){background:#ffffff1f;outline:2px solid transparent}
+ .query-suggestion{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;height:40px;padding:0 8px;border:0;border-radius:8px;outline:none;color:inherit;background:transparent;text-align:left;font:inherit;font-size:14px;cursor:pointer}
+ .query:has(.remove) .query-suggestion{padding-right:46px}
+ .query-icon{display:grid;place-items:center;flex:none;width:32px;color:#aaa}.query-icon :global(svg){width:16px;height:16px}
+ .query-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .remove{position:absolute;right:8px;top:6px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:#d4d4da;cursor:pointer;opacity:0}
+ .remove svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+ .query:hover .remove,.query:focus-within .remove{opacity:1}
+ .remove:hover{background:#ffffff1f;color:#fff}
+ .state{padding:18px 8px;color:#bbb;font-size:13px}
+ @media(hover:none){.remove{opacity:1}}
 </style>

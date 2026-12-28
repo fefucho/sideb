@@ -2,12 +2,16 @@
  import {onMount,tick,untrack,type Snippet} from 'svelte';
  import {recommendedOffsets,recommendedRange} from '$lib/player/recommended-viewport';
  import HorizontalNavigation from '../common/HorizontalNavigation.svelte';
- interface Props {items:T[];size:(item:T)=>number;axis:'x'|'y';gap?:number;contextKey:string;initialOffset?:number;onOffset?:(offset:number)=>void;children:Snippet<[T,number]>;label:string;arrowCenter?:string}
- let {items,size,axis,gap=0,contextKey,initialOffset=0,onOffset,children,label,arrowCenter='50%'}:Props=$props();
+ import type {RailControls} from '$lib/horizontal/rail';
+ import {overlayScrollbar} from '$lib/scroll/overlayScrollbar';
+ interface Props {items:T[];size:(item:T)=>number;axis:'x'|'y';gap?:number;contextKey:string;initialOffset?:number;onOffset?:(offset:number)=>void;children:Snippet<[T,number]>;label:string;arrowCenter?:string;
+  /** Title line that draws the ‹ › of a horizontal row. */ rail?:RailControls;
+  /** Page margin a horizontal row paints over, so the hover background can stick out of the covers' edge. */ bleed?:string;
+  /** Free space after the last item, the height of the bottom fade. */ tail?:number}
+ let {items,size,axis,gap=0,contextKey,initialOffset=0,onOffset,children,label,arrowCenter='50%',rail,bleed,tail=0}:Props=$props();
  const owner=$props.id();let root=$state<HTMLDivElement>();let mounted=$state(false),position=$state(0),extent=$state(600),focused=$state<string|null>(null),menu=$state<string|null>(null);
- const inset=$derived(axis==='x'?2:0);
- const offsets=$derived(recommendedOffsets(items,size,gap,inset));
- const total=$derived(Math.max(0,(offsets.at(-1)??0)-(items.length?gap:0)+inset));
+ const offsets=$derived(recommendedOffsets(items,size,gap));
+ const total=$derived(Math.max(0,(offsets.at(-1)??0)-(items.length?gap:0)));
  const range=$derived(recommendedRange(offsets,position,extent));
  const itemIndices=$derived(new Map(items.map((item,index)=>[item.key,index])));
  const visible=$derived.by(()=>{const indices=new Set<number>();for(let index=range.start;index<range.end;index++)indices.add(index);for(const key of [focused,menu]){const index=key===null?undefined:itemIndices.get(key);if(index!==undefined)indices.add(index);}return [...indices].sort((a,b)=>a-b);});
@@ -62,12 +66,12 @@
   }
  }
 </script>
-<HorizontalNavigation enabled={axis==='x'} fill {label} stride={items.length?size(items[0])+gap:undefined} revision={contextKey} center={arrowCenter}>
+<HorizontalNavigation enabled={axis==='x'} fill {label} {rail} {bleed} stride={items.length?size(items[0])+gap:undefined} revision={contextKey} center={arrowCenter}>
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="recommended-viewport" data-horizontal-scroll={axis==='x'?true:undefined} class:horizontal={axis==='x'} bind:this={root} role="group" aria-label={label} data-rec-axis={axis} data-mounted-count={visible.length} onfocusin={event=>focused=entry(event.target)} onfocusout={focusOut} onclick={rememberMenu} oncontextmenu={rememberMenu} onkeydown={keydown}>
- <div class="virtual-content" style:width={axis==='x'?`${total}px`:'100%'} style:height={axis==='y'?`${total}px`:'100%'}>
+<div class="recommended-viewport" data-horizontal-scroll={axis==='x'?true:undefined} class:horizontal={axis==='x'} bind:this={root} use:overlayScrollbar={{enabled:axis==='y'}} style:--tail={axis==='y'&&tail?`${tail}px`:undefined} class:fades={axis==='y'&&tail>0} role="group" aria-label={label} data-rec-axis={axis} data-mounted-count={visible.length} onfocusin={event=>focused=entry(event.target)} onfocusout={focusOut} onclick={rememberMenu} oncontextmenu={rememberMenu} onkeydown={keydown}>
+ <div class="virtual-content" style:width={axis==='x'?`${total}px`:'100%'} style:height={axis==='y'?`${total+tail}px`:'100%'}>
   {#each visible as index (items[index].key)}<div class="recommended-entry" data-rec-owner={owner} data-rec-entry={items[index].key} style:width={axis==='x'?`${size(items[index])}px`:'100%'} style:height={axis==='y'?`${size(items[index])}px`:'100%'} style:transform={axis==='x'?`translateX(${offsets[index]}px)`:`translateY(${offsets[index]}px)`}>{@render children(items[index],index)}</div>{/each}
  </div>
 </div>
 </HorizontalNavigation>
-<style>.recommended-viewport{position:relative;width:100%;height:100%;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}.horizontal{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;scrollbar-width:none}.horizontal::-webkit-scrollbar{display:none}.virtual-content{position:relative;min-width:0}.recommended-entry{position:absolute;inset:0 auto auto 0;box-sizing:border-box;min-width:0}.horizontal{box-sizing:border-box;padding-inline:44px}</style>
+<style>.recommended-viewport{position:relative;width:100%;height:100%;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none;}.horizontal{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;}.virtual-content{position:relative;min-width:0}.recommended-entry{position:absolute;inset:0 auto auto 0;box-sizing:border-box;min-width:0}.fades{mask-image:linear-gradient(to bottom,#000 calc(100% - var(--tail)),transparent)}@media(forced-colors:active){.fades{mask-image:none}}</style>

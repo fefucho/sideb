@@ -22,6 +22,10 @@
     {:else if name === 'share'}<path d="M8 10V2.5m-3 3 3-3 3 3M3 8.5v5h10v-5" />
     {:else if name === 'trash'}<path d="M2.8 4.5h10.4M6 4.5V2.7h4v1.8m-5.8 0 .6 9h6.4l.6-9M6.5 7v4.2m3-4.2v4.2" />
     {:else if name === 'minus'}<circle cx="8" cy="8" r="6" /><path d="M5 8h6" />
+    {:else if name === 'move-up'}<path d="M8 13V3.5m-4 4 4-4 4 4" />
+    {:else if name === 'move-down'}<path d="M8 3v9.5m-4-4 4 4 4-4" />
+    {:else if name === 'settings'}<g transform="scale(.667)" stroke-width="2.1"><path d="m9.5 3-.6 2.3-2 .9-2.1-.6-2.3 3.8 1.6 1.7v2l-1.6 1.7 2.3 3.8 2.1-.6 2 .9.6 2.1h5l.6-2.1 2-.9 2.1.6 2.3-3.8-1.6-1.7v-2l1.6-1.7-2.3-3.8-2.1.6-2-.9-.6-2.3Z" /><circle cx="12" cy="12" r="3" /></g>
+    {:else if name === 'sign-out'}<path d="M9.5 2.8H3.5v10.4h6M6.8 8h7m-2.5-2.5L13.8 8l-2.5 2.5" />
     {:else if name === 'edit'}<path d="m3 11.5-.5 2 2-.5 8-8-1.5-1.5-8 8Zm7.3-6.8 1.5 1.5" />
     {:else if name === 'sort'}<path d="M3 4h10M3 8h7M3 12h4m3-6 3 3 3-3m-3 3V2" />
     {:else if name === 'reorder'}<path d="M3 4h10M3 8h10M3 12h10" />

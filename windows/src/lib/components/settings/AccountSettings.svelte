@@ -20,6 +20,15 @@
     return label.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('');
   });
 
+  /** What the code really contacts besides YouTube Music: lyrics.rs, genius.rs, animated_artwork, spotify-canvas/jam and the updater. */
+  const services = $derived([
+    { name: $t('windows.settings.privacy.lyrics'), detail: $t('windows.settings.privacy.lyrics.detail') },
+    { name: $t('windows.settings.privacy.genius'), detail: $t('windows.settings.privacy.genius.detail') },
+    { name: $t('windows.settings.privacy.artwork'), detail: $t('windows.settings.privacy.artwork.detail') },
+    { name: $t('windows.settings.privacy.spotify'), detail: $t('windows.settings.privacy.spotify.detail') },
+    { name: $t('windows.settings.privacy.github'), detail: $t('windows.settings.privacy.github.detail') },
+  ]);
+
   async function toggleHistory(enabled: boolean) {
     if (historyPending) return;
     historyPending = true;
@@ -72,15 +81,18 @@
     </SettingsGroup>
   {/if}
 
-  <SettingsGroup title={$t('windows.settings.group.privacy')} footer={$t('windows.settings.privacyFooter')}>
+  <SettingsGroup settingId="privacy" title={$t('windows.settings.group.privacy')} footer={$t('windows.settings.privacy.session')}>
     <SettingsRow settingId="enable-history" title={$t('windows.settings.enableHistory')} subtitle={$t('windows.settings.enableHistory.hint')}>
       {#snippet children({ labelId, hintId })}
         <SettingsSwitch id="enable-history-toggle" labelledby={labelId} describedby={hintId} checked={$appPreferences.enableHistory} disabled={historyPending} onChange={enabled => void toggleHistory(enabled)} />
       {/snippet}
     </SettingsRow>
-    <SettingsRow settingId="session-storage" title={$t('windows.settings.sessionStorage')}>
-      {#snippet children()}<span class="pill">{$t('windows.settings.sessionStorageValue')}</span>{/snippet}
-    </SettingsRow>
+  </SettingsGroup>
+
+  <SettingsGroup settingId="external-services" title={$t('windows.settings.privacy.servicesTitle')} intro={$t('windows.settings.privacy.services')}>
+    <dl class="services">
+      {#each services as service (service.name)}<div><dt>{service.name}</dt><dd>{service.detail}</dd></div>{/each}
+    </dl>
   </SettingsGroup>
 </div>
 <style>
@@ -108,7 +120,7 @@
   .name-line { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .who strong { font-size:15px; font-weight:600; line-height:20px; color:#f5f5f8; letter-spacing:-0.01em; }
   .who span { font-size:12.5px; line-height:17px; color:rgb(255 255 255 / 56%); }
-  .who small { font-size:11.5px; line-height:16px; color:rgb(255 255 255 / 48%); }
+  .who small { font-size:12px; line-height:16px; color:rgb(255 255 255 / 56%); }
   .who .error { color:#ffb9c0; }
   .badge {
     padding:2px 8px;
@@ -123,13 +135,8 @@
     border:1px solid rgb(127 227 162 / 28%);
     color:#9be7b6;
   }
-  .pill {
-    padding:4px 10px;
-    border-radius:999px;
-    background:rgb(255 255 255 / 6%);
-    border:1px solid rgb(255 255 255 / 9%);
-    font-size:11.5px;
-    font-weight:500;
-    color:rgb(255 255 255 / 74%);
-  }
+  .services { display:flex; flex-direction:column; gap:8px; margin:0; }
+  .services > div { display:grid; grid-template-columns:180px minmax(0, 1fr); gap:16px; font-size:12.5px; line-height:18px; }
+  dt { color:#f4f4f7; font-weight:500; }
+  dd { margin:0; color:rgb(255 255 255 / 62%); }
 </style>

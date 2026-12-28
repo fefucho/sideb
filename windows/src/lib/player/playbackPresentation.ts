@@ -73,18 +73,21 @@ export function interactiveSurfaces(mode: PlaybackMode): { bar: boolean; sidebar
 // MARK: - Geometry
 
 export const SIDEBAR = {
+  /** Default width, and the one of wide windows. The chosen width is an appearance preference (LAT-10). */
   idealWidth: 380,
-  minWidth: 350,
-  maxWidth: 420,
+  wideWidth: 420,
+  wideWindow: 1600,
+  minWidth: 340,
+  maxWidth: 520,
   /** Docked to the right edge and up to the top of the window (FIX-369): no outer separation. */
   inset: 0,
   /** Strip at the top of the docked panel that the native window buttons (138x32) and the drag region keep. */
   captionHeight: 32,
   padding: 20,
   headerHeight: 58,
-  /** Smallest page width that justifies reserving room instead of overlaying. */
+  /** Smallest useful page: under it the navigation folds to icons and the panel gives width (LAT-01). */
   minContent: 480,
-  bar: { button: 44, margin: 20, gap: 16, maxWidth: 820 },
+  bar: { button: 44, margin: 20, bottom: 35, gap: 16, maxWidth: 820, narrowContent: 780 },
 } as const;
 
 const finite = (value: number, fallback = 0) => (Number.isFinite(value) ? value : fallback);
@@ -93,16 +96,30 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export const sidebarWidth = (requested: number = SIDEBAR.idealWidth): number =>
   clamp(finite(requested, SIDEBAR.idealWidth), SIDEBAR.minWidth, SIDEBAR.maxWidth);
 
-/** Panel width plus the outer separation on both sides (none since the panel is docked, FIX-369). */
-export const sidebarReserve = (width: number = SIDEBAR.idealWidth): number => sidebarWidth(width) + SIDEBAR.inset * 2;
+/** Width without a stored choice: follows the window. */
+export const defaultSidebarWidth = (windowWidth: number): number =>
+  finite(windowWidth) >= SIDEBAR.wideWindow ? SIDEBAR.wideWidth : SIDEBAR.idealWidth;
 
 /**
- * Width taken from the page. When the page would fall below the useful minimum the panel
- * overlays instead: tables and navigation are neither squeezed nor expelled.
+ * Width on screen. The stored choice is never rewritten: it only gives way while the window cannot keep
+ * `minContent` for the page next to the navigation folded to icons.
  */
-export function contentReserve(input: { windowWidth: number; leftReserve: number; presented: boolean; width?: number }): number {
-  const reserve = sidebarReserve(input.width);
-  return input.presented && finite(input.windowWidth) - finite(input.leftReserve) - reserve >= SIDEBAR.minContent ? reserve : 0;
+export function effectiveSidebarWidth(input: { windowWidth: number; iconsReserve: number; preferred: number | null }): number {
+  const wanted = sidebarWidth(input.preferred ?? defaultSidebarWidth(input.windowWidth));
+  return Math.round(Math.max(SIDEBAR.minWidth, Math.min(wanted, finite(input.windowWidth) - finite(input.iconsReserve) - SIDEBAR.minContent)));
+}
+
+/** Room taken from the page: always the whole panel, which never covers it (LAT-01). */
+export function contentReserve(input: { presented: boolean; width?: number }): number {
+  return input.presented ? sidebarWidth(input.width) : 0;
+}
+
+/**
+ * Whether an expanded navigation column must fold to icons for now: the panel would leave the page under
+ * `minContent`. Derived, so it is undone by itself. The fullscreen player keeps the column as the user left it (FIX-426).
+ */
+export function needsCompactNavigation(input: { mode: PlaybackMode; windowWidth: number; expandedReserve: number; width: number }): boolean {
+  return input.mode === 'sidebar' && finite(input.windowWidth) - finite(input.expandedReserve) - finite(input.width) < SIDEBAR.minContent;
 }
 
 /** Height of the panel contents: window minus the caption strip the window buttons keep at its top. */
@@ -110,11 +127,16 @@ export const panelHeight = (windowHeight: number, titlebarHeight: number): numbe
   Math.max(0, finite(windowHeight) - finite(titlebarHeight) - SIDEBAR.inset * 2);
 
 // Footer/up-next geometry is shared with the side player contents (W4) and has a single definition.
-export { showsUpcoming, sidebarFooterHeight as footerHeight, progressToTransportSpacing } from './sidebarLayout';
+export { sidebarFooterHeight as footerHeight, sidebarControls, nowPlayingLayout } from './sidebarLayout';
 
-/** Bottom bar width: symmetric room on both sides keeps it centered while the outer trigger fits at the right. */
-export const barWidth = (contentWidth: number): number =>
-  Math.max(0, Math.min(SIDEBAR.bar.maxWidth, finite(contentWidth) - 2 * (SIDEBAR.bar.margin + SIDEBAR.bar.button + SIDEBAR.bar.gap)));
+/**
+ * Bottom bar width: symmetric room on both sides keeps it centered while the outer trigger fits at the right.
+ * In narrow content only the trigger's side is reserved and the bar takes the rest (BAR-01).
+ */
+export const barWidth = (contentWidth: number): number => {
+  const { margin, button, gap, maxWidth, narrowContent } = SIDEBAR.bar, side = margin + button + gap, content = finite(contentWidth);
+  return Math.max(0, Math.min(maxWidth, content - side - (content < narrowContent ? margin : side)));
+};
 
 // MARK: - One shared transition progress (0 = bar, 1 = panel)
 
@@ -177,6 +199,23 @@ export function panelSurface(progress: number, reduced: boolean): SurfaceStyle {
   const p = clamp(finite(progress), 0, 1);
   if (reduced) return { opacity: p, x: 0, y: 0, scale: 1 };
   return { opacity: smooth(phase(p, 0.1, 0.7)), x: 32 * (1 - p), y: 0, scale: 1 };
+}
+
+/** Fluid motion, opening: the bar is drawn to its trigger, at its right, and leaves the place in the first stretch. */
+export function fluidBarSurface(progress: number): SurfaceStyle {
+  const p = clamp(finite(progress), 0, 1);
+  return { opacity: 1 - smooth(phase(p, 0, 0.4)), x: 48 * p, y: 0, scale: 1 - 0.05 * p };
+}
+
+/**
+ * Fluid motion, opening: the panel grows out of the round trigger until it fills its place, and closing it goes back in.
+ * Clip of the panel at `progress`; `none` once open, so nothing is left cutting its shadow.
+ */
+export function panelReveal(progress: number, width: number, height: number): string {
+  const p = clamp(finite(progress), 0, 1), left = 1 - p, { button, margin, bottom } = SIDEBAR.bar;
+  if (p === 1) return 'none';
+  const sides = [height - bottom - button, margin, bottom, width - margin - button];
+  return `inset(${sides.map(side => `${Math.max(0, side * left).toFixed(1)}px`).join(' ')} round ${(button / 2 * Math.min(1, left * 2)).toFixed(1)}px)`;
 }
 
 export const surfaceTransform = (style: SurfaceStyle): string =>

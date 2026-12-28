@@ -56,7 +56,7 @@ const measure=()=>evaluate(`(()=>{
    return {viewport:innerWidth,
      track:box(track),row:box(row),cardWidths:[...new Set(cards.map(c=>Math.round(box(c).w*10)/10))],cardCount:cards.length,firstCard:box(first),
      cells:[...track.querySelectorAll('article.media-card.mosaic')].length,
-     heads:[...document.querySelectorAll('.collections .panel-head,.mosaic h2')].map(box),viewAll:!!document.querySelector('.collections .panel-head button'),
+     heads:[...document.querySelectorAll('.collections .section-heading,.mosaic h2')].map(box),viewAll:!!document.querySelector('.collections .section-heading .more'),
      trailing:getComputedStyle(home).getPropertyValue('--featured-trailing').trim(),
      rowPad:[getComputedStyle(row).paddingLeft,getComputedStyle(row).paddingRight],trackPad:[getComputedStyle(track).paddingLeft,getComputedStyle(track).paddingRight],
      rowHost:{leading:host(row).classList.contains('leading'),trailing:host(row).classList.contains('trailing')},
@@ -67,11 +67,11 @@ const measure=()=>evaluate(`(()=>{
  for(const width of [700,1000,1600]){
    await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await settle();
    const m=await measure();evidence.push({width,...m});
-   // The mosaic is a 488px band; the row is whole cards of equal width between the 28px insets (24px gaps).
+   // The mosaic is a 488px band; the row is whole cards of equal width between the 32px insets (24px gaps).
    assert.equal(m.track.h,488,width+': mosaic band');assert.ok(m.cells>0,width+': mosaic cells');
    assert.equal(m.cardWidths.length,1,width+': one card width '+m.cardWidths.join());assert.ok(m.cardWidths[0]>=200&&m.cardWidths[0]<=320.1,width+': card width '+m.cardWidths[0]);
    assert.ok(m.firstCard.h>m.firstCard.w,width+': tall panel card');
-   assert.equal(m.rowPad[0],'28px');assert.equal(m.trackPad[0],'28px');assert.equal(m.rowPad[1],'28px');assert.equal(m.trackPad[1],'28px');
+   assert.equal(m.rowPad[0],'32px');assert.equal(m.trackPad[0],'32px');assert.equal(m.rowPad[1],'32px');assert.equal(m.trackPad[1],'32px');
    assert.equal(m.viewAll,true,width+': Ver todo stays in the collections header');
    assert.equal(m.pageOverflow,false);
    assert.deepEqual([m.rowHost.leading,m.rowHost.trailing],[false,true]);
@@ -80,7 +80,7 @@ const measure=()=>evaluate(`(()=>{
  }
  // Paging by arrow moves the row and shows the leading arrow/fade.
  await send('Emulation.setDeviceMetricsOverride',{width:1000,height:900,deviceScaleFactor:1,mobile:false});await settle();
- const point=await evaluate(`(()=>{const a=document.querySelector('.collection-row').closest('.horizontal-navigation').querySelector('[data-horizontal-arrow=next]');a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+ const point=await evaluate(`(()=>{const a=document.querySelector('.collections .section-heading').querySelector('[data-horizontal-arrow=next]');a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});await settle(700);
  const paged=await measure();assert.ok(paged.rowScroll>0,'one arrow click moves the row, got '+paged.rowScroll);
  assert.equal(paged.rowHost.leading,true);
@@ -89,12 +89,12 @@ const measure=()=>evaluate(`(()=>{
  await send('Input.dispatchMouseEvent',{type:'mouseWheel',x:300,y:await evaluate(`(()=>{const r=document.querySelector('.collection-row').getBoundingClientRect();return r.y+r.height/2})()`),deltaX:0,deltaY:120});await settle(500);
  const afterWheel=await evaluate('({page:document.querySelector(".content-column").scrollTop,row:document.querySelector(".collection-row").scrollLeft})');
  assert.ok(afterWheel.page>before,'vertical wheel reaches the page');assert.equal(afterWheel.row,paged.rowScroll,'and leaves the row alone');
- // The playback sidebar removes the right inset of the mosaic and the row; closing it brings the 28px back.
+ // The playback sidebar removes the right inset of the mosaic and the row; closing it brings the 32px back.
  await evaluate('document.querySelector(".content-column").scrollTop=0');
  await evaluate('lab.sidebar(true)');await settle();
- const open=await measure();assert.equal(open.rowPad[1],'0px');assert.equal(open.trackPad[1],'0px');assert.equal(open.rowPad[0],'28px');
+ const open=await measure();assert.equal(open.rowPad[1],'0px');assert.equal(open.trackPad[1],'0px');assert.equal(open.rowPad[0],'32px');
  await evaluate('lab.sidebar(false)');await settle();
- const closed=await measure();assert.equal(closed.rowPad[1],'28px');assert.equal(closed.trackPad[1],'28px');
+ const closed=await measure();assert.equal(closed.rowPad[1],'32px');assert.equal(closed.trackPad[1],'32px');
  // Covered Home keeps its anchor when it comes back (display:none resets scrollers).
  await evaluate('document.querySelector(".home").style.display="none"');await evaluate('lab.active(false)');await settle();
  await evaluate('document.querySelector(".home").style.display="";lab.active(true)');await settle(600);

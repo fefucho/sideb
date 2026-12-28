@@ -45,17 +45,17 @@
     </SettingsRow>
   </SettingsGroup>
 
-  <SettingsGroup title={$t('queue.settings.title')} footer={$t('queue.selection.hint')}>
-    <SettingsRow settingId="queue-selection" title={$t('queue.selection.label')}>
-      {#snippet children({ labelId })}
-        <SettingsSelect id="queue-recommendation-selection" labelledby={labelId} value={$queuePreferences}
+  <SettingsGroup title={$t('queue.settings.title')}>
+    <SettingsRow settingId="queue-selection" title={$t('queue.selection.label')} subtitle={$t('queue.selection.hint')}>
+      {#snippet children({ labelId, hintId })}
+        <SettingsSelect id="queue-recommendation-selection" labelledby={labelId} describedby={hintId} value={$queuePreferences}
           options={[{ value: 'advance', label: $t('queue.selection.advance') }, { value: 'play-only', label: $t('queue.selection.playOnly') }]}
           onChange={value => queuePreferences.setSelection(value)} />
       {/snippet}
     </SettingsRow>
   </SettingsGroup>
 
-  <SettingsGroup title={$t('windows.settings.audio')} footer={onExponentialVolume ? $t('windows.settings.exponentialVolumeHint') : undefined}>
+  <SettingsGroup title={$t('windows.settings.audio')}>
     <SettingsRow settingId="normalize-volume" title={$t('windows.settings.normalizeVolume')} subtitle={$t('windows.settings.normalizeVolume.hint')}>
       {#snippet children({ labelId, hintId })}
         <SettingsSwitch id="normalize-volume-toggle" labelledby={labelId} describedby={hintId} checked={$appPreferences.normalizeVolume} disabled={pendingKey === 'normalizeVolume'}
@@ -63,19 +63,18 @@
       {/snippet}
     </SettingsRow>
     {#if onExponentialVolume}
-      <SettingsRow settingId="exponential-volume" title={$t('windows.settings.exponentialVolume')}>
-        {#snippet children({ labelId })}
-          <SettingsSwitch id="exponential-volume-toggle" labelledby={labelId} checked={exponentialVolume} disabled={volumeModePending} onChange={enabled => onExponentialVolume?.(enabled)} />
+      <SettingsRow settingId="exponential-volume" title={$t('windows.settings.exponentialVolume')} subtitle={$t('windows.settings.exponentialVolumeHint')}>
+        {#snippet children({ labelId, hintId })}
+          <SettingsSwitch id="exponential-volume-toggle" labelledby={labelId} describedby={hintId} checked={exponentialVolume} disabled={volumeModePending} onChange={enabled => onExponentialVolume?.(enabled)} />
         {/snippet}
       </SettingsRow>
     {/if}
   </SettingsGroup>
 
   <SettingsGroup title={$t('settings.sidebarBottomContent.cardTitle')}>
-    <div class="slot" data-flush><SidebarLyricsSettings /></div>
+    <SidebarLyricsSettings />
   </SettingsGroup>
 </div>
 <style>
   .stack { display:flex; flex-direction:column; gap:22px; min-width:0; }
-  .slot > :global(.row) { padding:13px 16px; }
 </style>

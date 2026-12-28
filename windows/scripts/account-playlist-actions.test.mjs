@@ -117,3 +117,26 @@ test('playlist mutations send occurrence identity, guard repeat submission and s
   await assert.rejects(failure.editPlaylistDetails('VLp', { name: 'Changed', description: '', privacy: 'PRIVATE' }), /network down/);
   assert.equal(data.actionError, 'network down'); assert.equal(data.pendingIds.size, 0);
 });
+
+test('adding several songs keeps going after a failure and returns only the ones left out', async () => {
+  const calls = [], progress = [];
+  const account = new AccountController(async (command, args) => {
+    calls.push(command);
+    if (command === 'add_to_playlist' && args.videoId === 'b') throw new Error('no');
+    return command === 'add_to_playlist' ? undefined : { items: [], continuation: null };
+  }, () => {});
+  account.reset(true);
+  const failed = await account.addSongsToPlaylist('PLx', [song('a'), song('b'), song('c')], done => progress.push(done));
+  assert.deepEqual(failed.map(item => item.videoId), ['b']);
+  assert.deepEqual(progress, [1, 2, 3]);
+  assert.equal(calls.filter(command => command === 'add_to_playlist').length, 3);
+  assert.equal(calls.filter(command => command !== 'add_to_playlist').length, 1, 'the library is refreshed once');
+});
+
+test('adding several songs stops when the account changes', async () => {
+  let account, calls = 0;
+  account = new AccountController(async () => { calls++; account.reset(true); }, () => {});
+  account.reset(true);
+  await assert.rejects(account.addSongsToPlaylist('PLx', [song('a'), song('b')]), /sesión cambió/);
+  assert.equal(calls, 1);
+});

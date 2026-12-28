@@ -19,11 +19,11 @@ test('empty provider sections never render and keep their order',()=>{
 test('shelf window mounts only visible cards plus overscan and preserves the full scroll extent',()=>{
  for(const count of [1,5,120,5000]) for(const [left,viewport] of [[0,1000],[2400,1000],[1e9,1000],[0,320],[777,1400]]) {
   const window=shelf.artistShelfWindow(count,left,viewport);
-  const full=INSET*2+count*S-16;
+  const full=INSET*2+count*S-shelf.ARTIST_CARD_GAP;
   assert.equal(window.width,full);
   assert.ok(window.start>=0&&window.end<=count&&window.start<=window.end);
   const rendered=window.end-window.start;
-  if(rendered)assert.equal(window.before+rendered*S-16+window.after+INSET*2,full,'spacers + rendered cards equal the unvirtualized width');
+  if(rendered)assert.equal(window.before+rendered*S-shelf.ARTIST_CARD_GAP+window.after+INSET*2,full,'spacers + rendered cards equal the unvirtualized width');
   assert.ok(rendered<=Math.ceil(viewport/S)+2*OVER+2,`mounted ${rendered} cards for viewport ${viewport}`);
   const maximum=Math.max(0,full-viewport),offset=Math.min(left,maximum);
   const firstVisible=Math.max(0,Math.floor((offset-INSET)/S)),lastVisible=Math.min(count-1,Math.floor((offset+viewport-INSET)/S));
@@ -38,7 +38,7 @@ test('RTL shelves use logical offsets (negative scrollLeft)',()=>{
 });
 
 test('shelf height is one fixed value so recycled rows never remeasure',()=>{
- assert.equal(shelf.artistShelfHeight(),30+14+shelf.ARTIST_CARD_HEIGHT+8+32);
+ assert.equal(shelf.artistShelfHeight(),shelf.ARTIST_HEADING_HEIGHT+4+shelf.ARTIST_CARD_HEIGHT+20);
 });
 
 function gestureHarness() {

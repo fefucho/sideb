@@ -1,7 +1,8 @@
 import type { AlbumDetailDto, ArtistDetailDto, BrowseCardDto } from '../types';
 
 export type CatalogRpc = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
-export type CatalogTarget = { id: string; params: string | null; title: string };
+export type CatalogTarget = { id: string; params: string | null; title: string; /** Set when the grid belongs to an artist page: its name heads the catalog. */ artist?: CatalogArtist | null };
+export interface CatalogArtist { id: string; name: string }
 export interface CatalogData {
   album: AlbumDetailDto | null;
   albumId: string | null;
@@ -122,12 +123,12 @@ export class CatalogController {
     }
   }
 
-  async openGrid(id: string, params: string | null, title: string): Promise<void> {
+  async openGrid(id: string, params: string | null, title: string, artist: CatalogArtist | null = null): Promise<void> {
     const browseId = id.trim();
     if (!browseId) return;
     this.cancelPending();
     const request = this.startRequest();
-    this.value = { ...this.value, items: [], target: { id: browseId, params, title }, loading: true, error: null };
+    this.value = { ...this.value, items: [], target: { id: browseId, params, title, artist }, loading: true, error: null };
     this.emit();
     try {
       const items = await this.rpc<BrowseCardDto[]>('get_browse_grid', { browseId, params });

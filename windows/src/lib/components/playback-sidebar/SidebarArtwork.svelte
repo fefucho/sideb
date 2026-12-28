@@ -17,7 +17,7 @@
    *   bottom of an immersive video). Pass `<SidebarTrackMetadata …/>`. The slot is interactive; a feed stacked
    *   above the hero must let pointer events through where this slot sits.
    * - `onPortraitChange(portrait)`: fires when the cover becomes/stops being portrait, so the owner can hide
-   *   "Up next" and recompute `sidebarFooterHeight(…, isPortrait)`.
+   *   "Up next" and recompute `nowPlayingLayout`.
    */
   import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
   import { t } from '$lib/i18n';
@@ -44,11 +44,15 @@
     active?: boolean;
     palette?: SidebarPalette;
     metadata?: Snippet;
+    /** Room at the bottom for «A continuación» and the resting recommendations sheet (`nowPlayingLayout`). */
+    reserve?: number;
+    /** Resting top edge of the sheet; defaults to the bottom of the area. */
+    sheetTop?: number;
     onPortraitChange?: (portrait: boolean) => void;
     /** Palette sampled from the ready portrait video frame (null when none/unreadable): drives the immersive panel surface. */
     onVideoPalette?: (palette: SidebarPalette | null) => void;
   }
-  let { session, playback, scrollOffset = 0, presented = true, active = true, palette, metadata, onPortraitChange, onVideoPalette }: Props = $props();
+  let { session, playback, scrollOffset = 0, presented = true, active = true, palette, metadata, reserve = 0, sheetTop, onPortraitChange, onVideoPalette }: Props = $props();
 
   let width = $state(0), height = $state(0);
   let reducedMotion = $state(false), reducedTransparency = $state(false);
@@ -60,11 +64,11 @@
   let ready = $state<(VideoSize & { key: string }) | null>(null);
   const readySize = $derived(ready && ready.key === geometryKey ? ready : null);
   const presentation = $derived(sidebarArtworkPresentation(readySize, reducedMotion));
-  const geometry = $derived(sidebarArtworkGeometry(width, height, presentation.tall));
+  const geometry = $derived(sidebarArtworkGeometry(width, height, presentation.tall, reserve));
   const scroll = $derived(heroScroll(scrollOffset, height));
   // The recommendations sheet rises over this hero (macOS: metadata fixed *behind* the feed, FIX-282). Once its top edge
   // passes the metadata's bottom the block is hidden by the sheet, so it must not keep receiving clicks or focus.
-  const metadataCovered = $derived(sidebarFeedTop(height, scrollOffset) < geometry.metadataTop + 68);
+  const metadataCovered = $derived(sidebarFeedTop(sheetTop ?? height, scrollOffset) < geometry.metadataTop + 68);
   // Jam marker: overlays the top edge of the cover (no free room above it), so it never moves or resizes the artwork.
   const jamUi = useJamUi();
   const jamState = jamUi?.state ?? readable(emptyJamState());

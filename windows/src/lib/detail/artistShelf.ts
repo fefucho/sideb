@@ -7,14 +7,16 @@ export type ArtistShelfDescriptor = ArtistCarouselDto;
 export const ARTIST_ALBUMS_BROWSE_PARAMS = 'ggMIegYIARoCAQI%3D';
 export const ARTIST_SINGLES_BROWSE_PARAMS = 'ggMIegYIAhoCAQI%3D';
 
-/** Geometry shared by the profile viewport and its tests; mirrors the Mac shelf (fixed card cell, 16 pt gap, 32 pt inset). */
-export const ARTIST_CARD_WIDTH = 144;
-export const ARTIST_CARD_GAP = 16;
+/** Geometry shared by the profile viewport and its tests: `--shelf-card-width`, `--shelf-gap` and `--page-gutter` as numbers (ART-05). */
+export const ARTIST_CARD_WIDTH = 176;
+export const ARTIST_CARD_GAP = 18;
 export const ARTIST_CARD_STRIDE = ARTIST_CARD_WIDTH + ARTIST_CARD_GAP;
 export const ARTIST_SHELF_INSET = 32;
 /** Tallest MediaCard cell: square artwork + two title lines + one credit line (measured in Chromium). */
-export const ARTIST_CARD_HEIGHT = 216;
-const HEADING_HEIGHT = 30, HEADING_GAP = 14, SHELF_SPACING = 32, SCROLLBAR_ROOM = 8;
+export const ARTIST_CARD_HEIGHT = 248;
+/** `--section-heading-height`, the gap below it and the air before the next shelf. */
+export const ARTIST_HEADING_HEIGHT = 44;
+const HEADING_GAP = 4, SHELF_SPACING = 20;
 /** Cards kept mounted beyond each horizontal edge. */
 export const ARTIST_CARD_OVERSCAN = 2;
 
@@ -76,7 +78,7 @@ export const artistShelves = (
       }
       return section;
     });
-export const artistShelfHeight = (): number => HEADING_HEIGHT + HEADING_GAP + ARTIST_CARD_HEIGHT + SCROLLBAR_ROOM + SHELF_SPACING;
+export const artistShelfHeight = (): number => ARTIST_HEADING_HEIGHT + HEADING_GAP + ARTIST_CARD_HEIGHT + SHELF_SPACING;
 /** Identity for restoring a shelf offset: title + position survives data refreshes of the same artist. */
 export const artistShelfKey = (section: ArtistCarouselDto, index: number): string => `${index}:${section.title}:${section.moreBrowseId ?? ''}:${section.moreParams ?? ''}`;
 

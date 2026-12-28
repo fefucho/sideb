@@ -13,6 +13,7 @@ mod playback_runtime;
 mod seek_state;
 mod artwork_runtime;
 mod volume;
+mod window_state;
 mod queue;
 mod commands {
     pub(crate) mod animated_artwork;
@@ -746,6 +747,8 @@ fn retry_init_core(
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            // La ventana nace oculta: acomodarla y mostrarla va antes que cualquier otro paso.
+            window_state::restore(app.handle());
             #[cfg(target_os = "windows")]
             {
                 // Si SIDEB_MPV_DIR está definido en el entorno, se agrega a PATH para desarrollo local.
@@ -975,6 +978,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             artwork_runtime::on_window_event(window, event);
+            window_state::on_window_event(window, event);
             if window.label() == "main"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
             {

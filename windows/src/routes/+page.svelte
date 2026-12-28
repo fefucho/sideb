@@ -32,20 +32,29 @@
   import RetainedPage from "$lib/components/shell/RetainedPage.svelte";
   import { NavigationHistory } from "$lib/navigation/history";
   import { WindowController } from "$lib/window/controller";
-  import { MENU_CONTEXT, songFromHome, songFromQueue, type MenuService, type MenuOrigin, type MenuTarget } from "$lib/menu/types";
+  import { MENU_CONTEXT, songFromHome, songFromQueue, type MenuService, type MenuMove, type MenuOrigin, type MenuPlayerControl, type MenuTarget } from "$lib/menu/types";
   import type { MenuAction, MenuRequest } from '$lib/menu/types';
   import { menuItems } from '$lib/menu/policy';
   import { MenuExecutor } from '$lib/menu/executor';
   import ContextMenu from '$lib/components/menu/ContextMenu.svelte';
   import PlaylistEditorDialog from '$lib/components/detail/PlaylistEditorDialog.svelte';
   import PlaylistDeleteDialog from '$lib/components/detail/PlaylistDeleteDialog.svelte';
+  import PlaylistCreatorDialog from '$lib/components/detail/PlaylistCreatorDialog.svelte';
+  import DescriptionModal from '$lib/components/detail/DescriptionModal.svelte';
+  import type { PlaylistDetails } from '$lib/detail/playlistDraft';
   import UpdateModal from '$lib/components/update/UpdateModal.svelte';
   import { UpdaterController } from '$lib/updater/controller';
   import { updaterPreferences } from '$lib/updater/preferences';
   import { appPreferences } from '$lib/settings/appPreferences';
   import { appearance } from '$lib/appearance/preferences';
+  import { fluidMotionActive } from "$lib/motion/fluidMotion";
+  import { captureShell } from "$lib/motion/navigation";
   import TopNavigation from '$lib/components/shell/TopNavigation.svelte';
+  import TopVeil from '$lib/components/shell/TopVeil.svelte';
   import { deriveNavigationPresentation } from '$lib/navigation/presentation';
+  import GlassTuner from '$lib/components/settings/GlassTuner.svelte';
+  import { liquidGlass, liquidGlassActive } from '$lib/glass/liquidGlass';
+  import { glassTunerOpen } from '$lib/glass/tuning';
   import { SETTINGS_HOST_CONTEXT, type SettingsHost } from '$lib/components/settings/settingsCategories';
   import { CatalogController, emptyCatalogData, type CatalogData } from "$lib/catalog/controller";
   import { defaults, decodeSettings as decodeHomeSettings, accountSettingsKey, missingHomeSources, type CollectionKind, type HomeSettings } from "$lib/home/settings";
@@ -74,7 +83,7 @@
   import PlaybackSidebar from '$lib/components/playback-sidebar/PlaybackSidebar.svelte';
   import { Tween } from 'svelte/motion';
   import { initialPresentation, setFullscreen, toggleSidebar as toggleSidebarState, closeSidebar, selectSidebarPanel, fullscreenPanelFor,
-    contentReserve, sidebarReserve, dampedEase, syncProgress, type SidebarPanel } from '$lib/player/playbackPresentation';
+    contentReserve, effectiveSidebarWidth, needsCompactNavigation, dampedEase, syncProgress, type SidebarPanel } from '$lib/player/playbackPresentation';
 import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -124,12 +133,19 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     return () => media.removeEventListener('change', sync);
   });
   const sidebarMounted = $derived(presentation.mode === 'sidebar' || (presentation.mode === 'bar' && presentationProgress.current > 0.001));
-  const navPresentation = $derived(deriveNavigationPresentation({ collapseMode: $appearance.sidebarCollapseMode, collapsed: sidebarCollapsed, fullscreen: isFullscreenOpen }));
-  /** Real width taken on the left: hidden 0, floating adds its 6 px insets (265/72), otherwise 253/60. */
-  const navLeftReserve = $derived(navPresentation.sidebar === 'hidden' ? 0 : (navPresentation.sidebar === 'icons' ? 60 : 253) + ($appearance.sidebarStyle === 'floating' ? 12 : 0));
-  const playbackReserve = $derived(contentReserve({ windowWidth: viewportWidth, leftReserve: navLeftReserve, presented: sidebarOpen }));
-  /** Right edge of the top navigation: left of the playback sidebar when it is open (also when it overlays a narrow window), else left of the 138px window buttons. */
-  const topnavRight = $derived(sidebarOpen ? Math.max(playbackReserve, sidebarReserve()) + 28 : 154);
+  /** The interface scale is a root zoom: layout decisions use the CSS width it leaves. */
+  const windowWidth = $derived(viewportWidth / $appearance.interfaceScale);
+  const navInset = $derived($appearance.sidebarStyle === 'floating' ? 12 : 0);
+  /** Playback panel width while its edge is being dragged; the preference is written on release. */
+  let draggedPlaybackWidth = $state<number | null>(null);
+  const playbackWidth = $derived(effectiveSidebarWidth({ windowWidth, iconsReserve: 60 + navInset, preferred: draggedPlaybackWidth ?? $appearance.playbackSidebarWidth }));
+  const navCompact = $derived(needsCompactNavigation({ mode: presentation.mode, windowWidth, expandedReserve: 253 + navInset, width: playbackWidth }));
+  const navPresentation = $derived(deriveNavigationPresentation({ collapseMode: $appearance.sidebarCollapseMode, collapsed: sidebarCollapsed, fullscreen: isFullscreenOpen, compact: navCompact }));
+  const playbackReserve = $derived(contentReserve({ presented: sidebarOpen, width: playbackWidth }));
+  /** Fluid motion: the page gives its room once the panel growing over it covers it, so no empty strip shows. */
+  const pageReserve = $derived(sidebarOpen && $fluidMotionActive && presentationProgress.current < .95 ? 0 : playbackReserve);
+  /** And it stays in sight behind the fullscreen player until that one has finished growing. */
+  let fullscreenGrowing = $state(false);
   let playbackDock = $state<ReturnType<typeof PlaybackDock>>();
   let gestureProgress=$state(idleGesture());
   let gestureInput:ReturnType<typeof installNavigationGestures>|null=null;
@@ -178,12 +194,30 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   $effect(() => { if (spotlightOpen && navPresentation.showTopNav !== spotlightAnchored) dismissSearchPreview(); });
   /** Focus moves to the reopen control before the column leaves the tab order, and back to the sidebar toggle on reopen. */
   async function toggleNavSidebar() {
+    // Folded only to make room for the panel (LAT-01): expanding gives that room back and never rewrites the preference.
+    if (navCompact && !sidebarCollapsed) { presentation = closeSidebar(presentation); return; }
     const collapsing = !sidebarCollapsed;
     appearance.setSidebarCollapsed(collapsing);
     await tick();
     const target = collapsing && $appearance.sidebarCollapseMode === 'hidden' ? '[data-topnav-reopen]' : !collapsing ? '.sidebar-host .toolbar-button' : null;
     if (target) document.querySelector<HTMLElement>(target)?.focus();
   }
+  // The capsules need 56 px more above the page: one that had barely moved would leave its title under them (NAV-01).
+  $effect(() => { if (navPresentation.showTopNav) untrack(() => void tick().then(() => {
+    const scroller = contentScrollElement();
+    if (scroller && scroller.scrollTop < 110) scroller.scrollTop = 0;
+  })); });
+  /** Fluid motion of the shell: where everything was, and once the new layout is in place, the trip from there. */
+  let frame = $state<HTMLDivElement>();
+  let playShell: (() => void) | undefined;
+  $effect.pre(() => { navPresentation.sidebar; playbackReserve; untrack(() => {
+    playShell = frame && $fluidMotionActive && draggedPlaybackWidth === null ? captureShell(frame) : undefined;
+  }); });
+  $effect(() => { navPresentation.sidebar; playbackReserve; playShell?.(); playShell = undefined; });
+  let homeSettingsOpen = $state(false);
+  /** Configuración lives in Inicio; the account menu reaches it from any page. */
+  $effect(() => { if ($glassTunerOpen) homeSettingsOpen = false; });
+  async function openSettings() { glassTunerOpen.set(false); handleSwitchNav('home'); await tick(); homeSettingsOpen = true; }
   const searchPreview = new SearchPreviewController((command, args) => invoke(command, args), data => { previewData = data; });
 
   let catalogData = $state(emptyCatalogData());
@@ -216,7 +250,9 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   let newPlaylistSong = $state<SongDto | null>(null);
   let creatingPlaylist = $state(false);
   let playlistCreationRevision = $state(0);
-  let createdPlaylistForSong: string | null = null;
+  let createdPlaylist: { id: string; details: PlaylistDetails } | null = null;
+  let readingDescription = $state<{ title: string; description: string } | null>(null);
+  const openDescription = (title: string, description: string) => { readingDescription = { title, description }; };
   let menuNotice = $state<string | null>(null);
   let queueFocusEntryId = $state<string | null>(null);
   let nextMenuIdentity=0;
@@ -229,6 +265,8 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       const keyboard = event instanceof KeyboardEvent || (event instanceof MouseEvent && event.detail === 0 && event.button !== 2);
       menuRequest = { identity:++nextMenuIdentity, x: keyboard ? rect?.left ?? 20 : (event as MouseEvent).clientX,
         y: keyboard ? rect?.bottom ?? 60 : (event as MouseEvent).clientY, target,
+        // Buttons and the keyboard hang the menu from their control; only a right click opens it at the pointer.
+        anchor: event.type === 'contextmenu' && !keyboard ? null : anchor, source: anchor,
         focus: document.activeElement instanceof HTMLElement ? document.activeElement : anchor,
         origin: { view: activeView, currentId: activeView === 'album_detail' ? lastAlbumBrowseId : activeView === 'artist_detail' ? lastArtistBrowseId : lastPlaylistId,
           currentQueueEntryId: playbackState.queue.currentIndex == null ? null : playbackState.queue.items[playbackState.queue.currentIndex]?.entryId,
@@ -424,7 +462,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       navigationHistory.clear(); updateHistoryAvailability();
       ++navigationRevision; ++collectionPlayRevision;
       menuRequest = null; editingPlaylist = null; deletingPlaylist = null; newPlaylistSong = null; creatingPlaylist = false; ++playlistCreationRevision;
-      createdPlaylistForSong = null; shellError = null; menuNotice = null;
+      createdPlaylist = null; readingDescription = null; shellError = null; menuNotice = null;
       activeView = primaryNav === "explore" ? "explore" : primaryNav === "home" ? "feed" : primaryNav === "search" ? "search_results" : primaryNav === "history" ? "history" : primaryNav === "likes" ? "playlist_detail" : "library";
       if (wasExploring) void explore.navigate(previousExploreRoute);
       if (backendStatus?.ready) { loadHomePage(); void account.initialize(); }
@@ -684,13 +722,13 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     activeView = "artist_detail"; scrollContentToTop();
     await catalog.openArtist(id);
   }
-  async function openCatalog(id: string, params: string | null, title: string, remember = true) {
+  async function openCatalog(id: string, params: string | null, title: string, remember = true, artist: { id: string; name: string } | null = null) {
     if (!id.trim()) return;
     setPlayerFullscreen(false);
     if (remember && activeView === 'catalog' && catalogTarget?.id === id && catalogTarget.params === params) return;
     if (remember) pushNavigation();
     activeView = "catalog"; scrollContentToTop();
-    await catalog.openGrid(id, params, title);
+    await catalog.openGrid(id, params, title, artist);
   }
 
   async function goBackFromDetail() {
@@ -715,7 +753,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     if (activeView === 'playlist_detail' && lastPlaylistId && !accountData.playlist && !accountData.playlistError) void account.openPlaylist(lastPlaylistId);
     if (activeView === "album_detail" && !selectedAlbum && lastAlbumBrowseId && !albumError) void openAlbumDetail(lastAlbumBrowseId, undefined, false);
     if (activeView === "artist_detail" && !selectedArtist && lastArtistBrowseId && !artistError) void openArtistDetail(lastArtistBrowseId, false);
-    if (activeView === "catalog" && !catalogItems.length && catalogTarget && !catalogError) void openCatalog(catalogTarget.id, catalogTarget.params, catalogTarget.title, false);
+    if (activeView === "catalog" && !catalogItems.length && catalogTarget && !catalogError) void openCatalog(catalogTarget.id, catalogTarget.params, catalogTarget.title, false, catalogTarget.artist ?? null);
     await tick();
     if (revision === navigationRevision) contentScrollElement(previous.view)?.scrollTo({ top: previous.scroll });
   }
@@ -993,8 +1031,16 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     if (playbackState.currentTrack) menuService.open(event, { kind: 'song', song: songFromQueue(playbackState.currentTrack) }, { nowPlaying: true });
   }
   // The bottom bar's "..." menu also offers dislike (Mac parity); the other now-playing surfaces keep their own button.
-  function openPlayerBarMenu(event: MouseEvent | KeyboardEvent) {
-    if (playbackState.currentTrack) menuService.open(event, { kind: 'song', song: songFromQueue(playbackState.currentTrack) }, { nowPlaying: true, dislike: true });
+  function openPlayerBarMenu(event: MouseEvent | KeyboardEvent, barWidth = Infinity) {
+    if (!playbackState.currentTrack) return;
+    // Buttons the bar hides at these widths (container steps of PlayerBar).
+    const player: MenuPlayerControl[] = barWidth > 640 ? [] : [
+      { id: 'shuffle', label: $t('menu.shuffle'), checked: playerBarState.isShuffle, run: () => void handleSetShuffle(!playerBarState.isShuffle).catch(() => {}) },
+      { id: 'repeat', label: $t('windows.menu.repeatSong'), checked: playerBarState.isRepeat, run: () => void handleSetRepeat(!playerBarState.isRepeat).catch(() => {}) },
+      ...(barWidth > 500 ? [] : [{ id: 'lyrics' as const, label: $t('menu.lyrics'), run: () => openPlayerPanel('lyrics') }]),
+      { id: 'genius', label: $t('genius.lyricsAndAnnotations'), run: () => openPlayerPanel('genius') },
+    ];
+    menuService.open(event, { kind: 'song', song: songFromQueue(playbackState.currentTrack) }, { nowPlaying: true, dislike: true, player });
   }
   // Contents of the lateral panel reuse the page's own handlers; the native queue stays authoritative.
   const sidebarMetadataProps = $derived({
@@ -1029,8 +1075,8 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     const detail = accountData.playlist; if (!detail) return;
     menuService.open(event, { kind: 'playlist', card: { id: detail.id, kind: 'playlist', title: detail.title, subtitle: detail.subtitle, thumbnail: detail.thumbnail, duration: null }, detail });
   }
-  function openPlaylistTrackMenu(event: MouseEvent | KeyboardEvent, song: SongDto) {
-    menuService.open(event, { kind: 'song', song }, { playlistId: accountData.playlist?.id, playlistOwned: accountData.playlist?.owned });
+  function openPlaylistTrackMenu(event: MouseEvent | KeyboardEvent, song: SongDto, move?: MenuMove) {
+    menuService.open(event, { kind: 'song', song }, { playlistId: accountData.playlist?.id, playlistOwned: accountData.playlist?.owned, move });
   }
   async function savePlaylistDetails(details: { name: string; description: string; privacy: string }) {
     const playlist = editingPlaylist; if (!playlist) return;
@@ -1043,28 +1089,45 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   }
   function openNewPlaylist(song: SongDto | null = null) {
     if (authStatus.state !== 'ready' || creatingPlaylist || editingPlaylist || deletingPlaylist) return;
-    newPlaylistSong = song; createdPlaylistForSong = null;
+    newPlaylistSong = song; createdPlaylist = null;
     ++playlistCreationRevision; creatingPlaylist = true;
+    if (!accountData.history.length && !accountData.loading.history) void account.load('history');
   }
   function closeNewPlaylist(revision: number) {
     if (revision !== playlistCreationRevision) return;
-    creatingPlaylist = false; newPlaylistSong = null; createdPlaylistForSong = null;
+    creatingPlaylist = false; newPlaylistSong = null; createdPlaylist = null;
     ++playlistCreationRevision;
   }
-  async function saveCreatedPlaylist(details: { name: string; description: string; privacy: string }, creationRevision: number) {
-    const song = newPlaylistSong;
+  /** Resolves with the songs that could not be added; a retry reuses the playlist already created. */
+  async function saveCreatedPlaylist(details: PlaylistDetails, songs: SongDto[], onProgress: (done: number) => void, creationRevision: number): Promise<SongDto[]> {
     const revision = sessionRevision;
-    const existingId = createdPlaylistForSong;
     const valid = () => revision === sessionRevision && creationRevision === playlistCreationRevision && creatingPlaylist;
-    if (!valid()) return;
-    const id = existingId ?? await account.createPlaylist(details.name, details.description, details.privacy);
-    if (!valid()) return;
-    createdPlaylistForSong = id;
-    if (existingId) await account.editPlaylistDetails(id, details);
-    if (!valid()) return;
-    if (song) await account.addToPlaylist(id, song);
-    else await openPlaylist(id);
+    if (!valid()) return [];
+    const existing = createdPlaylist;
+    const id = existing?.id ?? await account.createPlaylist(details.name, details.description, details.privacy);
+    if (!valid()) return [];
+    if (existing && JSON.stringify(existing.details) !== JSON.stringify(details)) await account.editPlaylistDetails(id, details);
+    if (!valid()) return [];
+    createdPlaylist = { id, details };
+    const failed = await account.addSongsToPlaylist(id, songs, onProgress);
+    return valid() ? failed : [];
   }
+  function finishNewPlaylist(revision: number) {
+    if (revision !== playlistCreationRevision) return;
+    const id = newPlaylistSong ? null : createdPlaylist?.id;
+    closeNewPlaylist(revision);
+    if (id) void openPlaylist(id);
+  }
+  /** Songs already at hand, so the creator suggests without asking the provider for anything new. */
+  const creatorSources = $derived.by(() => {
+    if (!creatingPlaylist) return [];
+    const { items, currentIndex } = playbackState.queue;
+    return [
+      { id: 'playing' as const, songs: items.slice(currentIndex ?? 0).map(songFromQueue) },
+      { id: 'recent' as const, songs: accountData.history.flatMap(group => group.items) },
+      { id: 'liked' as const, songs: account.likedSongs() },
+    ];
+  });
 
   let unlistenAuth: UnlistenFn | null = null;
   const volumeContextRevision = $derived(`${homeSession}:${playbackState.currentTrack?.videoId}:${playbackState.generation}:${isFullscreenOpen}`);
@@ -1080,7 +1143,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     mounted = true;
     const reduced=window.matchMedia('(prefers-reduced-motion:reduce)');
     gestureInput=installNavigationGestures(window,{
-      context:()=>({revision:`${navigationRevision}:${sessionRevision}:${activeView}`,enabled:document.hasFocus()&&!document.hidden,blocked:!!menuRequest||spotlightOpen||!!editingPlaylist||!!deletingPlaylist||creatingPlaylist||updaterModalOpen,fullscreen:isFullscreenOpen,reduceMotion:reduced.matches,height:window.innerHeight,backTitle:canBack?$t('navigation.back'):null,forwardTitle:canForward?$t('navigation.forward'):null}),
+      context:()=>({revision:`${navigationRevision}:${sessionRevision}:${activeView}`,enabled:document.hasFocus()&&!document.hidden,blocked:!!menuRequest||spotlightOpen||!!editingPlaylist||!!deletingPlaylist||creatingPlaylist||!!readingDescription||updaterModalOpen,fullscreen:isFullscreenOpen,reduceMotion:reduced.matches,height:window.innerHeight,backTitle:canBack?$t('navigation.back'):null,forwardTitle:canForward?$t('navigation.forward'):null}),
       progress:state=>gestureProgress=state,
       commit:action=>{if(action==='back')void goBackFromDetail();else if(action==='forward')void goForward();else setPlayerFullscreen(false);},
       volume:{
@@ -1156,8 +1219,8 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
 
 <svelte:window bind:innerWidth={viewportWidth} />
 
-{#snippet playerControls(variant: 'bar' | 'sidebar', lead?: Snippet, tail?: Snippet, spacing: number | null = null)}
-  <PlayerBar {variant} sidebarLead={lead} sidebarTail={tail} sidebarSpacing={spacing} playback={playerBarState} onTogglePlayback={handleTogglePlay} onRetryPlayback={handleRetryPlayback} onPrevious={handlePrevious} onNext={handleNext} onSeek={handleSeek} onVolumeChange={handleVolumeChange} onVolumeSurfaceChange={()=>gestureInput?.invalidate()} onSetMuted={muted=>void player.setMuted(muted)} onSetShuffle={handleSetShuffle} onSetRepeat={handleSetRepeat} fullscreenOpen={isFullscreenOpen} onToggleFullscreen={() => setPlayerFullscreen(!isFullscreenOpen)}
+{#snippet playerControls(variant: 'bar' | 'sidebar', lead?: Snippet, compact = false)}
+  <PlayerBar {variant} sidebarLead={lead} sidebarCompact={compact} playback={playerBarState} onTogglePlayback={handleTogglePlay} onRetryPlayback={handleRetryPlayback} onPrevious={handlePrevious} onNext={handleNext} onSeek={handleSeek} onVolumeChange={handleVolumeChange} onVolumeSurfaceChange={()=>gestureInput?.invalidate()} onSetMuted={muted=>void player.setMuted(muted)} onSetShuffle={handleSetShuffle} onSetRepeat={handleSetRepeat} fullscreenOpen={isFullscreenOpen} onToggleFullscreen={() => setPlayerFullscreen(!isFullscreenOpen)}
     selectedPanel={selectedPanel === 'jam' ? undefined : selectedPanel} {lyricsMode} onSelectPanel={openPlayerPanel}
     onOpenArtist={(id) => { void setPlayerFullscreen(false); void openArtistDetail(id); }}
     onOpenAlbum={(id) => { void setPlayerFullscreen(false); void openAlbumDetail(id); }} onOpenMenu={openPlayerBarMenu}
@@ -1167,24 +1230,26 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     onToggleLike={() => { if (playbackState.currentTrack) void account.toggleLike(playbackState.currentTrack); }} />
 {/snippet}
 
-{#snippet sidebarControls(lead: Snippet | undefined, tail: Snippet | undefined, spacing: number | null)}
-  {@render playerControls('sidebar', lead, tail, spacing)}
+{#snippet sidebarControls(lead: Snippet | undefined, compact: boolean)}
+  {@render playerControls('sidebar', lead, compact)}
 {/snippet}
 
-<div class="app-frame" class:sidebar-floating={$appearance.sidebarStyle==='floating'} class:sidebar-collapsed={navPresentation.sidebar==='icons'} class:sidebar-hidden={navPresentation.sidebar==='hidden'} class:topnav-visible={navPresentation.showTopNav} class:fullscreen-open={isFullscreenOpen} class:playback-sidebar-open={sidebarOpen} style:--playback-reserve={`${playbackReserve}px`} style:--topnav-right={`${topnavRight}px`}>
+<div bind:this={frame} class="app-frame" class:sidebar-floating={$appearance.sidebarStyle==='floating'} class:sidebar-collapsed={navPresentation.sidebar==='icons'} class:sidebar-hidden={navPresentation.sidebar==='hidden'} class:topnav-visible={navPresentation.showTopNav} class:fullscreen-open={isFullscreenOpen} class:playback-sidebar-open={sidebarOpen} style:--playback-reserve={`${playbackReserve}px`}>
   {#if activeView==='feed'}<HomeBackground artwork={homeArtwork} session={homeSession} active={!isFullscreenOpen&&!spotlightOpen} />{:else if activeView==='album_detail'||activeView==='playlist_detail'}<HomeAmbient artwork={[(activeView==='album_detail'?selectedAlbum?.thumbnail:accountData.playlist?.thumbnail)??''].filter(Boolean)} session={homeSession} active={!isFullscreenOpen&&!spotlightOpen} visible={!isFullscreenOpen} collection />{/if}
-  <TitleBar onBack={goBackFromDetail} onForward={goForward} {canBack} {canForward} modalOpen={spotlightOpen && !spotlightAnchored} showHistory={!navPresentation.showTopNav} reserveLeading={navPresentation.showReopen && !navPresentation.showTopNav} />
+  <!-- Search keeps its own header above the results; nothing passes behind the title bar there. -->
+  <TopVeil page={`${activeView}:${isFullscreenOpen}`} scroller={() => isFullscreenOpen || activeView === 'search_results' ? null : contentScrollElement()} />
+  <TitleBar onBack={goBackFromDetail} onForward={goForward} {canBack} {canForward} modalOpen={(spotlightOpen && !spotlightAnchored) || homeSettingsOpen} showHistory={!navPresentation.showTopNav} />
   {#if navPresentation.showReopen}<TopNavigation compact={!navPresentation.showTopNav} inert={spotlightOpen && !spotlightAnchored} searchOpen={spotlightOpen && spotlightAnchored} {activeDestination} {canBack} {canForward} auth={authStatus}
     onReopen={toggleNavSidebar} onHome={() => handleSwitchNav("home")} onExplore={() => handleSwitchNav("explore")} onLibrary={() => openAccountNav('library')} onSearch={openSearchSpotlight} onBack={goBackFromDetail} onForward={goForward}
-    onLogin={handleLogin} onCancelLogin={handleCancelLogin} onLogout={handleLogout} onCheckUpdates={() => void updater.checkForUpdates(true)} onLikes={() => openAccountNav('likes')} onHistory={() => openAccountNav('history')} onCreatePlaylist={() => openNewPlaylist()} />{/if}
-  {#if gestureProgress.phase==='tracking'||gestureProgress.phase==='armed'}<div class="gesture-progress" role="status">{gestureProgress.action==='dismiss-fullscreen'?$t('windows.ui.closePlayer'):gestureProgress.action==='back'?'‹ '+$t('navigation.back'):$t('navigation.forward')+' ›'}<progress max="1" value={gestureProgress.progress}></progress></div>{/if}
+    onLogin={handleLogin} onCancelLogin={handleCancelLogin} onLogout={handleLogout} onCheckUpdates={() => void updater.checkForUpdates(true)} onSettings={() => void openSettings()} onLikes={() => openAccountNav('likes')} onHistory={() => openAccountNav('history')} onCreatePlaylist={() => openNewPlaylist()} />{/if}
+  {#if gestureProgress.phase==='tracking'||gestureProgress.phase==='armed'}<div use:liquidGlass={'sheet'} class="gesture-progress" role="status">{gestureProgress.action==='dismiss-fullscreen'?$t('windows.ui.closePlayer'):gestureProgress.action==='back'?'‹ '+$t('navigation.back'):$t('navigation.forward')+' ›'}<progress max="1" value={gestureProgress.progress}></progress></div>{/if}
   <div class="sidebar-host" class:off-screen={navPresentation.sidebar==='hidden'} inert={spotlightOpen || navPresentation.sidebar==='hidden'}>
   <Sidebar
     {activeDestination}
     hidden={navPresentation.sidebar==='hidden'}
     onHome={() => handleSwitchNav("home")}
     onSearch={() => handleSwitchNav("search")} onExplore={()=>handleSwitchNav("explore")} onRetryLibrary={()=>void account.initialize()}
-    collapsed={sidebarCollapsed}
+    collapsed={sidebarCollapsed || navCompact}
     onToggleSidebar={toggleNavSidebar}
     onCreatePlaylist={() => openNewPlaylist()}
     auth={authStatus}
@@ -1199,10 +1264,11 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     selectedCollectionId={activeView === 'playlist_detail' ? lastPlaylistId : activeView === 'album_detail' ? lastAlbumBrowseId : null}
     onOpenPlaylist={openPlaylist} onOpenAlbum={openAlbumDetail}
     onCheckUpdates={() => void updater.checkForUpdates(true)}
+    onSettings={() => void openSettings()}
   />
   </div>
-  <div class="content-column" use:overlayScrollbar class:retained-content={retainedDestination} class:playback-reserved={playbackReserve > 0} style:margin-right={playbackReserve ? `${playbackReserve}px` : undefined}>
-<main class="shell" class:home-shell={activeView !== "search_results"} class:search-shell={activeView === 'search_results'} class:explore-shell={activeView === 'explore'} class:retained-shell={retainedDestination} class:player-covered={isFullscreenOpen} inert={isFullscreenOpen || spotlightOpen}>
+  <div class="content-column" use:overlayScrollbar class:retained-content={retainedDestination} class:playback-reserved={playbackReserve > 0} style:margin-right={pageReserve ? `${pageReserve}px` : undefined}>
+<main class="shell" class:home-shell={activeView !== "search_results"} class:search-shell={activeView === 'search_results'} class:explore-shell={activeView === 'explore'} class:retained-shell={retainedDestination} class:player-covered={isFullscreenOpen && !fullscreenGrowing} inert={isFullscreenOpen || spotlightOpen}>
 
   {#if (backendStatus && !backendStatus.ready) || statusError}
   <div class="backend-notice" role="status">
@@ -1256,12 +1322,13 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       onTab={(tab) => { if (tab !== accountData.tab) pushNavigation(); account.setTab(tab); }} onRefresh={() => account.load(accountData.tab)} onLoadMore={() => account.loadMoreSongs()}
       onPlay={playLibrarySong} onOpenCard={openLibraryCard} onOpenArtist={openArtistDetail} onOpenAlbum={openAlbumDetail}
       onToggleLike={(song) => account.toggleLike(song)} onToggleSaved={(song) => account.toggleSaved(song)}
-      onCreatePlaylist={() => openNewPlaylist()} onLogin={handleLogin} />
+      onCreatePlaylist={() => openNewPlaylist()} onLogin={handleLogin} onSearch={query => executeSearch(query, 'all')} />
       {/snippet}
     </RetainedPage>
     <RetainedPage id="feed" selected={activeView==='feed'} covered={isFullscreenOpen||spotlightOpen}>
       {#snippet children(pageActive)}
     <HomeView
+      bind:settingsOpen={homeSettingsOpen}
       sidebarOpen={playbackReserve > 0}
       chips={homePage?.chips ?? []}
       sections={homePage?.sections ?? []}
@@ -1317,7 +1384,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
         likedIds={accountData.likedIds} pendingIds={accountData.pendingIds}
         onRetry={() => lastPlaylistId && account.refreshPlaylist(lastPlaylistId)} onLoadMore={() => account.loadMorePlaylist()}
         onPlay={playPlaylistSong} onComplete={()=>account.completeVisiblePlaylist()} onToggleLike={(song) => account.toggleLike(song)} onToggleSaved={(song) => account.toggleSaved(song)}
-        onOpenMenu={openPlaylistMenu} onTrackMenu={openPlaylistTrackMenu}
+        onOpenMenu={openPlaylistMenu} onTrackMenu={openPlaylistTrackMenu} onOpenDescription={openDescription}
         mutationPending={menuActionPending || [...accountData.pendingIds].some(id => id.startsWith('playlist:'))}
         onSortChange={async (sort) => { const id = accountData.playlist?.id; if (id) { await account.setPlaylistSort(id, sort); patchPlaylistSnapshots(id); } }}
         onRemoveTrack={(song) => { const id = accountData.playlist?.id; if (id) void account.removeFromPlaylist(id, song).then(() => patchPlaylistSnapshots(id)).catch(() => {}); }}
@@ -1338,7 +1405,8 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
         loggedIn={authStatus.state === "ready"}
         onRetry={() => lastAlbumBrowseId && openAlbumDetail(lastAlbumBrowseId, undefined, false)}
         onPlay={playAlbum} onOpenArtist={openArtistDetail} onOpenAlbum={openAlbumDetail}
-        onOpenCatalog={openCatalog} onToggleLibrary={toggleAlbumLibrary} onOpenPlaylist={openPlaylist}
+        onOpenCatalog={openCatalog} onToggleLibrary={toggleAlbumLibrary} onOpenPlaylist={openPlaylist} onOpenDescription={openDescription}
+        likedIds={accountData.likedIds} pendingIds={accountData.pendingIds} onToggleLike={(song) => account.toggleLike(song)}
         onPlaySong={playBrowseSong} />
     {/key}
   {:else if activeView === "artist_detail"}
@@ -1348,14 +1416,16 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
         loggedIn={authStatus.state === "ready"}
         onRetry={() => lastArtistBrowseId && openArtistDetail(lastArtistBrowseId, false)}
         onPlay={playArtist} onStartRadio={startArtistRadio} onToggleSubscription={toggleArtistSubscription}
-        onOpenAlbum={openAlbumDetail} onOpenArtist={openArtistDetail} onOpenCatalog={openCatalog} onOpenPlaylist={openPlaylist}
+        onOpenAlbum={openAlbumDetail} onOpenArtist={openArtistDetail} onOpenPlaylist={openPlaylist}
+        onOpenCatalog={(id, params, title, artist) => openCatalog(id, params, title, true, artist)} onOpenDescription={openDescription}
         onPlaySong={playBrowseSong} />
     {/key}
   {:else if activeView === "catalog"}
     {#key catalogTarget?.id}
       <CatalogView title={catalogTarget?.title ?? $t('windows.ui.catalog')} items={catalogItems}
         isLoading={isCatalogLoading} error={catalogError}
-        onRetry={() => catalogTarget && openCatalog(catalogTarget.id, catalogTarget.params, catalogTarget.title, false)}
+        artist={catalogTarget?.artist}
+        onRetry={() => catalogTarget && openCatalog(catalogTarget.id, catalogTarget.params, catalogTarget.title, false, catalogTarget.artist ?? null)}
         onOpenAlbum={openAlbumDetail} onOpenArtist={openArtistDetail} onOpenPlaylist={openPlaylist}
         onPlaySong={playBrowseSong} />
     {/key}
@@ -1368,8 +1438,10 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   {@render playerControls('bar')}
 </PlaybackDock>
   </div>
+  {#if $glassTunerOpen && $liquidGlassActive && !isFullscreenOpen}<GlassTuner />{/if}
   {#if sidebarMounted}
     <PlaybackSidebar session={sessionRevision} playback={playerBarState} panel={presentation.sidebarPanel} onSelectPanel={selectSidebarSection}
+      width={playbackWidth} onResize={(next, commit) => { draggedPlaybackWidth = commit ? null : next; if (commit) appearance.setPlaybackSidebarWidth(next); }}
       {lyricsMode} onLyricsMode={setLyricsMode} progress={presentationProgress.current} reduced={reducedMotion}
       interactive={sidebarOpen && !spotlightOpen} onClose={closePlaybackSidebar} onExpand={() => setPlayerFullscreen(true)} controls={sidebarControls} {lyricsState} onSelectQueue={playQueueIndex} metadataProps={sidebarMetadataProps} recommendationsProps={sidebarRecommendationsProps}>
       {#snippet queueBody()}
@@ -1405,7 +1477,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   {/if}
   {#if isFullscreenOpen}
     <div class="fullscreen-host" inert={spotlightOpen}>
-    <FullscreenNowPlaying session={sessionRevision} playback={playerBarState} focusQueueEntryId={queueFocusEntryId} onQueueFocusHandled={(entryId)=>{if(queueFocusEntryId===entryId)queueFocusEntryId=null;}} {confirmedVolume} volumeFeedback={volumeFeedbackVisible} {volumeAnnouncement} onVolumeSurfaceChange={()=>gestureInput?.invalidate()} onTogglePlayback={handleTogglePlay} onSelectQueue={playQueueIndex} onClose={() => setPlayerFullscreen(false)}
+    <FullscreenNowPlaying session={sessionRevision} panelWidth={presentation.origin==='sidebar'?playbackWidth:0} onGrow={growing=>fullscreenGrowing=growing} playback={playerBarState} focusQueueEntryId={queueFocusEntryId} onQueueFocusHandled={(entryId)=>{if(queueFocusEntryId===entryId)queueFocusEntryId=null;}} {confirmedVolume} volumeFeedback={volumeFeedbackVisible} {volumeAnnouncement} onVolumeSurfaceChange={()=>gestureInput?.invalidate()} onTogglePlayback={handleTogglePlay} onSelectQueue={playQueueIndex}
       pulling={gestureProgress.action==='dismiss-fullscreen'&&(gestureProgress.phase==='tracking'||gestureProgress.phase==='armed')}
       pullDistance={gestureProgress.action==='dismiss-fullscreen'&&(gestureProgress.phase==='tracking'||gestureProgress.phase==='armed')?gestureProgress.distance:0}
       onMoveQueue={(entryId, beforeEntryId) => player.moveQueueEntry(entryId, beforeEntryId)}
@@ -1415,7 +1487,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       onRefreshRecommendations={() => { void recommendations.load(true); }}
       onSuspendRecommendations={() => recommendations.suspend()}
       onPlayRecommendation={(song) => { ++collectionPlayRevision; void player.startRadio(song).catch(() => {}); }}
-      onEnqueueRecommendation={(song) => { void player.enqueue([song], 'next').catch(error => shellError = extractErrorMessage(error, 'No se pudo agregar a la cola.')); }}
+      onEnqueueRecommendation={(song) => player.enqueue([song], 'end').then(() => true, error => { shellError = extractErrorMessage(error, 'No se pudo agregar a la cola.'); return false; })}
       onSongContextMenu={(event, song) => menuService.open(event, {kind:'song', song})}
       onArtistContextMenu={(event, card) => menuService.open(event, {kind:'artist', card})}
       {selectedPanel} onSelectPanel={(panel) => selectedPanel = panel}
@@ -1438,12 +1510,14 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       onRetryRadio={() => { void player.retryRadio().catch(error => shellError = extractErrorMessage(error, 'No se pudo reintentar la radio.')); }} />
     </div>
   {/if}
-  {#if menuRequest}{#key menuRequest.identity}<ContextMenu x={menuRequest.x} y={menuRequest.y} items={menu} onAction={executeMenu} onClose={() => closeMenu()} />{/key}{/if}
+  {#if menuRequest}{#key menuRequest.identity}<ContextMenu x={menuRequest.x} y={menuRequest.y} anchor={menuRequest.anchor} source={menuRequest.source} items={menu} onAction={executeMenu} onClose={() => closeMenu()} />{/key}{/if}
   {#if editingPlaylist}<PlaylistEditorDialog playlist={editingPlaylist} onSave={savePlaylistDetails} onClose={() => editingPlaylist = null} />{/if}
   {#if deletingPlaylist}<PlaylistDeleteDialog playlist={deletingPlaylist} onDelete={deleteSelectedPlaylist} onClose={() => deletingPlaylist = null} />{/if}
-  {#if creatingPlaylist}{@const creationRevision = playlistCreationRevision}<PlaylistEditorDialog playlist={{id:'',title:'',subtitle:null,thumbnail:null,description:'',items:[],continuation:null,owned:true,inLibrary:true,privacy:'PRIVATE',collaborative:false,sort:'default',sortEditable:false}}
-    onSave={details => saveCreatedPlaylist(details, creationRevision)} onClose={() => closeNewPlaylist(creationRevision)} />{/if}
-  {#if menuNotice}<div class="menu-notice" role="status">{resolveMessage(menuNotice,$language)}<button type="button" aria-label={$t('windows.ui.dismissNotice')} onclick={() => menuNotice = null}>×</button></div>{/if}
+  {#if creatingPlaylist}{@const creationRevision = playlistCreationRevision}<PlaylistCreatorDialog song={newPlaylistSong} sources={creatorSources}
+    onSearch={query => invoke<SongDto[]>('search_songs', { query })} onCreate={(details, songs, onProgress) => saveCreatedPlaylist(details, songs, onProgress, creationRevision)}
+    onDone={() => finishNewPlaylist(creationRevision)} onClose={() => closeNewPlaylist(creationRevision)} />{/if}
+  {#if readingDescription}<DescriptionModal {...readingDescription} onClose={() => readingDescription = null} />{/if}
+  {#if menuNotice}<div use:liquidGlass={'sheet'} class="menu-notice" role="status">{resolveMessage(menuNotice,$language)}<button type="button" aria-label={$t('windows.ui.dismissNotice')} onclick={() => menuNotice = null}>×</button></div>{/if}
   {#if spotlightOpen}
     <SpotlightSearch anchored={spotlightAnchored} onRemoveSuggestion={token=>void searchPreview.remove(token)} local={localRecentSuggestions} canUndoRecents={recentsCanUndo}
       onRemoveLocal={key => searchRecents.remove(key)} onClearRecents={() => searchRecents.clear()} onUndoRecents={() => searchRecents.undo()} preview={previewData} backendReady={backendStatus?.ready ?? false}
@@ -1504,9 +1578,9 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   /* Floating glass: the 6px inset on each side is reserved inside --sidebar-width so the panel keeps its 253/60px interior; the ambient bleeds under it. */
   .app-frame.sidebar-floating { --sidebar-width: 265px; --sidebar-bleed: 265px; }
   .app-frame.sidebar-floating.sidebar-collapsed { --sidebar-width: 72px; --sidebar-bleed: 72px; }
-  /* Hidden collapse mode: no column at all, also with the floating style; the capsules grow the strip to 28 + 42 + 8 and sit on the 28px content inset. */
+  /* Hidden collapse mode: no column at all, also with the floating style; the capsules go below the window buttons (38 + 42 + 8) and line up with the page gutter. */
   .app-frame.sidebar-hidden, .app-frame.sidebar-floating.sidebar-hidden { --sidebar-width: 0px; --sidebar-bleed: 0px; }
-  .app-frame.topnav-visible { --titlebar-height: 78px; --topnav-top: 28px; --topnav-inset: 28px; --playback-top: 32px; }
+  .app-frame.topnav-visible { --titlebar-height: 88px; --topnav-top: 38px; --topnav-inset: var(--page-gutter); --playback-top: 32px; }
   .sidebar-host.off-screen { display: none; }
   .app-frame.fullscreen-open .content-column { overflow: hidden; }
   .sidebar-host { display: contents; }

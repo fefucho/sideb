@@ -68,14 +68,14 @@ function props(calls,extra={}) {return {activeDestination:'playlist',selectedCol
 test('appearance survives recreation, rejects malformed/future values and works when storage is blocked',()=>{
   const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
   let store=createAppearancePreferences(storage);
-  assert.deepEqual(get(store),{version:1,homeBackground:'artwork',fullscreenBackdrop:'artwork',sidebarLayout:'list',animatedArtwork:true,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,interfaceScale:1});
+  assert.deepEqual(get(store),{version:1,homeBackground:'artwork',fullscreenBackdrop:'artwork',sidebarLayout:'list',animatedArtwork:true,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,railArrows:'title',liquidGlass:false,fluidMotion:false,playbackSidebarWidth:null,interfaceScale:1});
   store.setAnimatedArtwork(false);store=createAppearancePreferences(storage);assert.equal(get(store).animatedArtwork,false);
   store.setAnimatedArtwork(true);
   store.setHomeBackground('solid');store.toggleSidebarLayout();store=createAppearancePreferences(storage);
-  assert.deepEqual(get(store),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:true,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,interfaceScale:1});
-  assert.deepEqual(Object.keys(JSON.parse(values.get(appearanceKey))).sort(),['version','homeBackground','fullscreenBackdrop','sidebarLayout','animatedArtwork','albumCardStyle','sidebarStyle','sidebarCollapseMode','sidebarCollapsed','scrollIndicator','interfaceScale'].sort());
+  assert.deepEqual(get(store),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:true,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,railArrows:'title',liquidGlass:false,fluidMotion:false,playbackSidebarWidth:null,interfaceScale:1});
+  assert.deepEqual(Object.keys(JSON.parse(values.get(appearanceKey))).sort(),['version','homeBackground','fullscreenBackdrop','sidebarLayout','animatedArtwork','albumCardStyle','sidebarStyle','sidebarCollapseMode','sidebarCollapsed','scrollIndicator','railArrows','liquidGlass','fluidMotion','playbackSidebarWidth','interfaceScale'].sort());
   for(const value of ['broken',JSON.stringify({version:2,homeBackground:'solid'}),JSON.stringify({version:1,homeBackground:'unknown',sidebarLayout:'unknown'})]){
-    values.set(appearanceKey,value);assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'artwork',fullscreenBackdrop:'artwork',sidebarLayout:'list',animatedArtwork:true,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,interfaceScale:1});
+    values.set(appearanceKey,value);assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'artwork',fullscreenBackdrop:'artwork',sidebarLayout:'list',animatedArtwork:true,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,railArrows:'title',liquidGlass:false,fluidMotion:false,playbackSidebarWidth:null,interfaceScale:1});
   }
   store=createAppearancePreferences({getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}});
   store.setHomeBackground('solid');store.toggleSidebarLayout();assert.equal(get(store).homeBackground,'solid');assert.equal(get(store).sidebarLayout,'grid');
@@ -91,7 +91,7 @@ test('album card style defaults to tinted, persists white and tolerates old or u
   store.setAlbumCardStyle('tinted');assert.equal(get(createAppearancePreferences(storage)).albumCardStyle,'tinted');
   for(const albumCardStyle of ['unknown',null,42,'White'])values.set(appearanceKey,JSON.stringify({version:1,albumCardStyle}))&&assert.equal(get(createAppearancePreferences(storage)).albumCardStyle,'tinted');
   values.set(appearanceKey,JSON.stringify({version:1,homeBackground:'solid',sidebarLayout:'grid',animatedArtwork:false}));
-  assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,interfaceScale:1});
+  assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'tinted',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,railArrows:'title',liquidGlass:false,fluidMotion:false,playbackSidebarWidth:null,interfaceScale:1});
 });
 
 test('album card style picker reflects the stored value and updates the store',async()=>{
@@ -112,6 +112,20 @@ test('album card style picker reflects the stored value and updates the store',a
   } finally {await unmount(settings);settingsHost.remove();reset();}
 });
 
+test('row arrows picker offers title or covers, writes the store and survives unknown saved values',async()=>{
+  reset();const settingsHost=host();
+  const settings=mount(HomeSettings,{target:settingsHost,props:{settings:defaults(),kind:'albums',categories:[],libraryError:null,onChange(){},onKind(){},onRetryLibrary(){},onClose(){}}});await settle();
+  try {
+    await openCategory(settingsHost,'appearance');
+    const picker=settingsHost.querySelector('#rail-arrows-picker');
+    assert.equal(picker.value,'title');assert.deepEqual([...picker.querySelectorAll('option')].map(option=>option.value),['title','hover']);
+    picker.value='hover';picker.dispatchEvent(new dom.Event('change',{bubbles:true}));await settle();
+    assert.equal(get(appearance).railArrows,'hover');assert.equal(get(createAppearancePreferences(dom.localStorage)).railArrows,'hover');
+    const storage={getItem:()=>JSON.stringify({version:1,railArrows:'unknown'}),setItem(){}};
+    assert.equal(get(createAppearancePreferences(storage)).railArrows,'title');
+  } finally {await unmount(settings);settingsHost.remove();appearance.setRailArrows('title');reset();}
+});
+
 test('sidebar style defaults to solid, persists floating and tolerates old or unknown saved values keeping other fields',()=>{
   const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
   let store=createAppearancePreferences(storage);
@@ -122,9 +136,9 @@ test('sidebar style defaults to solid, persists floating and tolerates old or un
   store.setSidebarStyle('solid');assert.equal(get(createAppearancePreferences(storage)).sidebarStyle,'solid');
   for(const sidebarStyle of ['unknown',null,42,'Floating'])values.set(appearanceKey,JSON.stringify({version:1,sidebarStyle}))&&assert.equal(get(createAppearancePreferences(storage)).sidebarStyle,'solid');
   values.set(appearanceKey,JSON.stringify({version:1,homeBackground:'solid',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'white'}));
-  assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'white',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,interfaceScale:1});
+  assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'white',sidebarStyle:'solid',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,railArrows:'title',liquidGlass:false,fluidMotion:false,playbackSidebarWidth:null,interfaceScale:1});
   values.set(appearanceKey,JSON.stringify({version:1,homeBackground:'solid',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'white',sidebarStyle:'floating'}));
-  assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'white',sidebarStyle:'floating',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,interfaceScale:1});
+  assert.deepEqual(get(createAppearancePreferences(storage)),{version:1,homeBackground:'solid',fullscreenBackdrop:'artwork',sidebarLayout:'grid',animatedArtwork:false,albumCardStyle:'white',sidebarStyle:'floating',sidebarCollapseMode:'icons',sidebarCollapsed:false,scrollIndicator:false,railArrows:'title',liquidGlass:false,fluidMotion:false,playbackSidebarWidth:null,interfaceScale:1});
 });
 
 test('sidebar style picker updates the store and the mounted sidebar reflects the mode',async()=>{
@@ -203,6 +217,18 @@ test('guest/loading/error/empty collections keep recovery and never expose cache
     reset();const calls=[],node=host();const component=mount(Sidebar,{target:node,props:props(calls,extra)});await settle();
     try {assert.match(node.querySelector('.scroll-region').textContent,new RegExp(expected,'i'));assert.equal(node.querySelector('.item-row'),null);await click(node.querySelector('.layout-toggle'));assert.deepEqual(calls,[]);if(action){await click(node.querySelector(action==='login'?'.profile':'.retry-library'));assert.ok(calls.includes(action));}}
     finally{await unmount(component);node.remove();}
+  }
+});
+
+// Signed in, Settings lives in the account menu. A guest has no menu there, so the sidebar offers it directly.
+test('a guest reaches Settings from the sidebar, expanded or collapsed; an account uses its menu',async()=>{
+  for(const [collapsed,state] of [[false,'guest'],[true,'guest'],[false,'ready']]){
+    reset();const calls=[],node=host();const component=mount(Sidebar,{target:node,props:props(calls,{collapsed,auth:{...ready,state},onSettings:()=>calls.push('settings')})});await settle();
+    try {
+      const direct=()=>[...node.querySelectorAll('.guest-action')].find(button=>button.getAttribute('aria-label')==='Settings');
+      if(state==='guest'){await click(direct());assert.deepEqual(calls,['settings']);}
+      else {assert.equal(direct(),undefined);await click(node.querySelector('.profile'));await click([...node.querySelectorAll('[role="dialog"] button')].find(button=>button.textContent.trim()==='Settings'));assert.deepEqual(calls,['settings']);}
+    } finally {await unmount(component);node.remove();}
   }
 });
 

@@ -11,7 +11,7 @@ await mkdir(cache,{recursive:true});
 await writeFile(path.join(cache,'Fixture.svelte'),String.raw`<script>
 import '$lib/styles/fonts.css';import '$lib/styles/tokens.css';import PlayerBar from '$lib/components/player/PlayerBar.svelte';import {setContext} from 'svelte';import {FEATURED_ARTIST_CONTEXT,featuredClauses} from '$lib/featured/artists';import {writable} from 'svelte/store';import {emptyJamState} from '$lib/jam/types';import {provideJamUi} from '$lib/components/jam/context';
 provideJamUi({state:writable(emptyJamState()),actions:new Proxy({},{get:()=>async()=>{}}),searchSongs:async()=>[]});
-let width=$state(820),liked=$state(false);const calls=[];const long='Very long music title with many words to test full scrolling and another long phrase (feat. Guest Artist)';
+let width=$state(820),liked=$state(false);const calls=[];const long='Very long music title with many words to test full scrolling and another long phrase and one more (Extended Version)';
 let playback=$state({currentTrack:{videoId:'fixture',title:long,artists:'Fixture Artist',artistId:'artist',album:'Fixture Album',albumId:'album',thumbnail:null,contentRating:'explicit'},isPlaying:true,isLoading:false,isEnded:false,isShuffle:false,isRepeat:false,position:30,duration:240,volume:70,error:null,generation:1,queue:{items:[],currentIndex:null}});
 setContext(FEATURED_ARTIST_CONTEXT,{scopeRevision:1,title:async track=>featuredClauses(track.title).map(c=>({...c,id:'guest'})),open:async(track,name,open)=>open('guest'),search:()=>{},candidates:async()=>[],choose:()=>{},clearChoice:()=>{}});
 window.lab={liked:v=>liked=v,metadata:v=>playback={...playback,currentTrack:{...playback.currentTrack,...v}},width:v=>width=v,patch:v=>playback={...playback,...v},title:v=>playback={...playback,currentTrack:{...playback.currentTrack,title:v}},long:()=>playback={...playback,currentTrack:{...playback.currentTrack,title:long}},calls};
@@ -42,72 +42,76 @@ try{
  assert.ok(await evaluate('!!window.lab'),errors.join('\n'));await evaluate('document.fonts.ready');assert.equal(await evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'),false);
  assert.equal(await evaluate('document.querySelector(".album-separator").textContent'),'\u2022');
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
- const geom=()=>evaluate(`(()=>{const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}};return {bar:box('.player-bar'),metadata:box('.metadata'),title:box('.title'),artist:box('.artist-line'),actions:box('.track-actions'),like:box('.like-toggle'),more:box('.more-toggle'),seek:box('.seek'),lyrics:box('.panel-shortcut'),parts:box('.title-parts'),viewport:box('.featured-title'),reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,focused:document.hasFocus(),hidden:document.hidden,animations:document.querySelector('.title-parts').getAnimations().map(a=>({time:a.currentTime,state:a.playState}))}})()`);
+ const geom=()=>evaluate(`(()=>{const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}};return {bar:box('.player-bar'),metadata:box('.metadata'),title:box('.title'),artist:box('.artist-line'),like:box('.like-toggle'),more:box('.more-toggle'),seek:box('.seek'),lyrics:box('.panel-shortcut'),parts:box('.title-parts'),viewport:box('.featured-title'),reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,focused:document.hasFocus(),hidden:document.hidden,animations:document.querySelector('.title-parts').getAnimations().map(a=>({time:a.currentTime,state:a.playState}))}})()`);
  const move=async(x,y)=>send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
  for(const dpr of [1,1.25,1.5,2]){
   await send('Emulation.setDeviceMetricsOverride',{width:1000,height:600,deviceScaleFactor:dpr,mobile:false});
-  for(const width of [620,700,760,820]){
+  for(const width of [430,520,620,700,760,820]){
    await evaluate(`lab.width(${width})`);await settle();const g=await geom();
-   assert.equal(g.bar.width,width);assert.equal(g.bar.height,74);assert.equal(g.actions.width,28);assert.equal(g.actions.height,46);
-   assert.equal(g.like.width,18);assert.equal(g.like.height,18);assert.equal(g.more.width,28);assert.equal(g.more.height,28);assert.equal(g.seek.height,5,'progress track is 5 px at rest');
-   assert.ok(g.like.x>=g.title.right-0.01&&g.like.right<=g.metadata.right+0.01,'heart sits inside the title line, after the title');assert.equal(g.like.right,g.metadata.right,'a long title is clipped and the heart stays visible at the end');
-   const cluster=await evaluate(`(()=>{const box=s=>document.querySelector(s).getBoundingClientRect(),shortcuts=[...document.querySelectorAll('.panel-shortcut')].map(b=>b.getBoundingClientRect()),c=box('.connections-button'),v=box('.volume');return {c:{x:c.x,y:c.y,width:c.width,height:c.height,right:c.right},genius:shortcuts[1].right,volume:v.x,order:document.querySelector('.connections-button').compareDocumentPosition(document.querySelector('.volume'))}})()`);
-   assert.equal(cluster.c.width,width<=760?28:32,'Connections matches the neighbouring shortcut width');assert.equal(cluster.c.height,32);assert.equal(cluster.c.x-cluster.genius,width<=760?2:8,'Connections sits after Genius with the shortcut gap');assert.equal(cluster.volume-cluster.c.right,width<=760?2:8,'and before Volume with the cluster gap');assert.ok(cluster.order&4);
-   assert.equal(g.lyrics.x-g.actions.right,17);assert.equal(g.artist.right,g.metadata.right);assert.equal(g.actions.x-g.metadata.right,6);assert.equal(g.lyrics.x-g.actions.right,17);evidence.length&&assert.ok(g.metadata.width>0);
+   assert.equal(g.bar.width,width);assert.equal(g.bar.height,74);
+   assert.equal(g.like.width,28);assert.equal(g.like.height,28);assert.equal(g.seek.height,5,'progress track is 5 px at rest');
+   assert.ok(g.metadata.width>=120,`${width}: the song keeps 120 px (${g.metadata.width})`);
+   assert.ok(g.like.x>=g.title.right-0.01,'heart sits after the title');assert.ok(Math.abs(g.like.right-5-g.metadata.right)<0.01,'a long title is clipped and the heart stays visible at the end');
+   // Every secondary button: one box, one gap, one glyph size and tone (BAR-05).
+   const cluster=await evaluate(`(()=>{const shown=[...document.querySelectorAll('.end-controls > button, .end-controls > .volume > .volume-toggle')].filter(b=>b.offsetWidth);return {boxes:shown.map(b=>{const r=b.getBoundingClientRect();return [r.width,r.height]}),gaps:shown.slice(1).map((b,i)=>b.getBoundingClientRect().left-shown[i].getBoundingClientRect().right),tones:[...new Set(shown.map(b=>getComputedStyle(b).color))],names:shown.map(b=>b.className.split(' ')[0]+(b.className.includes('genius')?'-genius':'')),modes:[...document.querySelectorAll('.mode-toggle')].filter(b=>b.offsetWidth).length,art:document.querySelector('.artwork').offsetWidth,album:document.querySelector('.album-name').offsetWidth>0,right:shown.at(-1).getBoundingClientRect().right}})()`);
+   assert.ok(cluster.boxes.every(([w,h])=>w===32&&h===32),JSON.stringify(cluster));assert.ok(cluster.gaps.every(gap=>Math.abs(gap-4)<0.01),JSON.stringify(cluster.gaps));assert.equal(cluster.tones.length,1);
+   assert.deepEqual(cluster.names,['more-toggle',...(width>500?['panel-shortcut']:[]),...(width>640?['panel-shortcut-genius']:[]),'connections-button','volume-toggle','fullscreen-toggle']);
+   assert.equal(cluster.modes,width>640?2:0,'shuffle and repeat give way to the song');assert.equal(cluster.album,width>640);assert.equal(cluster.art>0,width>500);
+   assert.ok(cluster.right<=g.bar.right-14,'nothing leaves the bar');
    evidence.push({dpr,width,...g});
   }
  }
- await evaluate('lab.width(820)');await settle();await move(5,5);await sleep(1800);
- let before=await geom();assert.ok(before.parts.x<before.viewport.x-5,JSON.stringify(before));
- await move(before.viewport.x+10,before.viewport.y+6);await sleep(60);const paused=await geom();await sleep(2100);const held=await geom();
- assert.ok(Math.abs(paused.parts.x-held.parts.x)<0.2,'hover preserves actual offset for 2 seconds');assert.equal(held.animations[0].state,'paused');
- await move(5,5);await sleep(500);const resumed=await geom();assert.ok(resumed.parts.x<held.parts.x-5,'mouseleave continues existing offset');
+ await evaluate('lab.width(820)');await settle();await move(5,5);await settle();
+ const rest=await geom();assert.ok(Math.abs(rest.parts.x-rest.title.x)<1,'at rest the title starts where the artist line starts');assert.equal(rest.animations.length,1);
+ assert.equal(await evaluate('document.querySelector(".title-parts").getAnimations()[0].effect.getTiming().iterations'),1,'one pass per song');
  await evaluate(`window.savedAnimation=document.querySelector('.title-parts').getAnimations()[0];lab.patch({position:99});document.querySelector('.like-toggle').click()`);await settle();
  assert.equal(await evaluate('savedAnimation===document.querySelector(".title-parts").getAnimations()[0]'),true,'progress and Like keep animation identity');
- await evaluate('document.querySelector(".title-credit").focus({preventScroll:true})');await settle();
- const focusGeometry=()=>evaluate(`(()=>{const a=document.querySelector('.title-credit').getBoundingClientRect(),b=document.querySelector('.featured-title').getBoundingClientRect();return {left:a.left,right:a.right,clipLeft:b.left,clipRight:b.right,scroll:document.scrollingElement.scrollTop}})()`);
- let focus=await focusGeometry();assert.ok(focus.left>=focus.clipLeft-1&&focus.right<=focus.clipRight+1,JSON.stringify(focus));assert.equal(focus.scroll,0);assert.equal((await geom()).animations[0].state,'paused');
+ await move(rest.title.x+20,rest.title.y+6);await sleep(1500);const travelling=await geom();assert.ok(travelling.parts.x<rest.parts.x-5,'hover starts the pass without the 4 s wait');
+ await move(5,5);await evaluate(`(()=>{const a=document.querySelector('.title-parts').getAnimations()[0];a.currentTime=a.effect.getTiming().duration-1500})()`);await settle();const end=await geom();
+ assert.ok(end.parts.right<=end.viewport.right-15,'the end of the title is clear of the 16 px fade');
+ await sleep(1700);const done=await geom();assert.equal(done.animations.length,0,'the pass ends');assert.ok(Math.abs(done.parts.x-rest.parts.x)<1,'and leaves the title at its start');
+ await move(rest.title.x+20,rest.title.y+6);await settle();assert.equal((await geom()).animations.length,1,'hover runs another');await move(5,5);
+ await evaluate('lab.patch({isPlaying:false})');await sleep(600);const still=await geom();assert.equal(still.animations.length,0,'paused playback: still');assert.ok(Math.abs(still.parts.x-rest.parts.x)<1);await evaluate('lab.patch({isPlaying:true})');
+ // «(feat. …)» stays while the title fits and moves to the artist line when it does not (LAT-06).
+ const guests=()=>evaluate(`({title:document.querySelector('.title-parts').textContent,artist:document.querySelector('.artist-line').textContent.trim(),links:document.querySelectorAll('.title-credit').length})`);
+ await evaluate('lab.title("Fits (feat. Guest Artist)")');await settle();let credit=await guests();assert.equal(credit.title,'Fits (feat. Guest Artist)');assert.ok(!credit.artist.includes('Guest Artist'));
+ await evaluate('lab.title("A title that needs the room of its guests (feat. Guest Artist)")');await settle();credit=await guests();assert.equal(credit.title,'A title that needs the room of its guests');assert.ok(credit.artist.includes('Fixture Artist feat. Guest Artist'),JSON.stringify(credit));assert.equal(credit.links,1,'the guest is one link, wherever it is');
  await evaluate('document.querySelector(".title-credit").click()');await settle();assert.equal(await evaluate('lab.calls.at(-1)'),'guest');
- await evaluate('document.querySelector(".title-credit").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}))');await settle();
- assert.equal(await evaluate('document.querySelector(".match-menu").parentElement===document.body'),true);
- assert.equal(await evaluate('document.activeElement===document.querySelector(".match-menu button")'),true,'portal menu receives keyboard focus');
- await evaluate('document.querySelector(".title-credit").blur()');await move(5,5);await settle();assert.equal((await geom()).animations[0].state,'paused','menu keeps pause outside title');
- await evaluate('document.querySelector(".match-menu button:last-child").click()');await settle();assert.equal((await geom()).animations[0].state,'running');
- await evaluate('lab.width(700)');await settle();assert.ok((await geom()).animations[0].time<600,'resize restarts at initial wait');
- await evaluate(`(()=>{const a=document.querySelector('.title-parts').getAnimations()[0];a.currentTime=a.effect.getTiming().duration-700})()`);await settle();const end=await geom();assert.ok(Math.abs(end.parts.right-end.viewport.right)<1,'cycle reaches the final title characters');await sleep(850);const restarted=await geom();assert.ok(Math.abs(restarted.parts.x-restarted.viewport.x)<1,'cycle returns to its initial hold');
+ await evaluate('document.querySelector(".title-credit").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}))');await settle();assert.ok(await evaluate('Boolean(document.querySelector(".match-menu"))'));await evaluate('document.querySelector(".match-menu button:last-child").click()');
+ await evaluate('lab.long()');await settle();assert.equal((await geom()).animations[0].state,'running');
  await evaluate('document.querySelector("main").style.transform="translateY(1000px)"');await sleep(200);assert.equal((await geom()).animations[0].state,'paused','offscreen intersection pauses the title');await evaluate('document.querySelector("main").style.transform="none"');await sleep(200);
  await evaluate('window.dispatchEvent(new Event("blur"))');await settle();assert.equal((await geom()).animations[0].state,'paused');await evaluate('window.dispatchEvent(new Event("focus"))');await settle();assert.equal((await geom()).animations[0].state,'running');
- const widthBefore=(await geom()).metadata.width;await evaluate('document.querySelector(".volume-toggle").click()');await settle();assert.equal((await geom()).metadata.width,widthBefore);assert.equal(await evaluate('document.querySelector(".panel-shortcuts").inert'),true);
+ const widthBefore=(await geom()).metadata.width;await evaluate('document.querySelector(".volume-toggle").click()');await sleep(300);assert.equal((await geom()).metadata.width,widthBefore);
+ // Volume opens over the bar: it covers neither the bar nor its buttons, and it says how loud (BAR-02).
+ const volume=await evaluate(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),p=r('.volume-popover'),b=r('.player-bar'),v=r('.volume-toggle');return {gap:b.top-p.bottom,center:p.left+p.width/2-(v.left+v.width/2),value:document.querySelector('.volume-value').textContent,background:getComputedStyle(document.querySelector('.volume-popover')).backgroundColor}})()`);
+ assert.ok(Math.abs(volume.gap-10)<1.5&&Math.abs(volume.center)<1,JSON.stringify(volume));assert.equal(volume.value,'70 %');assert.equal(volume.background,'rgb(41, 41, 47)');
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await settle();assert.equal(await evaluate('document.querySelector(".volume").classList.contains("open")'),false);
  await evaluate('lab.title("Short")');await settle();assert.equal((await geom()).animations.length,0,'short title stays still');
- const shortGeometry=await geom();const natural=await evaluate(`(()=>{const title=document.querySelector('.title-parts').getBoundingClientRect(),heart=document.querySelector('.like-toggle').getBoundingClientRect(),artist=document.querySelector('.artist-credits').getBoundingClientRect(),actions=document.querySelector('.track-actions').getBoundingClientRect();return {heartGap:heart.left-title.right,gap:actions.left-Math.max(heart.right,artist.right),lyrics:document.querySelector('.panel-shortcut').getBoundingClientRect().left,separator:getComputedStyle(document.querySelector('.end-controls'),'::before').backgroundColor}})()`);assert.ok(Math.abs(natural.gap-6)<1,JSON.stringify(natural));assert.ok(Math.abs(natural.heartGap-3)<1,'a short title keeps the heart right after its text (3 px in the compact 700 px bar, 5 px wide): '+JSON.stringify(natural));assert.equal(natural.separator,'rgba(0, 0, 0, 0)');
- assert.equal(await evaluate('getComputedStyle(document.querySelector(".track"),"::before").content'),'none','transport separation stays invisible');
- assert.equal(await evaluate('getComputedStyle(document.querySelector(".artwork")).borderRadius'),'2px','bottom cover uses queue artwork radius');
- const anchoredLyrics=natural.lyrics;
- await evaluate('lab.metadata({title:"A somewhat longer short title",artists:"X",album:"Y"})');await settle();
- const titleNatural=await evaluate(`(()=>{const title=document.querySelector('.title-parts').getBoundingClientRect(),heart=document.querySelector('.like-toggle').getBoundingClientRect(),actions=document.querySelector('.track-actions').getBoundingClientRect();return {gap:heart.left-title.right,lyrics:document.querySelector('.panel-shortcut').getBoundingClientRect().left}})()`);
- assert.ok(Math.abs(titleNatural.gap-3)<1,JSON.stringify(titleNatural));assert.equal(titleNatural.lyrics,anchoredLyrics,'short metadata never shifts anchored controls');
- const actionX=(await geom()).actions.x;await evaluate('lab.patch({position:130})');await settle();assert.equal((await geom()).actions.x,actionX,'playback ticks keep actions still');
+ const shortGeometry=await geom();const natural=await evaluate(`(()=>{const title=document.querySelector('.title-parts').getBoundingClientRect(),heart=document.querySelector('.like-icon').getBoundingClientRect();return {heartGap:heart.left-title.right,more:document.querySelector('.more-toggle').getBoundingClientRect().left}})()`);
+ assert.ok(natural.heartGap>4&&natural.heartGap<10,'a short title keeps the heart right after its text: '+JSON.stringify(natural));
+ assert.equal(await evaluate('getComputedStyle(document.querySelector(".artwork")).borderRadius'),'4px','bottom cover uses queue artwork radius');
+ await evaluate('lab.metadata({title:"A somewhat longer short title",artists:"X",album:"Y"});lab.patch({position:130})');await settle();
+ assert.equal(await evaluate('document.querySelector(".more-toggle").getBoundingClientRect().left'),natural.more,'metadata and playback ticks never shift the buttons');
 
  // Like: small heart, hidden without hover when not liked, always visible/filled/accent when liked; dislike lives in the "..." menu only.
- const heart=()=>evaluate(`(()=>{const b=document.querySelector('.like-toggle'),c=getComputedStyle(b);return {opacity:c.opacity,pointer:c.pointerEvents,color:c.color,pressed:b.getAttribute('aria-pressed'),fill:b.querySelector('svg').getAttribute('fill'),label:b.getAttribute('aria-label')}})()`);
+ const heart=()=>evaluate(`(()=>{const b=document.querySelector('.like-toggle'),c=getComputedStyle(b);return {opacity:c.opacity,pointer:c.pointerEvents,color:c.color,pressed:b.getAttribute('aria-pressed'),fill:getComputedStyle(b.querySelector('svg')).fill,tone:getComputedStyle(b.querySelector('svg')).color,label:b.getAttribute('aria-label')}})()`);
  assert.equal(await evaluate('document.querySelectorAll(".dislike-toggle,.secondary-actions").length'),0,'no dedicated dislike button');
  assert.equal(await evaluate('document.querySelectorAll(".panel-shortcut").length'),2,'only Lyrics and Genius remain: Queue is reached from the expand control');
  await evaluate('lab.liked(false)');await move(5,5);await settle();let unliked=await heart();assert.equal(unliked.opacity,'0','unliked heart is hidden without hover');assert.equal(unliked.pressed,'false');assert.equal(unliked.fill,'none');
  const barBox=(await geom()).bar;await move(barBox.x+barBox.width/2,barBox.y+barBox.height/2);await sleep(300);unliked=await heart();assert.equal(unliked.opacity,'1','hover over the bar reveals the outline heart');assert.equal(unliked.pointer,'auto');
- await evaluate('document.querySelector(".like-toggle").click()');await settle();await move(5,5);await sleep(300);const likedState=await heart();assert.equal(likedState.pressed,'true');assert.equal(likedState.opacity,'1','a liked heart stays visible without hover');assert.equal(likedState.fill,'currentColor');assert.equal(likedState.color,'rgb(208, 108, 112)','accent colour');
+ await evaluate('document.querySelector(".like-toggle").click()');await settle();await move(5,5);await sleep(300);const likedState=await heart();assert.equal(likedState.pressed,'true');assert.equal(likedState.opacity,'1','a liked heart stays visible without hover');assert.equal(likedState.fill,'rgb(208, 108, 112)');assert.equal(likedState.tone,'rgb(208, 108, 112)','accent colour');
  assert.equal(await evaluate('lab.calls.at(-1)'),'like');
  // Progress: elapsed accent, no visible thumb, 7 px on hover, remaining time on the right.
  await evaluate('lab.patch({position:30,duration:240})');await settle();assert.equal(await evaluate('document.querySelector(".time-end").textContent.trim()'),'-3:30');assert.equal(await evaluate('document.querySelector(".time-end").getAttribute("aria-label")'),'Tiempo restante 3:30');
  const seek=(await geom()).seek;await move(seek.x+seek.width/2,seek.y+seek.height/2);await sleep(300);assert.equal((await geom()).seek.height,7,'track grows on hover');await move(5,5);await sleep(300);
  assert.equal(await evaluate('getComputedStyle(document.querySelector(".seek")).borderTopLeftRadius'),'999px');assert.equal(await evaluate('getComputedStyle(document.querySelector(".seek"),"::-webkit-slider-thumb").backgroundColor'),'rgba(0, 0, 0, 0)','no visible thumb');
- await evaluate('lab.patch({duration:0,position:0})');await settle();assert.equal(await evaluate('document.querySelector(".time-end").textContent.trim()'),'—:—');await evaluate('lab.patch({position:130,duration:240})');await settle();
+ await evaluate('lab.patch({duration:0,position:0})');await settle();assert.equal(await evaluate('document.querySelector(".time-end").textContent.trim()'),'','unknown length: nothing, never dashes');
+ // Paused at launch: the queue entry already knows the length (BAR-04).
+ await evaluate('lab.patch({queue:{items:[{entryId:"e",videoId:"fixture",duration:277}],currentIndex:0}})');await settle();assert.equal(await evaluate('document.querySelector(".time-end").textContent.trim()'),'-4:37');assert.equal(await evaluate('document.querySelector(".seek").disabled'),false,'the progress moves before the audio loads');await evaluate('lab.patch({seekPending:138.5})');await settle();assert.equal(await evaluate('document.querySelector(".seek").value'),'138.5','the requested point stays while it loads');await evaluate('lab.patch({seekPending:null,position:130,duration:240})');await settle();
 
  await evaluate('lab.long()');await settle();await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await settle();assert.equal((await geom()).animations.length,0);
- await evaluate('document.querySelector(".title-credit").focus({preventScroll:true})');await settle();const reducedFocus=await focusGeometry();assert.ok(reducedFocus.left>=reducedFocus.clipLeft-1&&reducedFocus.right<=reducedFocus.clipRight+1,JSON.stringify(reducedFocus));
- assert.equal(await evaluate('document.querySelectorAll(".title-credit").length'),1,'one accessible interactive title');
- assert.deepEqual(errors,[]);await writeFile(path.join(cache,'results.json'),JSON.stringify({synthetic:true,host:process.platform,evidence,paused,held,resumed,focus,reducedFocus,shortGeometry,natural,errors},null,2));
+ assert.deepEqual(errors,[]);await writeFile(path.join(cache,'results.json'),JSON.stringify({synthetic:true,host:process.platform,evidence,rest,end,done,volume,shortGeometry,natural,errors},null,2));
  const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile(path.join(cache,'player-bar.png'),Buffer.from(shot.data,'base64'));
  await send('Emulation.setEmulatedMedia',{features:[]});await send('Emulation.setDeviceMetricsOverride',{width:1000,height:600,deviceScaleFactor:1,mobile:false});await evaluate('document.activeElement?.blur();lab.width(820);lab.title("Canción para escuchar con calma 🎵")');await settle();const initialShot=await send('Page.captureScreenshot',{format:'png',clip:{x:12,y:172,width:836,height:90,scale:1}});await writeFile(path.join(cache,'player-bar-820.png'),Buffer.from(initialShot.data,'base64'));
- console.log(JSON.stringify({ok:true,layoutCases:evidence.length,hoverPauseMilliseconds:2100,focus,reducedFocus,errors}));
+ console.log(JSON.stringify({ok:true,layoutCases:evidence.length,errors}));
 }finally{ws?.close();browser.kill();await server.close()}

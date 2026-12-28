@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { t, language } from '$lib/i18n';
+  import { liquidGlass } from '$lib/glass/liquidGlass';
   import type { JamActions, JamPendingExit } from '$lib/jam/types';
   import { jamText } from './view';
 
@@ -36,7 +37,7 @@
 
 {#if pending}
   <div class="scrim" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) actions.cancelExit(); }}>
-    <div bind:this={dialog} class="dialog" data-jam-exit role="alertdialog" aria-modal="true" aria-labelledby="jam-exit-title" aria-describedby="jam-exit-message" aria-busy={busy}>
+    <div use:liquidGlass={'sheet'} bind:this={dialog} class="dialog" data-jam-exit role="alertdialog" aria-modal="true" aria-labelledby="jam-exit-title" aria-describedby="jam-exit-message" aria-busy={busy}>
       <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg></div>
       <h2 id="jam-exit-title">{$t('jam.exit.title')}</h2>
       <p id="jam-exit-message" data-jam-exit-message>{jamText(pending.reasonKey, undefined, $language)}</p>

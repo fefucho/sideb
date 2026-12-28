@@ -5,18 +5,20 @@
    *
    * LAYOUT CONTRACT (for W3, who composes this component):
    *   Mount it as a SIBLING AFTER the hero (artwork + metadata, W4) inside the same positioned box
-   *   that fills the Ahora suena area (between header and fixed player). It is `position:absolute; inset:0`,
+   *   that fills the Ahora suena area (above the fixed player). It is `position:absolute; inset:0`,
    *   and it is the ONLY vertical scroller: a transparent spacer row of `heroHeight` px exposes the fixed
    *   hero behind it; recommendations scroll over the hero on a blurred, tinted surface that starts at
    *   `max(0, heroHeight - scrollTop)`. Only rows are interactive (`pointer-events:auto`), so the hero's
    *   metadata stays clickable; wheel gestures that start over the hero are forwarded to the feed.
-   *   `heroHeight` should be >= the visible height of that area so no recommendation shows before scrolling.
+   *   `heroHeight` is the resting top edge of that sheet (`nowPlayingLayout().sheetTop`): its header always shows over
+   *   the player, tapping it raises/lowers the sheet, and in tall panels its first songs show too (LAT-07, LAT-09).
    *
    * PROPS
    *   session: number                       account session revision (page `sessionRevision`); change => back to the hero
    *   playback: PlaybackStateDto            current song + isPlaying; the native queue is never read or copied
    *   snapshot: RecommendationsSnapshot     `recommendationsState` of the page's RecommendationsController
    *   heroHeight?: number = 0               px height of the transparent hero spacer
+   *   preview?: boolean = false             songs are visible at rest: load without waiting for a scroll
    *   initialOffset?: number = 0            scrollTop to restore when the tab is shown again
    *   occurrenceId?: string | null          optional queue-entry id: replaying the same song resets the feed
    *   loggedIn?: boolean = false            like/dislike only exist when signed in
@@ -37,12 +39,15 @@
    *   onOpenArtist?, onOpenAlbum?: (browseId) => void
    *   onSongContextMenu?: (event, song) => void / onArtistContextMenu?: (event, card) => void   optional overrides of the shared menu
    *
-   * Behaviour: rows are virtualized (flat list, fixed heights 44/40/54/140/180, bounded overscan); artist shelves
+   * Behaviour: rows are virtualized (flat list, fixed heights, bounded overscan); artist shelves
    * (max 10 cards) and songs (max 10 per shelf) are not constructed until activation; stale data (other song,
    * other account session) is never rendered; errors keep partial shelves and offer retry.
    */
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { t, language, resolveMessage } from '$lib/i18n';
+  import MenuIcon from '../menu/MenuIcon.svelte';
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
+  import { sidebarLayout as panelLayout } from '$lib/player/sidebarLayout';
   import { recommendedRange } from '$lib/player/recommended-viewport';
   import {
     SidebarRecommendationsGate, currentSidebarData, projectSidebarRecommendations, shouldRequestSidebarRecommendations,
@@ -58,6 +63,7 @@
     playback: PlaybackStateDto;
     snapshot: RecommendationsSnapshot;
     heroHeight?: number;
+    preview?: boolean;
     initialOffset?: number;
     occurrenceId?: string | null;
     loggedIn?: boolean;
@@ -78,7 +84,7 @@
     onArtistContextMenu?: (event: MouseEvent, artist: BrowseCardDto) => void;
   }
   let {
-    session, playback, snapshot, heroHeight = 0, initialOffset = 0, occurrenceId = null, loggedIn = false,
+    session, playback, snapshot, heroHeight = 0, preview = false, initialOffset = 0, occurrenceId = null, loggedIn = false,
     likedIds = new Set<string>(), pendingIds = new Set<string>(), onRequestLoad, onRefresh, onSuspend, onScrollOffset,
     onPlaySong, onTogglePlayback, onAddToQueue, onToggleLike, onDislike, onOpenArtist, onOpenAlbum, onSongContextMenu, onArtistContextMenu,
   }: Props = $props();
@@ -133,6 +139,17 @@
     if (shouldRequestSidebarRecommendations({ activated, hasTrack, loading: snapshot.loading, hasData: currentData !== null, error: snapshot.error })) untrack(() => onRequestLoad());
   });
 
+  // Raised, the sheet rests right under the section selector; the content is always long enough to get there.
+  const raisedOffset = $derived(Math.max(0, heroHeight - panelLayout.headerHeight));
+  const contentHeight = $derived(activated ? Math.max(layout.total, raisedOffset + extent) : layout.total);
+  const raised = $derived(raisedOffset > 0 && position > raisedOffset / 2);
+  async function toggleSheet() {
+    if (!scroller || !hasTrack) return;
+    const target = raised ? 0 : raisedOffset;
+    if (!activated) { activated = gate.update(0, hasTrack, true); await tick(); }
+    scroller.scrollTo({ top: target, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
   function applyMaterial(top: number) {
     if (material) material.style.transform = `translateY(${sidebarFeedTop(heroHeight, top)}px)`;
   }
@@ -140,14 +157,14 @@
     if (!scroller) return;
     const top = Math.max(0, scroller.scrollTop);
     position = top; extent = scroller.clientHeight || extent;
-    activated = gate.update(top, hasTrack);
+    activated = gate.update(top, hasTrack, preview);
     applyMaterial(top);
     onScrollOffset?.(top);
   }
   let frame = 0;
   function schedule() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; read(); }); }
   // Song/session changes and hero resizes re-evaluate against the (reset) offset.
-  $effect(() => { requestKey; hasTrack; heroHeight; if (mounted) untrack(read); });
+  $effect(() => { requestKey; hasTrack; heroHeight; preview; if (mounted) untrack(read); });
 
   onMount(() => {
     mounted = true;
@@ -198,15 +215,21 @@
   data-sidebar-recommendations data-activated={activated ? 'true' : 'false'} data-mounted-rows={visible.length}
   onfocusin={event => focusedId = rowOf(event.target)} onfocusout={focusOut} onclick={rememberMenu} oncontextmenu={rememberMenu} onkeydown={rememberMenu}>
   <div class="material" bind:this={material} aria-hidden="true"></div>
-  <div class="scroller" bind:this={scroller} onscroll={schedule}>
-    <div class="content" style:height={`${layout.total}px`}>
+  <div class="scroller" bind:this={scroller} use:overlayScrollbar onscroll={schedule}>
+    <div class="content" style:height={`${contentHeight}px`}>
       {#each visible as index (rows[index].id)}
         {@const row = rows[index]}
         {#if row.kind !== 'hero'}
           <div class="entry" class:passive={row.kind === 'status' && row.state === 'idle'} data-sidebar-row={row.id} style:height={`${layout.offsets[index + 1] - layout.offsets[index]}px`} style:transform={`translateY(${layout.offsets[index]}px)`}>
             {#if row.kind === 'refresh'}
-              <div class="bar"><h2>{$t('fullscreen.recommendations')}</h2>
-                <button type="button" class="pill" disabled={snapshot.loading || !hasTrack} onclick={onRefresh}>{$t('common.refresh')}</button></div>
+              <div class="bar sheet-header">
+                <button type="button" class="sheet-toggle" data-sheet-toggle aria-expanded={raised} disabled={!hasTrack} onclick={toggleSheet}
+                  title={$t(raised ? 'windows.sidebar.recommendationsLower' : 'windows.sidebar.recommendationsRaise')}>
+                  <h2>{$t('fullscreen.recommendations')}</h2>
+                  <svg class:raised viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+                </button>
+                {#if activated}<button type="button" class="refresh" class:busy={snapshot.loading} disabled={snapshot.loading || !hasTrack} aria-label={$t('common.refresh')} title={$t('common.refresh')} onclick={onRefresh}><MenuIcon name="refresh" /></button>{/if}
+              </div>
             {:else if row.kind === 'heading'}
               <div class="bar"><h2 title={headingTitle(row)}>{headingTitle(row)}</h2>
                 {#if row.target && row.browseId && (row.target === 'artist' ? onOpenArtist : onOpenAlbum)}
@@ -216,11 +239,13 @@
               <SidebarRecommendedTrack id={row.id} index={row.index} song={row.song} current={row.song.videoId === track?.videoId} playing={playback.isPlaying}
                 {loggedIn} liked={likedIds.has(row.song.videoId)} likePending={pendingIds.has(row.song.videoId)}
                 onActivate={activateSong} {onAddToQueue} {onToggleLike} {onDislike} {onOpenArtist} {onOpenAlbum} {onSongContextMenu} />
+            {:else if row.kind === 'skeleton'}
+              <div class="skeleton" aria-hidden="true"><span class="cover"></span><span class="lines"><i></i><i></i></span></div>
             {:else if row.kind === 'artists'}
               <SidebarArtistShelf {session} cards={row.cards} label={$t('fullscreen.fansAlsoLike')} contextKey={requestKey}
                 offset={shelfOffsets.get('artists') ?? 0} onOffset={offset => shelfOffsets.set('artists', offset)} {onOpenArtist} {onArtistContextMenu} />
             {:else if row.kind === 'status' && row.state !== 'idle'}
-              <div class="status" role={row.state === 'error' ? 'alert' : 'status'} data-sidebar-status={row.state}>
+              <div class="status" class:announce={row.state === 'loading'} role={row.state === 'error' ? 'alert' : 'status'} data-sidebar-status={row.state}>
                 <p>{statusText(row)}</p>
                 {#if activated && !snapshot.loading && hasTrack}<button type="button" class="pill" onclick={onRefresh}>{$t('common.retry')}</button>{/if}
               </div>
@@ -235,23 +260,43 @@
 <style>
   .sidebar-recommendations { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: #fff; isolation: isolate; }
   /* One viewport-sized glass surface; only its top edge moves (set from scroll without re-rendering rows). */
-  .material { position: absolute; inset: 0; z-index: 0; pointer-events: none; will-change: transform;
+  .material { position: absolute; inset: 0; z-index: 0; pointer-events: none; will-change: transform; border-radius: 14px 14px 0 0; box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%);
     background: linear-gradient(rgb(14 14 14 / 28%), rgb(14 14 14 / 28%)), rgb(34 34 36 / 50%);
-    -webkit-backdrop-filter: blur(28px) saturate(1.2); backdrop-filter: blur(28px) saturate(1.2); }
-  .scroller { position: absolute; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; pointer-events: none; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 25%) transparent; }
+ backdrop-filter: blur(28px) saturate(1.2); }
+  .scroller { position: absolute; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; pointer-events: none;
+    /* The last row fades into the player instead of being cut by it, and raised rows leave before the section selector. */
+    -webkit-mask-image: linear-gradient(transparent 34px, #000 58px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(transparent 34px, #000 58px, #000 calc(100% - 22px), transparent); }
   .content { position: relative; width: 100%; min-width: 0; }
   .entry { position: absolute; inset: 0 auto auto 0; width: 100%; box-sizing: border-box; min-width: 0; pointer-events: auto; }
   .entry.passive { pointer-events: none; }
-  .bar { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 14px; }
+  .bar { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 var(--panel-inset, 20px); }
+  .sheet-header { gap: 4px; padding-right: calc(var(--panel-inset, 20px) - 6px); }
+  .sheet-toggle { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: rgb(255 255 255 / 78%); font: inherit; text-align: left; cursor: pointer; }
+  .sheet-toggle h2 { flex: 0 1 auto; }
+  .sheet-toggle svg { flex: none; width: 14px; height: 14px; transition: transform 200ms ease; }
+  .sheet-toggle svg.raised { transform: rotate(180deg); }
+  .sheet-toggle:hover:not(:disabled) { color: #fff; }
+  .sheet-toggle:disabled { cursor: default; opacity: .5; }
+  .refresh { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: rgb(255 255 255 / 78%); cursor: pointer; }
+  .refresh:hover:not(:disabled) { color: #fff; background: rgb(255 255 255 / 12%); }
+  .refresh:disabled { cursor: default; opacity: .5; }
+  .refresh.busy :global(svg) { animation: refresh-spin 1s linear infinite; }
+  @keyframes refresh-spin { to { transform: rotate(360deg); } }
+  .skeleton { display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 var(--panel-inset, 20px); }
+  .skeleton .cover { flex: none; width: 40px; height: 40px; border-radius: 4px; background: rgb(255 255 255 / 9%); }
+  .skeleton .lines { display: flex; flex: 1; flex-direction: column; gap: 7px; }
+  .skeleton i { width: 58%; height: 9px; border-radius: 5px; background: rgb(255 255 255 / 10%); } .skeleton i + i { width: 36%; background: rgb(255 255 255 / 7%); }
   h2 { min-width: 0; flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: #fff; }
   .pill { flex: none; padding: 3px 10px; border: 0; border-radius: 999px; background: rgb(255 255 255 / 10%); color: rgb(255 255 255 / 88%); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; }
   .pill.link { padding-inline: 4px; background: transparent; }
   .pill:hover:not(:disabled) { background: rgb(255 255 255 / 18%); color: #fff; }
   .pill:disabled { opacity: .45; cursor: default; }
-  .pill:focus-visible { outline: 2px solid var(--sideb-highlight, #d06c70); outline-offset: 2px; }
+  .pill:focus-visible, .sheet-toggle:focus-visible, .refresh:focus-visible { outline: 2px solid var(--sideb-highlight, #d06c70); outline-offset: 2px; }
   .status { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; padding: 0 24px; text-align: center; color: rgb(255 255 255 / 70%); font-size: 13px; }
+  .status.announce { overflow: hidden; clip-path: inset(50%); }
   .status p { margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .sheet-toggle svg { transition: none; } .refresh.busy :global(svg) { animation: none; } }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-    .material { background: rgb(14 14 14); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .material { background: rgb(14 14 14); backdrop-filter: none; }
   }
 </style>

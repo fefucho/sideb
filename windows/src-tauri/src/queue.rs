@@ -1083,6 +1083,25 @@ impl QueueStateDto {
         self.revision += 1;
     }
 
+    /// A finished Jam leaves its songs as an ordinary queue: automatic recommendations and the
+    /// queue editing commands apply again (FUL-05). Returns whether the queue belonged to a Jam.
+    pub(crate) fn release_jam(&mut self) -> bool {
+        let Some(source) = self
+            .source
+            .as_mut()
+            .filter(|source| source.kind == crate::jam::QUEUE_SOURCE_KIND)
+        else {
+            return false;
+        };
+        *source = QueueSourceDto {
+            kind: "manual".into(),
+            id: None,
+            title: None,
+        };
+        self.revision += 1;
+        true
+    }
+
     /// Replaces every occurrence after the active one (or after the resume boundary when nothing
     /// is active) with `items`, in order. History and the active occurrence are untouched, so the
     /// audio owner never changes. Always bumps the revision. Duplicated video IDs stay distinct
@@ -1753,6 +1772,8 @@ impl DurableQueue {
             .radio_entries
             .retain(|entry_id| ids.contains(entry_id.as_str()));
         queue.radio = None;
+        // No Jam survives a restart: its last queue comes back as an ordinary one.
+        queue.release_jam();
         for entry in &mut queue.items {
             entry.normalize_metadata();
         }
@@ -3572,6 +3593,35 @@ mod tests {
         assert!(q.recommendations.is_empty() && q.radio.is_none());
         let ids = entry_ids(&q.items);
         assert_eq!(ids.iter().collect::<HashSet<_>>().len(), ids.len());
+    }
+
+    #[test]
+    fn a_finished_jam_leaves_an_ordinary_queue_with_the_same_songs() {
+        let mut q = QueueStateDto::default();
+        q.replace(
+            vec![item("h1"), item("now"), item("next")],
+            1,
+            QueueSourceDto { kind: "jam".into(), id: None, title: Some("Spotify Jam".into()) },
+        );
+        let (ids, active, revision) = (entry_ids(&q.items), q.current(), q.revision);
+        // Closing the app during a Jam: the session comes back without one.
+        let restored = q.durable().restore().unwrap();
+        assert_eq!(restored.source.as_ref().unwrap().kind, "manual");
+        assert_eq!(entry_ids(&restored.items), ids);
+
+        assert!(q.release_jam());
+        assert_eq!(
+            q.source,
+            Some(QueueSourceDto { kind: "manual".into(), id: None, title: None })
+        );
+        assert_eq!((entry_ids(&q.items), q.current()), (ids, active));
+        assert_eq!(q.revision, revision + 1);
+        assert!(!q.release_jam());
+
+        let mut album = queue();
+        let source = album.source.clone();
+        assert!(!album.release_jam());
+        assert_eq!(album.source, source);
     }
 
     #[test]

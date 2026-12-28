@@ -2,9 +2,22 @@ export type MosaicSize = 'small' | 'wide' | 'large';
 export interface MosaicCell { index: number; column: number; row: number; columns: number; rows: number; size: MosaicSize }
 export interface MosaicLayout { cells: MosaicCell[]; columns: number }
 export const MOSAIC_ROWS = 3;
+export const MOSAIC_CELL = 144, MOSAIC_GAP = 8;
+const MIN_CELL = 120;
+/** Greeting, filters and section title above the mosaic, and the playback bar with some air below it. */
+const ABOVE = 188, BELOW = 100;
+
+/** Rows and cell side so the first screen of Inicio ends above the playback bar (INI-01). */
+export function mosaicGrid(windowHeight: number, titlebar = 32): { rows: 2 | 3; cell: number } {
+  const free = windowHeight - titlebar - ABOVE - BELOW;
+  const side = (rows: number) => Math.floor((free - MOSAIC_GAP * (rows - 1)) / rows);
+  const three = side(3);
+  return three >= MIN_CELL ? { rows: 3, cell: Math.min(MOSAIC_CELL, three) } : { rows: 2, cell: Math.min(MOSAIC_CELL, Math.max(MIN_CELL, side(2))) };
+}
 
 type Block = 'T' | 'B' | 'W' | 'S';
-const NEED: Record<Block, number> = { T: 3, B: 3, W: 5, S: 3 };
+/** Songs each block takes, by number of rows. */
+const NEEDS: Record<2 | 3, Record<Block, number>> = { 3: { T: 3, B: 3, W: 5, S: 3 }, 2: { T: 1, B: 1, W: 3, S: 2 } };
 const WIDTH: Record<Block, number> = { T: 2, B: 2, W: 2, S: 1 };
 const GAPS: Block[][][] = [[], [['S']], [['S', 'S'], ['W']], [['S', 'S', 'S'], ['S', 'W'], ['W', 'S']]];
 
@@ -37,7 +50,8 @@ const cell = (index: number, column: number, row: number, size: MosaicSize): Mos
 });
 
 /** Disposición por bloques sin huecos para `count` canciones. */
-export function mosaicLayout(count: number, seed: number): MosaicLayout {
+export function mosaicLayout(count: number, seed: number, rows: 2 | 3 = MOSAIC_ROWS): MosaicLayout {
+  const NEED = NEEDS[rows];
   if (!Number.isFinite(count) || count <= 0) return { cells: [], columns: 0 };
   const total = Math.floor(count);
   const random = mulberry32(seed);
@@ -48,15 +62,15 @@ export function mosaicLayout(count: number, seed: number): MosaicLayout {
   const emit = (block: Block, limit: number) => {
     const small = (c: number, r: number) => { if (next < limit) cells.push(cell(next++, c, r, 'small')); };
     if (block === 'T' || block === 'B') {
-      cells.push(cell(next++, column, block === 'T' ? 0 : 1, 'large'));
+      cells.push(cell(next++, column, block === 'T' || rows === 2 ? 0 : 1, 'large'));
       const row = block === 'T' ? 2 : 0;
-      small(column, row); small(column + 1, row);
+      if (rows === 3) { small(column, row); small(column + 1, row); }
     } else if (block === 'W') {
-      const wideRow = Math.floor(random() * MOSAIC_ROWS);
+      const wideRow = Math.floor(random() * rows);
       cells.push(cell(next++, column, wideRow, 'wide'));
-      for (let r = 0; r < MOSAIC_ROWS; r++) if (r !== wideRow) { small(column, r); small(column + 1, r); }
+      for (let r = 0; r < rows; r++) if (r !== wideRow) { small(column, r); small(column + 1, r); }
     } else {
-      for (let r = 0; r < MOSAIC_ROWS; r++) small(column, r);
+      for (let r = 0; r < rows; r++) small(column, r);
     }
     column += WIDTH[block];
   };

@@ -23,23 +23,23 @@ if(!process.execArgv.includes('--conditions=browser')) {
     const filter=value=>{input.value=value;input.dispatchEvent(new dom.Event('input',{bubbles:true}));flushSync();};
     return {host,calls,input,filter,instance,dispose:async()=>{await unmount(instance);host.remove();}};
   }
-  test('toolbar is below the complete identity row and editing/resizing keeps the actual input and selection',async()=>{
+  test('the toolbar stays in the text column beside the cover and editing/resizing keeps the actual input and selection',async()=>{
     const f=await fixture();const header=f.host.querySelector('header.collection-header');
-    assert.deepEqual([...header.children].map(node=>node.className.split(' ')[0]),['identity','toolbar']);
-    assert.equal(header.querySelector('.metadata .toolbar'),null);
+    assert.deepEqual([...header.children].map(node=>node.className.split(' ')[0]),['identity']);
+    assert.ok(header.querySelector('.metadata .toolbar .actions'));assert.ok(header.querySelector('.metadata .toolbar input'));
     f.input.focus();f.filter('Coincidencia');f.input.setSelectionRange(2,6);
     flushSync(()=>f.instance.configure({width:480}));await tick();
     assert.equal(f.host.querySelector('input'),f.input);assert.equal(document.activeElement,f.input);assert.equal(f.input.value,'Coincidencia');assert.equal(f.input.selectionStart,2);assert.equal(f.input.selectionEnd,6);
-    f.host.querySelectorAll('button.song-title')[1].click();flushSync();
+    f.host.querySelectorAll('.title-text')[1].click();flushSync();
     assert.deepEqual(f.calls.find(call=>call[0]==='play'),['play',[1,false,'custom']]);
-    const clear=f.host.querySelector('.filter button');clear.click();flushSync();assert.equal(f.input.value,'');assert.equal(document.activeElement,f.input);
+    const clear=f.host.querySelector('.filter .clear');clear.click();flushSync();assert.equal(f.input.value,'');assert.equal(document.activeElement,f.input);
     f.filter('Canción');f.input.dispatchEvent(new dom.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));flushSync();assert.notEqual(document.activeElement,f.input);assert.equal(f.input.value,'Canción');
     await f.dispose();
   });
   test('album omits sorting and playlist variants retain their save and editing permissions',async()=>{
     for(const mode of ['album','playlist','owned','liked']) {
       const f=await fixture(mode);
-      assert.equal(Boolean(f.host.querySelector('select')),mode!=='album');
+      assert.equal(Boolean(f.host.querySelector('[data-sort-trigger]')),mode!=='album');
       assert.equal(f.host.querySelectorAll('.actions > button').length,mode==='owned'||mode==='liked'?3:4);
       assert.equal(Boolean(f.host.querySelector('[draggable=true]')),mode==='owned');
       if(mode==='owned'){f.filter('Coincidencia');assert.equal(Boolean(f.host.querySelector('[draggable=true]')),false);}
@@ -50,14 +50,19 @@ if(!process.execArgv.includes('--conditions=browser')) {
   });
   test('ordering a paginated playlist requests completion and preserves filter input',async()=>{
     const f=await fixture('playlist',true);f.input.focus();f.filter('Coincidencia');
-    const select=f.host.querySelector('select');
-    // Happy DOM omits option:checked; supply the browser's selected-option query for Svelte's binding.
-    const querySelector=select.querySelector.bind(select);
-    select.querySelector=selector=>selector===':checked'?select.selectedOptions[0]??null:querySelector(selector);
-    select.selectedIndex=1;select.dispatchEvent(new dom.Event('change',{bubbles:true}));flushSync();await tick();
-    assert.deepEqual(f.calls.filter(call=>call[0]==='complete'),[['complete']]);assert.equal(f.host.querySelector('input'),f.input);assert.equal(document.activeElement,f.input);assert.equal(f.input.value,'Coincidencia');
+    f.host.querySelector('[data-sort-trigger]').click();flushSync();await tick();
+    f.host.querySelectorAll('[role=menuitemradio]')[1].click();flushSync();await tick();
+    assert.deepEqual(f.calls.filter(call=>call[0]==='complete'),[['complete']]);assert.equal(f.host.querySelector('input'),f.input);assert.equal(f.input.value,'Coincidencia');
     assert.equal(f.host.querySelector('header .actions button').disabled,true);
     await f.dispose();
+  });
+  test('one sort menu: everyone can view by, only an own playlist can keep the order',async()=>{
+    for(const mode of ['playlist','owned']) {
+      const f=await fixture(mode);f.host.querySelector('[data-sort-trigger]').click();flushSync();await tick();
+      const options=[...f.host.querySelectorAll('[role=menuitemradio]')];assert.equal(options.length,mode==='owned'?11:5);
+      if(mode==='owned'){options[6].click();flushSync();await tick();assert.deepEqual(f.calls.at(-1),['sort','newest']);assert.equal(f.host.querySelector('[role=menu]'),null);}
+      await f.dispose();
+    }
   });
   test('both detail headers retain shuffle, save, menu, description and credit destinations',async()=>{
     for(const mode of ['album','playlist']) {
@@ -66,9 +71,9 @@ if(!process.execArgv.includes('--conditions=browser')) {
       actions[2].click();flushSync();await tick();assert.equal(f.calls.at(-1)[0],'save');
       actions[3].dispatchEvent(new dom.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true}));flushSync();
       if(mode==='album')assert.deepEqual(f.calls.at(-1),['menu','album']);else assert.deepEqual(f.calls.at(-1),['menu']);
-      if(mode==='album'){f.host.querySelector('.credit button').click();flushSync();assert.deepEqual(f.calls.at(-1),['artist','artist']);}
+      if(mode==='album'){f.host.querySelector('.credit [role=link]').click();flushSync();assert.deepEqual(f.calls.at(-1),['artist','artist']);}
       const description=f.host.querySelector('button.description');description.focus();description.click();flushSync();await tick();
-      assert.ok(f.host.querySelector('[role=dialog]'));document.dispatchEvent(new dom.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));flushSync();await tick();
+      assert.ok(f.host.querySelector('[role=dialog]'));document.activeElement.dispatchEvent(new dom.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));flushSync();await tick();
       assert.equal(f.host.querySelector('[role=dialog]'),null);assert.equal(document.activeElement,description);
       await f.dispose();
     }

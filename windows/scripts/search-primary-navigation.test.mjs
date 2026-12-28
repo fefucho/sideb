@@ -62,13 +62,13 @@ function assertSecondaryKeyboardAccess(html) {
 }
 test('recent HTML marks query and song playback only; heading, delete and credits remain secondary',()=>{
   const html=modal({query:'',results:null},[{kind:'query',key:'query:hello',query:'hello',lastUsedAt:2},{kind:'track',key:'track:youtube:track',track:song,lastUsedAt:1}],true);
-  assert.deepEqual(primaries(html).map(tag=>tag.match(/class="([^"]+)"/)[1].split(/\s+/)[0]),['query-suggestion','play']);
+  assert.deepEqual(primaries(html).map(tag=>tag.match(/class="([^"]+)"/)[1].split(/\s+/)[0]),['query-suggestion','primary']);
   assert.ok(html.includes('Quitar del historial de YouTube Music'));
   assertSecondaryKeyboardAccess(html);
 });
 test('QuickResults HTML marks song playback and MediaCard open in provider section order',()=>{
   const html=modal({query:'hello',associatedQuery:'hello',results:{top:[],topSongs:[],songs:[song],artists:[card],albums:[],playlists:[]},error:null});
-  assert.deepEqual(primaries(html).map(tag=>tag.match(/class="([^"]+)"/)[1].split(/\s+/)[0]),['play','primary']);
+  assert.deepEqual(primaries(html).map(tag=>tag.match(/class="([^"]+)"/)[1].split(/\s+/)[0]),['primary','primary']);
   assertSecondaryKeyboardAccess(html);
 });
 test('Arrow navigation reads primary buttons while the Tab trap preserves secondary controls',async()=>{
@@ -90,7 +90,7 @@ test('provider media credits retain direct artist and album navigation',async()=
 test('text-only provider suggestions remain separate primary rows with no invented native result',()=>{
  const html=modal({query:'typed',associatedQuery:'typed',queries:['provider second','provider first'],results:{top:[],topSongs:[],songs:[],artists:[],albums:[],playlists:[]},error:null});
  assert.equal(primaries(html).length,2);assert.ok(html.indexOf('provider second')<html.indexOf('provider first'));
- assert.ok(!html.includes('media-card'));assert.ok(!html.includes('song-row'));assert.ok(html.includes('query-suggestion'));
+ assert.ok(!html.includes('search-row'));assert.ok(html.includes('query-suggestion'));
 });
 
 test('inline preview arrow navigation skips secondary artist and menu buttons',async()=>{
@@ -111,15 +111,15 @@ test('autocomplete caps active-query text at three while preserving heterogeneou
  const topSong={kind:'song',id:song.videoId,title:song.title,subtitle:song.artists,thumbnail:null,duration:60};
  const album={kind:'album',id:'record',title:'Provider Album',subtitle:'Main Artist',thumbnail:null,duration:null};
  const html=modal({query:'typed',associatedQuery:'typed',queries:['query one','query two','query three','query four'],results:{top:[topSong,card,album],topSongs:[song],songs:[],artists:[],albums:[],playlists:[]},error:null});
- assert.deepEqual(primaries(html).map(tag=>tag.match(/class="([^"]+)"/)?.[1].split(/\s+/)[0]??'query'),['play','primary','primary','query-suggestion','query-suggestion','query-suggestion']);
+ assert.deepEqual(primaries(html).map(tag=>tag.match(/class="([^"]+)"/)?.[1].split(/\s+/)[0]??'query'),['primary','primary','primary','query-suggestion','query-suggestion','query-suggestion']);
  assert.ok(html.indexOf('Song (feat.')<html.indexOf('query one'),'completions come last, after the results');assert.ok(!html.includes('query four'));
- assert.equal((html.match(/class="song-row/g)??[]).length,1);assert.ok(html.includes('featured-link'));assert.ok(html.indexOf('Artist</h3>')<html.indexOf('Provider Album'));
+ assert.equal((html.match(/class="search-row/g)??[]).length,3,'songs, artists and albums use the same row');assert.ok(html.includes('featured-link'));assert.ok(html.indexOf('Artist</h3>')<html.indexOf('Provider Album'));
 });
 
 test('quick typed video shows its video label and remains a playable primary result',()=>{
  const video={...song,videoId:'video',title:'Provider Video',isVideo:true};
  const html=modal({query:'video',associatedQuery:'video',queries:[],results:{top:[{...card,kind:'video',id:'video',title:video.title}],topSongs:[video],songs:[],artists:[],albums:[],playlists:[]},error:null});
- assert.equal(primaries(html).length,1);assert.ok(html.includes('VIDEO'));assert.ok(html.includes('Provider Video'));
+ assert.equal(primaries(html).length,1);assert.match(html,/>(?:Video|Videos)</,'its badge or its group says it is a video');assert.ok(html.includes('Provider Video'));
 });
 
 test('provider section exposes show-all for a query-only endpoint',async()=>{
@@ -127,5 +127,5 @@ test('provider section exposes show-all for a query-only endpoint',async()=>{
  // A filtered page (opaque params) is the provider's own list, not the by-category view of the general search.
  const data={query:'q',lastSearchedQuery:'q',mode:'all',params:'opaque-filter',hasSearched:true,isLoading:false,error:null,page:{chips:[],correction:null,continuation:null,sections:[{id:'query-only',title:'Provider section',layout:'list',items:[],songs:[],actions:[],moreQuery:'provider-expanded-query',moreParams:null,moreBrowseId:null}]}};
  const html=render(SearchView,{props:{data,backendReady:true,currentTrackId:null,isPlaying:false,draftQuery:'q',preview:{query:'',results:null},onAction:noop,onSelectParams:noop,onLoadMore:noop,onMore:noop,onSubmit:noop,onRetry:noop,onModeChange:noop,onPlaySong:noop,onOpenAlbum:noop,onDraftChange:noop,onPreviewFocus:noop,onPreviewDismiss:noop}}).body;
- assert.ok(html.includes('Mostrar todo'));
+ assert.ok(html.includes('Ver todo'));
 });

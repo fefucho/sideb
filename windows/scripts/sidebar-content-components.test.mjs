@@ -49,6 +49,10 @@ if(!process.execArgv.includes('--conditions=browser')) {
   assert.equal(rows[0].querySelector('.duration').textContent,'2:05');
   rows[1].click();assert.deepEqual(played,[2]);document.querySelector('.view-queue').click();assert.equal(opened,1);
   await unmount(app);
+  // Short panel: the next song in one line, with the queue one click away (LAT-07).
+  const line=mount(Up,{target:document.body,props:{session:1,playback:playback(),line:true,limit:1,onSelectQueue:index=>played.push(index),onOpenQueue:()=>opened++}});flushSync();await settle();
+  assert.match(document.querySelector('.line-text').textContent.replace(/\s+/g,' '),/^Sigue: B /);assert.equal(document.querySelectorAll('.row').length,0);
+  document.querySelector('.line-song').click();assert.deepEqual(played,[2,1]);document.querySelector('.line-queue').click();assert.equal(opened,2);await unmount(line);
   const last=mount(Up,{target:document.body,props:{session:1,playback:playback({queue:{...playback().queue,currentIndex:3}}),onSelectQueue(){}}});flushSync();await settle();
   assert.equal(document.querySelectorAll('.row').length,0);assert.ok(document.querySelector('.empty'));assert.equal(document.querySelector('.view-queue'),null);await unmount(last);
  });
@@ -61,6 +65,6 @@ if(!process.execArgv.includes('--conditions=browser')) {
   select.value='lyrics';select.dispatchEvent(new dom.Event('change',{bubbles:true}));flushSync();
   assert.equal(sidebarPreferences.currentBottomContent(),'lyrics');
   sidebarPreferences.setBottomContent('queue');flushSync();assert.equal(select.value,'queue');
-  assert.match(document.body.textContent,/Panel inferior del reproductor/);await unmount(app);
+  assert.match(document.body.textContent,/Debajo de los controles/);await unmount(app);
  });
 }

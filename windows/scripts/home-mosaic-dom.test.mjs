@@ -30,7 +30,7 @@ if(!process.execArgv.includes('--conditions=browser')){
   const all=target.querySelectorAll('.cell').length;assert.ok(all>0&&all<27,'only nearby cells are mounted');
   const scroller=target.querySelector('[data-horizontal-scroll]');
   assert.ok(Math.max(...lefts(target))<6*152,'cells beyond the window margin are not mounted');
-  assert.ok(target.querySelector('.space').getAttribute('style').match(/width: ?\d+px/));
+  assert.ok(target.querySelector('.track .space').getAttribute('style').match(/width: ?\d+px/));
   const card=first.querySelector('article');assert.match(card.textContent,/Title 0-0/);assert.match(card.textContent,/Artist 0/);
   first.querySelector('button.primary').click();assert.deepEqual(calls.at(-1),['play','v0-song0']);
   card.dispatchEvent(new dom.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));assert.deepEqual(calls.at(-1),['menu','song']);

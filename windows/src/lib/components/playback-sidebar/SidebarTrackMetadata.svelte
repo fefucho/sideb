@@ -18,9 +18,11 @@
    */
   import { t, language, resolveMessage } from '$lib/i18n';
   import type { PlaybackStateDto } from '$lib/types';
+  import type { Credit } from '$lib/featured/artists';
   import ArtistCredits from '$lib/components/ArtistCredits.svelte';
   import FeaturedTrackTitle from '$lib/components/FeaturedTrackTitle.svelte';
   import MoreIcon from '$lib/components/common/MoreIcon.svelte';
+  import LikeIcon from '$lib/components/common/LikeIcon.svelte';
   import DislikeIcon from '$lib/components/common/DislikeIcon.svelte';
 
   interface Props {
@@ -33,6 +35,8 @@
   }
   let { playback, loggedIn = false, liked = false, likePending = false, likeError = null, onToggleLike, onDislike, onAddToQueue, onOpenArtist, onOpenAlbum, onOpenMenu, onRetryPlayback }: Props = $props();
   const track = $derived(playback.currentTrack);
+  /** Guests that left the title for the artist line because it did not fit (LAT-06). */
+  let guests = $state<Credit[] | null>(null);
   const busy = $derived(likePending || playback.isLoading);
 
   function menuKey(event: KeyboardEvent) {
@@ -44,9 +48,9 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="metadata" role="group" aria-label={$t('windows.ui.currentSong')} oncontextmenu={event => { if (onOpenMenu && track) { event.preventDefault(); onOpenMenu(event); } }}>
-  <div class="text">
+  <div class="text" data-title-room>
     <h2 class="title" title={track?.title ?? $t('player.noPlayback')}>
-      {#if track}<FeaturedTrackTitle {track} {onOpenArtist} prefetch scrollTitle />{:else}{$t('player.noPlayback')}{/if}
+      {#if track}<FeaturedTrackTitle {track} {onOpenArtist} prefetch scrollTitle playing={playback.isPlaying} onGuests={value => guests = value} />{:else}{$t('player.noPlayback')}{/if}
     </h2>
     {#if playback.error}
       <button type="button" class="retry" onclick={onRetryPlayback} disabled={!onRetryPlayback} aria-label={$t('player.retryPlayback')} title={resolveMessage(playback.error, $language)}>
@@ -56,7 +60,7 @@
     {:else if track}
       <div class="credits">
         <ArtistCredits {track} artistRuns={track.artistRuns} artists={track.artists} artistId={track.artistId} {onOpenArtist}
-          album={track.album} albumId={track.albumId} {onOpenAlbum} scroll />
+          album={track.album} albumId={track.albumId} {onOpenAlbum} scroll playing={playback.isPlaying} {guests} />
       </div>
     {/if}
   </div>
@@ -73,7 +77,7 @@
       <button type="button" class="action like" class:liked disabled={!loggedIn || !track || busy} onkeydown={menuKey} onclick={onToggleLike}
         aria-pressed={liked} aria-busy={likePending || undefined} aria-label={$t(liked ? 'detail.track.unlike' : 'detail.track.like')}
         title={!loggedIn ? $t('windows.ui.signInToUseLike') : $t(liked ? 'detail.track.unlike' : 'detail.track.like')}>
-        <svg viewBox="2 1.68 20 20" aria-hidden="true" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.7c0 4.2-6.4 9.1-8.8 11-2.4-1.9-8.8-6.8-8.8-11a4.9 4.9 0 0 1 8.8-3.1 4.9 4.9 0 0 1 8.8 3.1Z" /></svg>
+        <LikeIcon filled={liked} size={22} />
       </button>
     {/if}
     {#if onAddToQueue}
@@ -94,8 +98,10 @@
 <style>
   .metadata { box-sizing:border-box; display:flex; align-items:flex-start; gap:8px; width:100%; height:68px; min-width:0; color:#fff; }
   .text { display:flex; flex:1 1 auto; flex-direction:column; gap:5px; min-width:0; }
-  .title { margin:0; min-width:0; overflow:hidden; font-size:24px; font-weight:700; line-height:1.2; white-space:nowrap; }
-  .credits { display:flex; min-width:0; overflow:hidden; color:rgb(255 255 255 / 70%); font-size:14px; font-weight:500; line-height:1.3; white-space:nowrap;
+  .title { margin:0; min-width:0; overflow:hidden; font-size:22px; font-weight:700; line-height:28.8px; white-space:nowrap; }
+  /* The moving title fades out over the side margin of the panel. */
+  .title:has(> :global(.scroll-title)) { overflow:visible; --title-lead:14px; }
+  .credits { display:flex; min-width:0; color:rgb(255 255 255 / 70%); font-size:14px; font-weight:500; line-height:1.3; white-space:nowrap;
     --credit-artist-weight:500; --credit-album-size:1em; --credit-album-weight:500; --credit-album-color:rgb(255 255 255 / 60%);
     --credit-separator-size:13px; --credit-separator-weight:400; --credit-separator-color:rgb(255 255 255 / 40%); }
   .retry { display:flex; align-items:center; gap:6px; max-width:100%; padding:0; border:0; background:transparent; color:#ffd60a; font:inherit; font-size:12px; text-align:left; cursor:pointer; }

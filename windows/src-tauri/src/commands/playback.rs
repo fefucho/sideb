@@ -159,7 +159,7 @@ fn queue_entry_from_record(song: sideb_core::SongItemRecord) -> QueueEntryDto {
     entry
 }
 
-fn maybe_prefetch_radio(app: tauri::AppHandle) {
+pub(crate) fn maybe_prefetch_radio(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
     let core = match state.core.read() {
         Ok(core) => core.clone(),
@@ -3006,6 +3006,11 @@ mod dismissal_tests {
         pb.runtime.source = None;
 
         pb.queue.source.as_mut().unwrap().kind = "jam".into();
+        assert!(!can_automix_queue(&pb));
+        // Once the Jam is over its queue continues like any other, unless autoplay is off.
+        assert!(pb.queue.release_jam());
+        assert!(can_automix_queue(&pb));
+        pb.runtime.autoplay = false;
         assert!(!can_automix_queue(&pb));
     }
 

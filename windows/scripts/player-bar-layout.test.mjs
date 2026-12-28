@@ -9,5 +9,5 @@ test('real PlayerBar geometry, clipping, title cycle, input and overlay in Edge 
  timeout:180000
 },()=>{
  const result=spawnSync(process.execPath,[fileURLToPath(new URL('./player-bar-browser.mjs',import.meta.url))],{encoding:'utf8',timeout:175000,windowsHide:true});
- assert.equal(result.status,0,result.stdout+result.stderr);const evidence=JSON.parse(result.stdout.trim());assert.equal(evidence.ok,true);assert.equal(evidence.layoutCases,16);assert.deepEqual(evidence.errors,[]);
+ assert.equal(result.status,0,result.stdout+result.stderr);const evidence=JSON.parse(result.stdout.trim());assert.equal(evidence.ok,true);assert.equal(evidence.layoutCases,24);assert.deepEqual(evidence.errors,[]);
 });

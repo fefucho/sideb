@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
   import '$lib/styles/controls.css';
   import { onMount, tick } from 'svelte';
   import { t, language } from '$lib/i18n';
@@ -89,7 +90,7 @@
 
 <svelte:window onpointerdown={outsideMenu} />
 
-<div class="panel" class:fullscreen={variant === 'fullscreen'} data-jam-panel data-stage={stage}>
+<div use:overlayScrollbar={{ enabled: variant === 'fullscreen' }} class="panel" class:fullscreen={variant === 'fullscreen'} data-jam-panel data-stage={stage}>
   <header>
     <span class="glyph" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="8" r="3" /><path d="M2.500 20c0-3.600 2.500-5.700 5.500-5.700s5.500 2.100 5.500 5.700Z" />{#if stage === 'live'}<path d="M16.500 9.500a3.500 3.500 0 0 1 0 5M19.500 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" />{:else}<circle cx="16.500" cy="9" r="2.600" /><path d="M16 14.300c3-.4 5.500 1.200 5.500 5.700H16Z" />{/if}</svg>
@@ -260,7 +261,7 @@
 
 <style>
   .panel { display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; width: 100%; min-width: 0; padding: 16px; color: #f3f3f6; font-size: 13px; line-height: 1.35; text-align: left; }
-  .panel.fullscreen { height: 100%; overflow-y: auto; padding: 24px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 28%) transparent; }
+  .panel.fullscreen { height: 100%; overflow-y: auto; padding: 8px var(--panel-inset, 12px) 40px; mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
   p, h2, b { margin: 0; }
   header { display: flex; align-items: center; gap: 10px; }
   .glyph { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff; background: color-mix(in srgb, var(--sideb-accent) 90%, transparent); }
@@ -298,7 +299,7 @@
   .track .text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
   .text b, .text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .text b { font-size: 13px; font-weight: 600; } .text span { color: rgb(255 255 255 / 68%); font-size: 12px; }
   time { flex: none; color: rgb(255 255 255 / 52%); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .cover { display: grid; place-items: center; flex: none; width: 38px; height: 38px; overflow: hidden; border-radius: 6px; color: rgb(255 255 255 / 45%); background: var(--sideb-surface-hover); } .cover img { width: 100%; height: 100%; object-fit: cover; } .cover svg { width: 16px; height: 16px; }
+  .cover { display: grid; place-items: center; flex: none; width: 38px; height: 38px; overflow: hidden; border-radius: var(--sideb-track-artwork-radius, 4px); color: rgb(255 255 255 / 45%); background: var(--sideb-surface-hover); } .cover img { width: 100%; height: 100%; object-fit: cover; } .cover svg { width: 16px; height: 16px; }
   .arrow { align-self: center; width: 11px; height: 11px; color: rgb(255 255 255 / 52%); }
   .searching, .waiting { display: flex; align-items: center; gap: 8px; color: rgb(255 255 255 / 66%); font-size: 12px; }
   .no-match { display: flex; flex-direction: column; gap: 2px; } .no-match b { font-size: 12px; font-weight: 500; } .no-match span { color: rgb(255 255 255 / 66%); font-size: 11px; }

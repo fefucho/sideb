@@ -1,8 +1,10 @@
 <script lang="ts" generics="T extends SearchViewportItem">
  import {onMount,tick,untrack,type Snippet} from 'svelte';
  import {SearchViewportGeometry,type SearchViewportItem} from '$lib/search/viewport';
- interface Props {items:T[];estimate:(item:T,width:number)=>number;canFocus?:(item:T,primaryOnly:boolean)=>boolean;children:Snippet<[T,number]>;scrollElement?:HTMLElement|null;active?:boolean;documentKey:string;styleKey?:string}
- let {items,estimate,canFocus=()=>true,children,scrollElement=null,active=true,documentKey,styleKey=''}:Props=$props();
+ interface Props {items:T[];estimate:(item:T,width:number)=>number;canFocus?:(item:T,primaryOnly:boolean)=>boolean;children:Snippet<[T,number]>;scrollElement?:HTMLElement|null;
+  /** Height of the bar pinned over the top of the scroller: nothing may end up behind it. */
+  inset?:number;active?:boolean;documentKey:string;styleKey?:string}
+ let {items,estimate,canFocus=()=>true,children,scrollElement=null,inset=0,active=true,documentKey,styleKey=''}:Props=$props();
  let host:HTMLDivElement;
  let mounted=$state(false);
  let snapshot=$state(untrack(()=>items));
@@ -59,14 +61,14 @@
  onMount(()=>{mounted=true;});
  $effect(()=>{
   if(!mounted||!active)return;
-  scrollElement;
+  scrollElement;inset;
   const scroll=root();if(!scroll)return;
   let frame=0,measureFrame=0;
   let pending=new Map<string,number>();
   const readPosition=()=>{
    const bounds=host.getBoundingClientRect(),scrollBounds=scroll.getBoundingClientRect();
    width=Math.max(1,bounds.width||scroll.clientWidth||1000);
-   top=scrollBounds.top-bounds.top;viewport=scroll.clientHeight||800;
+   top=scrollBounds.top+inset-bounds.top;viewport=Math.max(1,(scroll.clientHeight||800)-inset);
   };
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;readPosition();});};
   const flushMeasurements=()=>{
@@ -119,7 +121,7 @@
   menuKey=key;
   void tick().then(()=>{menuKey=active&&document.querySelector('[role="menu"]')?key:null;});
  }
- async function focusEntry(index:number,backward=false,primaryOnly=false){
+ async function focusEntry(index:number,backward=false,primaryOnly=false,column=0){
   const item=snapshot[index];if(!item)return;
   requestedKey=item.key;
   const scroll=root();
@@ -128,7 +130,8 @@
   sync();await tick();
   const node=rowNodes.get(item.key);
   const controls=[...node?.querySelectorAll<HTMLElement>('button:not(:disabled),[tabindex="0"]')??[]];
-  const primary=controls.find(control=>control.hasAttribute('data-search-primary'));
+  const primaries=controls.filter(control=>control.hasAttribute('data-search-primary'));
+  const primary=node?.querySelector('[data-tiles]')?primaries[Math.min(column,primaries.length-1)]:primaries[0];
   (primaryOnly?primary:backward?controls.at(-1):controls[0])?.focus({preventScroll:true});
   requestedKey=null;
  }
@@ -139,10 +142,16 @@
   const index=row?.dataset.searchEntry?geometry.indices.get(row.dataset.searchEntry):undefined;
   if(index==null)return;
   const nextFocusable=(step:number,primaryOnly=false)=>{let next=index+step;while(next>=0&&next<snapshot.length&&!canFocus(snapshot[next],primaryOnly))next+=step;return next;};
-  if((event.key==='ArrowDown'||event.key==='ArrowUp')&&target.matches('[data-search-primary]')){
+  // Rows of covers: left/right walk the row, up/down keep the column.
+  const tiles=row!.querySelector('[data-tiles]')?[...row!.querySelectorAll<HTMLElement>('[data-search-primary]')]:[];
+  if((event.key==='ArrowLeft'||event.key==='ArrowRight')&&tiles.includes(target)){
+   const next=tiles[tiles.indexOf(target)+(event.key==='ArrowRight'?1:-1)];
+   if(next){event.preventDefault();next.focus();}
+  }else if((event.key==='ArrowDown'||event.key==='ArrowUp')&&target.matches('[data-search-primary]')){
    const step=event.key==='ArrowDown'?1:-1;
+   const column=Math.max(0,tiles.indexOf(target));
    const next=nextFocusable(step,true);
-   if(next>=0&&next<snapshot.length){event.preventDefault();void focusEntry(next,step<0,true);}
+   if(next>=0&&next<snapshot.length){event.preventDefault();void focusEntry(next,step<0,true,column);}
   }else if(event.key==='Tab'){
    const controls=[...row!.querySelectorAll<HTMLElement>('button:not(:disabled),[tabindex="0"]')];
    const boundary=event.shiftKey?controls[0]:controls.at(-1),next=nextFocusable(event.shiftKey?-1:1);

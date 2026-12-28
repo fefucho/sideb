@@ -12,6 +12,10 @@ Side B's Rust workspace and Windows package already declare GPL-3.0-or-later. Th
 
 [Kaset](https://github.com/sozercan/kaset), by sozercan and contributors, provided an essential starting point and design inspiration for the macOS app. Its MIT copyright and permission notice are preserved in [docs/licenses/Kaset-MIT.txt](docs/licenses/Kaset-MIT.txt), copied from the [upstream license](https://github.com/sozercan/kaset/blob/main/LICENSE).
 
+## rust-glass
+
+The optional Liquid Glass surfaces of the Windows app port the lens profile and the brightness curve of [rust-glass](https://github.com/MasterKPG/rust-glass), by Mohammad Amara, dual-licensed under MIT or Apache-2.0. Side B uses it under MIT; its notice is preserved in [docs/licenses/rust-glass-MIT.txt](docs/licenses/rust-glass-MIT.txt).
+
 ## Optional visual provider: Spotify Canvas
 
 Both apps ship an optional, separable provider package, `extensions/spotify-canvas`, preinstalled but inactive and removable from Settings. It is an independent Rust executable (`sideb-spotify-canvas`, `.exe` on Windows) that talks to the host over JSON/stdio v1. It is MIT-licensed ([extensions/spotify-canvas/LICENSE](extensions/spotify-canvas/LICENSE)) and credits the Wolframe Team research (MIT) and SpotifyScraper (MIT) in [extensions/spotify-canvas/THIRD_PARTY_NOTICES.md](extensions/spotify-canvas/THIRD_PARTY_NOTICES.md), together with a summary of the licenses of the Rust crates compiled into the executable (all permissive: MIT, Apache-2.0, ISC, BSD, Zlib, Unicode-3.0, CDLA-Permissive-2.0). The same LICENSE and notices travel next to the executable inside both packages (`Contents/Resources/VisualProviders/spotify-canvas/` on macOS, `provider/spotify-canvas/` on Windows).

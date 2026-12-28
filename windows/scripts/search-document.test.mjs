@@ -8,7 +8,7 @@ const rowsUrl=await module('provider-rows');
 const {projectSearchSection}=await import(rowsUrl);
 const songsUrl=await module('songs');
 const categoriesUrl=await module('categories',source=>source.replace("from './provider-rows'",`from '${rowsUrl}'`).replace("from './songs'",`from '${songsUrl}'`));
-const {projectSearchDocument}=await import(await module('document',source=>source.replace("from './provider-rows'",`from '${rowsUrl}'`).replace("from './categories'",`from '${categoriesUrl}'`)));
+const {projectSearchDocument,arrangeSearchTiles,tileColumns}=await import(await module('document',source=>source.replace("from './provider-rows'",`from '${rowsUrl}'`).replace("from './categories'",`from '${categoriesUrl}'`)));
 const {SearchViewportGeometry}=await import(await module('viewport'));
 const {visibleSearchSuggestions}=await import(await module('suggestions'));
 
@@ -27,13 +27,13 @@ test('5000 mixed occurrences pair in linear work, including duplicate IDs and un
  assert.equal(projectSearchSection(section),projection);assert.equal(reads,5000,'playback reuses the projection');
 });
 
-test('document omits empty and duplicate principal headings and append reuses old entries',()=>{
+test('document marks the principal heading, omits empty ones and append reuses old entries',()=>{
  const principal={id:'principal',title:'Same title',layout:'top',items:[{id:'artist',kind:'artist'}],songs:[],actions:[],primaryItemIndex:0,relatedItemIndices:[],moreParams:'opaque'};
- const list={id:'empty-title',title:' ',layout:'list',items:[],songs:[{videoId:'repeat',setVideoId:'a'},{videoId:'repeat',setVideoId:'b'}],actions:[]};
+ const list={id:'empty-title',title:' ',layout:'list',items:[],songs:[{videoId:'repeat',title:'One',setVideoId:'a'},{videoId:'repeat',title:'One',setVideoId:'b'}],actions:[]};
  const page={sections:[principal,list]};
  const first=projectSearchDocument(page);
  assert.deepEqual(first.map(entry=>entry.kind),['heading','principal','row','row']);
- assert.equal(first[0].showTitle,false);assert.equal(first[0].section.moreParams,'opaque');
+ assert.equal(first[0].principal,true);assert.equal(first[0].section.moreParams,'opaque');
  assert.notEqual(first[2].key,first[3].key);
  assert.equal(projectSearchDocument(page),first);
  const appended=projectSearchDocument({...page,sections:[...page.sections,{...list,id:'append'}]});
@@ -78,4 +78,21 @@ test('typed suggestions share a three-text policy and preserve every entity and 
  assert.equal(visibleSearchSuggestions(entries,'  '),entries);
  const mixed=[music[0],texts[0],music[1],...texts.slice(1)];
  assert.deepEqual(visibleSearchSuggestions(mixed,'q'),[music[0],texts[0],music[1],texts[1],texts[2]]);
+});
+
+test('rows whose title draws nothing are left out, including the Hangul filler that shows as an empty line',()=>{
+ const songs=['Visible','  ','\u3164'.repeat(100),'\u200b\u2800','🔥'].map((title,index)=>({videoId:`v${index}`,title}));
+ const entries=projectSearchDocument({sections:[{id:'list',title:'Songs',layout:'list',items:[],songs,actions:[]}]});
+ assert.deepEqual(entries.filter(entry=>entry.kind==='row').map(entry=>entry.row.song.title),['Visible','🔥']);
+});
+
+test('filtered collections become rows of covers from 900 px on, and appending keeps the full rows already there',()=>{
+ assert.equal(tileColumns(899),0);assert.equal(tileColumns(900),4);
+ const section={id:'albums',title:'Albums',layout:'list',items:Array.from({length:10},(_,index)=>({kind:'album',id:`a${index}`,title:`Album ${index}`})),songs:[],actions:[]};
+ const entries=projectSearchDocument({sections:[section]}),tiles=arrangeSearchTiles(entries,4);
+ assert.equal(arrangeSearchTiles(entries,0),entries,'narrow windows keep the list');
+ assert.deepEqual(tiles.filter(entry=>entry.kind==='tiles').map(entry=>entry.rows.length),[4,4,2]);
+ const again=arrangeSearchTiles(entries,4);tiles.forEach((entry,index)=>assert.equal(again[index],entry));
+ const songs=projectSearchDocument({sections:[{id:'s',title:'Songs',layout:'list',items:[],songs:[{videoId:'x',title:'X'}],actions:[]}]});
+ assert.ok(arrangeSearchTiles(songs,4).every(entry=>entry.kind!=='tiles'),'songs stay as rows');
 });

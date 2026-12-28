@@ -61,16 +61,16 @@ for (const tab of ['playlists','albums','artists']) {
     const html = library(Grid,tab);
     assert.ok(cards(html).length>0 && cards(html).length<40);
     assert.ok(!html.includes(`${tab==='playlists'?'playlist':tab==='albums'?'album':'artist'} 1999`));
-    assert.equal((html.match(/class="pin-actions/g)??[]).length,cards(html).length);
+    assert.equal((html.match(/class="pin /g)??[]).length,cards(html).length);
     assert.ok(!cards(html).some(match=>match[0].includes('compact')));
   });
   test(`${tab} list keeps compact actions while mounting a bounded viewport`, () => {
     const html = library(List,tab);
     assert.ok(cards(html).length>0 && cards(html).length<24);
     assert.ok(cards(html).every(match=>match[0].includes('compact')));
-    assert.equal((html.match(/class="pin-actions/g)??[]).length,cards(html).length);
+    assert.equal((html.match(/class="pin /g)??[]).length,cards(html).length);
     assert.equal((html.match(/class="compact-menu/g)??[]).length,cards(html).length);
-    assert.ok(html.includes('height:92px'));
+    assert.ok(html.includes('height:60px'));
   });
 }
 test('a small collection renders all its cards in either presentation', () => {
@@ -78,11 +78,11 @@ test('a small collection renders all its cards in either presentation', () => {
 });
 
 const VirtualCatalog = await component('src/lib/components/explore/VirtualCatalog.svelte', 'grid');
-test('Library card pitch reserves the extra pin row without changing the default catalog pitch', () => {
+test('Library cards keep only their text and 32px of air below the cover (the pin lives on it)', () => {
   const items=collection('album',20), children=()=>{};
   // Initial width800 gives4 columns and186.5px artwork. Height includes every row, not just mounted cells.
   const standard=render(VirtualCatalog,{props:{items,children}}).body;
-  const library=render(VirtualCatalog,{props:{items,children,rowExtra:132}}).body;
+  const library=render(VirtualCatalog,{props:{items,children,rowExtra:100}}).body;
   assert.ok(standard.includes('height: 1322.5px'));
-  assert.ok(library.includes('height: 1592.5px'));
+  assert.ok(library.includes('height: 1432.5px'));
 });

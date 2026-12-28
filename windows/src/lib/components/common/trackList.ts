@@ -28,11 +28,3 @@ export function selectionFor(keys: string[], current: Set<string>, index: number
   }
   return { selected: new Set([keys[index]]), anchor: index, activate: true };
 }
-
-export function normalizeHistoryDate(title: string): string {
-  const trimmed = title.trim();
-  if (/^(today|hoy)$/i.test(trimmed)) return 'Hoy';
-  if (/^(yesterday|ayer)$/i.test(trimmed)) return 'Ayer';
-  const names: Record<string, string> = { Monday: 'Lunes', Tuesday: 'Martes', Wednesday: 'Miércoles', Thursday: 'Jueves', Friday: 'Viernes', Saturday: 'Sábado', Sunday: 'Domingo', January: 'enero', February: 'febrero', March: 'marzo', April: 'abril', May: 'mayo', June: 'junio', July: 'julio', August: 'agosto', September: 'septiembre', October: 'octubre', November: 'noviembre', December: 'diciembre' };
-  return trimmed.replace(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)\b/g, name => names[name]);
-}

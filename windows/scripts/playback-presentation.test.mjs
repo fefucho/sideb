@@ -78,47 +78,44 @@ test('section mapping between fullscreen and lateral panels', () => {
   assert.equal(P.selectSidebarPanel(same, 'artwork'), same);
 });
 
-test('content reserve versus overlay at the real thresholds', () => {
-  const reserve = P.sidebarReserve();
-  // Docked panel (FIX-368): the reserve is the panel width, without the old 6 px insets.
-  assert.equal(reserve, 380);
-  // Mac contract: reserve only while at least 480 px of page remain.
-  assert.equal(P.contentReserve({ windowWidth: 253 + 380 + 480, leftReserve: 253, presented: true }), 380);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 380 + 479, leftReserve: 253, presented: true }), 0);
-  assert.equal(P.contentReserve({ windowWidth: 4000, leftReserve: 253, presented: false }), 0);
-  // Minimum window with expanded or collapsed navigation (tauri minWidth 960): overlay vs reserve.
-  assert.equal(P.contentReserve({ windowWidth: 960, leftReserve: 253, presented: true }), 0);
-  assert.equal(P.contentReserve({ windowWidth: 960, leftReserve: 60, presented: true }), 380, 'collapsed navigation leaves 520 px: reserve');
-  assert.equal(P.contentReserve({ windowWidth: Number.NaN, leftReserve: 0, presented: true }), 0);
+test('the panel never covers the page: it always reserves its width and folds the navigation when the page would drop under 480 px', () => {
+  assert.equal(P.contentReserve({ presented: false, width: 380 }), 0);
+  assert.equal(P.contentReserve({ presented: true, width: 380 }), 380);
+  const folds = (windowWidth, expandedReserve = 253, width = 380, mode = 'sidebar') => P.needsCompactNavigation({ mode, windowWidth, expandedReserve, width });
+  assert.equal(folds(253 + 380 + 480), false);
+  assert.equal(folds(253 + 380 + 479), true);
+  assert.equal(folds(960, 253, 380, 'bar'), false, 'closing the panel undoes it');
+  for (const windowWidth of [960, 1199, 1200]) assert.equal(folds(windowWidth, 253, 380, 'fullscreen'), false, 'fullscreen keeps the column as the user left it');
+  // Minimum window (tauri minWidth 960) with the navigation in icons, docked or floating: 480 px or more stay for the page.
+  for (const iconsReserve of [60, 72]) for (const preferred of [null, 340, 520]) {
+    const width = P.effectiveSidebarWidth({ windowWidth: 960, iconsReserve, preferred });
+    assert.ok(960 - iconsReserve - P.contentReserve({ presented: true, width }) >= 480, `${iconsReserve}/${preferred}: ${width}`);
+  }
 });
 
-test('width is clamped to 350-420 and the reserve follows the real width', () => {
-  assert.deepEqual([300, 350, 380, 420, 600, NaN].map(P.sidebarWidth), [350, 350, 380, 420, 420, 380]);
-  assert.deepEqual([350, 380, 420].map(width => P.sidebarReserve(width)), [350, 380, 420]);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 420 + 480, leftReserve: 253, presented: true, width: 420 }), 420);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 420 + 479, leftReserve: 253, presented: true, width: 420 }), 0);
-  assert.equal(P.contentReserve({ windowWidth: 253 + 350 + 480, leftReserve: 253, presented: true, width: 350 }), 350);
+test('width: 380 by default, 420 in wide windows, 340-520 chosen; a narrow window only lowers what is shown', () => {
+  assert.deepEqual([300, 340, 380, 520, 600, NaN].map(value => P.sidebarWidth(value)), [340, 340, 380, 520, 520, 380]);
+  const shown = (windowWidth, preferred = null) => P.effectiveSidebarWidth({ windowWidth, iconsReserve: 60, preferred });
+  assert.deepEqual([shown(1440), shown(1599), shown(1600), shown(2048)], [380, 380, 420, 420]);
+  assert.equal(shown(1440, 500), 500);
+  assert.equal(shown(1000, 500), 460, 'gives width before the page loses its 480 px');
+  assert.equal(shown(700, 500), 340, 'never under its minimum');
 });
 
-test('panel leaves the Windows titlebar clear and the footer keeps controls visible at short heights', () => {
+test('panel leaves the Windows titlebar clear and the controls keep one height in the three tabs', () => {
   assert.equal(P.panelHeight(640, 32), 640 - 32, 'contents start below the caption strip of the window buttons');
   assert.equal(P.SIDEBAR.captionHeight, 32, 'the strip matches the 32 px native window buttons');
   for (const height of [596, 700, 800, 1000]) {
-    const footer = P.footerHeight(height, 'lyrics');
-    assert.ok(footer < height - P.SIDEBAR.headerHeight, `${height}: header and footer fit together`);
-    assert.ok(footer >= 200 + 68 + 16);
+    const controls = P.footerHeight(height, 'artwork');
+    assert.equal(P.footerHeight(height, 'lyrics'), controls + 64); assert.equal(P.footerHeight(height, 'queue'), controls + 64);
+    assert.ok(P.footerHeight(height, 'lyrics') < height - P.SIDEBAR.headerHeight, `${height}: header and footer fit together`);
   }
-  assert.equal(P.showsUpcoming(839, 'artwork'), false);
-  assert.equal(P.showsUpcoming(840, 'artwork'), true);
-  assert.equal(P.showsUpcoming(900, 'queue'), false);
-  assert.equal(P.showsUpcoming(900, 'artwork', true), false, 'portrait never shows the up-next block');
-  assert.equal(P.footerHeight(1000, 'artwork', true), 240, 'portrait footer is just the controls');
-  assert.equal(P.progressToTransportSpacing(1000), 7, 'fixed gap (FIX-351)');
 });
 
-test('bottom bar keeps symmetric room for the outer trigger', () => {
+test('bottom bar: centered with room for the outer trigger; narrow content only reserves the trigger side', () => {
   assert.equal(P.barWidth(2000), 820);
-  assert.equal(P.barWidth(707), 547);
+  assert.equal(P.barWidth(780), 620);
+  assert.equal(P.barWidth(707), 607);
   assert.equal(P.barWidth(100), 0);
 });
 

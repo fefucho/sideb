@@ -4,6 +4,8 @@
   import { externalUrl, lyricSpans, type GeniusState, type GeniusAnnotation } from '$lib/genius/types';
   import TrackInformation from './TrackInformation.svelte';
   import GeniusAnnotationView from './GeniusAnnotation.svelte';
+  import PanelOptions from './PanelOptions.svelte';
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
   import { annotationPalette, annotationTint, annotationText, type AnnotationColorMode } from '$lib/genius/highlight';
   let { state: geniusState, controller, title = '', artists = '', artwork = null, onOpenExternal }: { state: GeniusState; controller: GeniusController; title?: string; artists?: string; artwork?: string | null; onOpenExternal?: (url: string) => void } = $props();
   let colorMode=$state<AnnotationColorMode>('artwork');
@@ -33,7 +35,7 @@
     const selection = window.getSelection();
     if (event.detail > 0 && selection && !selection.isCollapsed && selection.containsNode(button, true)) return;
     const rectangles=Array.from(button.getClientRects());
-    const clip=button.closest('.genius-panel')?.getBoundingClientRect();
+    const clip=button.closest('.genius-scroll')?.getBoundingClientRect();
     const clickedRect=event.detail>0?rectangles.findIndex(rect=>event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom):rectangles.findIndex(rect=>rect.bottom>Math.max(0,clip?.top??0)&&rect.top<Math.min(window.innerHeight,clip?.bottom??window.innerHeight));
     const request = ++annotationRequest;
     pendingAnchor = button;
@@ -55,21 +57,19 @@
   const candidates = $derived(geniusState.searchResults.length ? geniusState.searchResults : geniusState.resolution?.candidates ?? []);
 </script>
 <svelte:window onpointerdown={cancelPendingAnnotation} onresize={cancelMovingRequest} />
-<section class="genius-panel" data-owns-space aria-label={$t('genius.lyricsAndAnnotations')} style:--annotation-tint={tint} style:--annotation-active-tint={activeTint} onscroll={cancelMovingRequest}>
-  <div class="options">
-    <button class="menu-trigger" aria-label={$t('genius.options')} aria-expanded={options} onclick={() => options = !options}>⋯</button>
-    {#if options}<div class="menu" role="group" aria-label={$t('genius.options')}>
+<section class="genius-panel" data-owns-space aria-label={$t('genius.lyricsAndAnnotations')} style:--annotation-tint={tint} style:--annotation-active-tint={activeTint}>
+  <PanelOptions label={$t('genius.options')} bind:open={options}>
       <button onclick={() => changeMode('lyrics')}>{$t('genius.backToLyrics')}</button>
       <button onclick={() => changeMode('information')}>{$t('fullscreen.songInformation')}</button>
       <button onclick={() => changeMode('annotations')}>{$t('genius.annotations')}</button>
       <button onclick={() => { correcting = true; options = false; }}>{$t('genius.changeMatch')}</button>
       <button onclick={() => { options = false; void controller.refresh(); }}>{$t('genius.refreshData')}</button>
-      <label class="color-choice">{$t('windows.genius.annotationColor')}<select bind:value={colorMode} aria-label={$t('windows.genius.annotationColor')}><option value="artwork">{$t('windows.genius.colorArtwork')}</option><option value="contrast">{$t('windows.genius.colorContrast')}</option><option value="neutral">{$t('windows.genius.colorNeutral')}</option></select></label>
+      <label>{$t('windows.genius.annotationColor')}<select bind:value={colorMode} aria-label={$t('windows.genius.annotationColor')}><option value="artwork">{$t('windows.genius.colorArtwork')}</option><option value="contrast">{$t('windows.genius.colorContrast')}</option><option value="neutral">{$t('windows.genius.colorNeutral')}</option></select></label>
       {#if externalUrl(geniusState.resolution?.song?.url) && onOpenExternal}<button onclick={() => onOpenExternal?.(externalUrl(geniusState.resolution?.song?.url)!)}>{$t('genius.viewOnGenius')}</button>{/if}
       <label><input type="checkbox" checked={geniusState.automaticFetch} onchange={(e) => controller.setAutomaticFetch(e.currentTarget.checked)} />{$t('genius.automaticSearch')}</label>
       <label><input type="checkbox" checked={geniusState.diagnostics} onchange={(e) => controller.setDiagnostics(e.currentTarget.checked)} />{$t('genius.showDiagnostics')}</label>
-    </div>{/if}
-  </div>
+  </PanelOptions>
+  <div class="genius-scroll" use:overlayScrollbar onscroll={cancelMovingRequest}>
   {#if geniusState.error}<p role="alert">{resolveMessage(geniusState.error, $language)} <button onclick={() => geniusState.resolution?.song ? controller.retryContents() : controller.refresh()}>{$t('common.retry')}</button></p>{/if}
   {#if geniusState.diagnostics}<p class="diagnostics">{$t('genius.diagnostics')} · {geniusState.phase} · {geniusState.annotations.length}</p>{/if}
   {#if correcting || geniusState.phase === 'ambiguous' || geniusState.phase === 'notFound'}
@@ -94,9 +94,13 @@
       {#each geniusState.lyrics as line, index (index)}<p class:header={line.isHeader}>{#each lyricSpans(line) as span, spanIndex (spanIndex)}{@const pieces=annotationText(span.text)}{#if span.referentId !== null && pieces.text}{pieces.before}<span role="button" tabindex="0" class="lyric-span" class:highlighted={hovered === span.referentId} class:active={selected?.referentId === span.referentId} aria-label={`${$t('genius.annotation')}: ${span.text}`} aria-pressed={selected?.referentId === span.referentId} onkeydown={annotationKey} onmouseenter={() => hovered = span.referentId} onmouseleave={() => hovered = null} onfocus={() => hovered = span.referentId} onblur={() => hovered = null} onclick={(event) => showAnnotation(span.referentId!, event)}>{pieces.text}</span>{pieces.after}{:else}{span.text}{/if}{/each}</p>{/each}
     </div>
   {/if}
+  </div>
   {#if selected && anchor}{#key `${trackKey}:${selected.id}:${anchorRectIndex}`}<GeniusAnnotationView annotation={selected} {anchor} {anchorRectIndex} onClose={closeAnnotation} {onOpenExternal} />{/key}{/if}
 </section>
 <style>
-  .genius-panel { height: 100%; overflow: auto; scrollbar-gutter:stable; position: relative; padding: 16px 50px 30px 12px; color: #f4f4f5; box-sizing: border-box; } button,input { font: inherit; color: inherit; } button { border: 1px solid #ffffff20; border-radius: 8px; padding: 8px 10px; background: #ffffff0d; cursor: pointer; } button:focus-visible,input:focus-visible { outline: 2px solid white; outline-offset: 3px; } button:disabled { opacity: .5; cursor: default; } .options { position: absolute; right: 8px; top: 8px; z-index: 2; } .menu-trigger { font-size: 24px; border: none; background: transparent; } .menu { position: absolute; right: 0; width: 270px; display: grid; padding: 8px; border: 1px solid #ffffff20; border-radius: 12px; background: #29292e; box-shadow: 0 8px 28px #0008; } .menu button { text-align: left; border: none; } .menu label { padding: 8px; font-size: 13px; } form { display: flex; gap: 8px; flex-wrap: wrap; } input:not([type=checkbox]) { background: #ffffff0d; border: 1px solid #ffffff30; border-radius: 8px; padding: 8px; flex: 1; min-width: 100px; } .candidate,.annotation-row { display: grid; text-align: left; margin: 8px 0; width: 100%; } .candidate span { opacity: .65; } .lyrics { text-align: left; user-select: text; font-size: 20px; font-weight: 600; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; } .lyrics p { margin: 0 0 7px; } .lyrics p.header { font-size: 16px; font-weight: 700; opacity: .6; margin: 18px 0 6px; } .lyrics p.header:first-child { margin-top:4px; } .lyrics .lyric-span { display: inline; font: inherit; line-height: inherit; white-space: pre-wrap; color: inherit; padding: 0; border: 0; border-radius: 1px; background: rgb(var(--annotation-tint) / .16); user-select: text; box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: pointer; text-align: left; } .lyrics .lyric-span.highlighted { background: rgb(var(--annotation-tint) / .28); } .lyrics .lyric-span.active { background: rgb(var(--annotation-active-tint) / .48); } .diagnostics { font-size: 12px; opacity: .6; }
-.lyric-span:focus-visible {outline:2px solid white;outline-offset:2px;} .color-choice {display:flex;align-items:center;gap:8px;justify-content:space-between;} .color-choice select {max-width:130px;font:inherit;color:inherit;background:#29292e;border:1px solid #ffffff30;border-radius:5px;padding:4px;}
+  .genius-panel { position: relative; width: 100%; height: 100%; min-width: 0; color: #f4f4f5; }
+  .genius-scroll { box-sizing: border-box; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 4px var(--panel-inset, 12px) 56px; mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent calc(100% - 10px)); }
+  @media (forced-colors: active) { .genius-scroll { mask-image: none; } }
+  button,input { font: inherit; color: inherit; } button { border: 1px solid #ffffff20; border-radius: 8px; padding: 8px 10px; background: #ffffff0d; cursor: pointer; } button:focus-visible,input:focus-visible { outline: 2px solid white; outline-offset: 3px; } button:disabled { opacity: .5; cursor: default; } form { display: flex; gap: 8px; flex-wrap: wrap; } input:not([type=checkbox]) { background: #ffffff0d; border: 1px solid #ffffff30; border-radius: 8px; padding: 8px; flex: 1; min-width: 100px; } .candidate,.annotation-row { display: grid; text-align: left; margin: 8px 0; width: 100%; } .candidate span { opacity: .65; } .lyrics { text-align: left; user-select: text; font-size: 20px; font-weight: 600; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; } .lyrics p { margin: 0 0 7px; } .lyrics p.header { font-size: 14px; font-weight: 700; opacity: .6; margin: 20px 0 6px; } .lyrics p.header:first-child { margin-top:4px; } .lyrics .lyric-span { display: inline; font: inherit; line-height: inherit; white-space: pre-wrap; color: inherit; padding: 0; border: 0; border-radius: 1px; background: rgb(var(--annotation-tint) / .16); user-select: text; box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: pointer; text-align: left; } .lyrics .lyric-span.highlighted { background: rgb(var(--annotation-tint) / .28); } .lyrics .lyric-span.active { background: rgb(var(--annotation-active-tint) / .48); } .diagnostics { font-size: 12px; opacity: .6; }
+.lyric-span:focus-visible {outline:2px solid white;outline-offset:2px;}
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liquidGlass } from '$lib/glass/liquidGlass';
   import ControlButton from '$lib/components/common/ControlButton.svelte';
   import {untrack} from 'svelte';
   import {overlayScrollbar} from '$lib/scroll/overlayScrollbar';
@@ -6,13 +7,16 @@
   import SearchFilterChips from './SearchFilterChips.svelte';
   import HorizontalNavigation from '../common/HorizontalNavigation.svelte';
   import SearchViewport from './SearchViewport.svelte';
-  import {projectSearchDocument, estimateSearchEntryHeight, searchEntryCanFocus} from '$lib/search/document';
+  import {arrangeSearchTiles, tileColumns, projectSearchDocument, estimateSearchEntryHeight, searchEntryCanFocus} from '$lib/search/document';
+  import {isUnrelatedPage,withoutTopResult} from '$lib/search/relevance';
   import {filterSearchPage} from '$lib/search/videoPreferences';
   import {searchPreferences,categoryViewPreference} from '$lib/search/searchPreferences';
   import {categoryPage,categoryTitleKey,emptyCategoryInput} from '$lib/search/categories';
   import SearchCategoryGrid from './SearchCategoryGrid.svelte';
 
-  import {t} from '$lib/i18n';
+  import {t,language} from '$lib/i18n';
+  import {providerHeading,providerLabel} from '$lib/i18n/presentation';
+  import {createRail,type RailControls} from '$lib/horizontal/rail';
 
   import type { AlbumCardDto, BrowseCardDto, SongDto } from '$lib/types';
   import type { SearchMode, SearchPartialError } from '$lib/search/controller';
@@ -20,8 +24,9 @@
   import type {SearchActionDto,SearchSectionDto} from '$lib/types';
   import type { SearchPreviewData } from '$lib/search/preview';
   import QuickResults from './QuickResults.svelte';
-  import SearchSongRow from './SearchSongRow.svelte';
   import MediaCard from '../common/MediaCard.svelte';
+  import SearchRow from './SearchRow.svelte';
+  import SectionHeading from '../common/SectionHeading.svelte';
   import SearchResultCard from './SearchResultCard.svelte';
   import SearchPrincipal from './SearchPrincipal.svelte';
 
@@ -75,21 +80,28 @@
   let visibleCategoryView=$state(untrack(()=>$categoryViewPreference));
   $effect(()=>{if(active)visibleCategoryView=$categoryViewPreference;});
   const categoryMode=$derived(visibleCategoryView&&displayData.params==null&&displayData.page!=null);
-  const basePage=$derived(categoryMode?categoryPage(displayData.page!,displayData.categories??emptyCategoryInput(),category=>$t(categoryTitleKey[category])):displayData.page);
+  const rawPage=$derived(filterSearchPage(displayData.page,visibleShowVideos));
+  const unrelated=$derived(isUnrelatedPage(rawPage,displayData.lastSearchedQuery));
+  const sourcePage=$derived(unrelated&&displayData.page?withoutTopResult(displayData.page):displayData.page);
+  const basePage=$derived(categoryMode?categoryPage(sourcePage!,displayData.categories??emptyCategoryInput(),category=>$t(categoryTitleKey[category])):sourcePage);
   const displayPage=$derived(filterSearchPage(basePage,visibleShowVideos));
-  const entries=$derived(projectSearchDocument(displayPage));
+  let resultsWidth=$state(0);
+  // A hidden page measures 0: it keeps the last arrangement until it is shown again.
+  let columns=$state(0);
+  $effect(()=>{if(resultsWidth>0)columns=tileColumns(resultsWidth);});
+  const entries=$derived(arrangeSearchTiles(projectSearchDocument(displayPage),columns));
+  // The title line and its row of cards are separate virtual entries; they meet through the section (GEN-06).
+  const rails=new WeakMap<SearchSectionDto,RailControls>();
+  const onlyVideos=(section:SearchSectionDto)=>section.songs.length>0&&section.songs.every(song=>song.isVideo);
+  function railFor(section:SearchSectionDto){let rail=rails.get(section);if(!rail)rails.set(section,rail=createRail());return rail;}
   const documentKey=$derived(`${displayData.lastSearchedQuery}:${displayData.params??''}:${categoryMode}`);
   let expandedSections=$state<Record<string,boolean>>({});
   $effect(()=>{documentKey;visibleShowVideos;expandedSections={};});
   let composing=false;
-  let scrollbarGutter=$state(0);
-  $effect(()=>{
-    if(!active||!contentScrollElement)return;
-    const element=contentScrollElement;
-    const measure=()=>scrollbarGutter=Math.max(0,element.offsetWidth-element.clientWidth);
-    const observer=new ResizeObserver(measure);observer.observe(element);measure();
-    return ()=>observer.disconnect();
-  });
+  // The title leaves with the content; only the field and the filters stay (BUS-05).
+  let barHeight=$state(0);
+  let scrolled=$state(0);
+  const TITLE_HEIGHT=72; // --page-header-top + the title: where the bar reaches the top
   let searchInput: HTMLInputElement;
   let searchForm: HTMLFormElement;
   let searchFocused = $state(false);
@@ -183,10 +195,10 @@
 
 <svelte:window onkeydown={onWindowKeydown} onpointerdowncapture={onWindowMouseDown} />
 
-<div class="search-page" style:--search-scrollbar-gutter={`${scrollbarGutter}px`}>
-  <header class="search-header">
-    <div class="search-header-inner">
-      <h1>{$t('search.title')}</h1>
+<div class="search-page">
+  <div class="results-scroll" bind:this={contentScrollElement} use:overlayScrollbar onscroll={event=>{if(active)scrolled=event.currentTarget.scrollTop;}} style:scroll-padding-top={`${barHeight}px`} aria-busy={displayData.isLoading}>
+    <h1 style:opacity={Math.max(0,1-scrolled/48)}>{$t('search.title')}</h1>
+    <header class="search-header" class:pinned={scrolled>TITLE_HEIGHT-8} bind:offsetHeight={barHeight}>
       <form bind:this={searchForm} class="search-form" role="search" onsubmit={submit}>
         <div class="search-field" role="group" aria-label={$t('search.title')} onfocusout={onSearchFocusout}>
           <svg class="search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><path d="m16.5 16.5 4 4"></path></svg>
@@ -204,8 +216,8 @@
           />
           {#if preview.isLoading}<span class="input-spinner" aria-label={$t('search.loading.quick')}></span>{:else if draftQuery}<button class="clear-button" type="button" aria-label={$t('detail.search.clear')} onclick={() => { onDraftChange(''); focusSearch(); searchInput.focus(); }}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25"></circle><path d="m7.5 7.5 5 5m0-5-5 5"></path></svg></button>{/if}
           {#if showPreview}
-            <div class="preview-popover" role="region" aria-label={$t('search.suggestions.title')}>
-              <div class="preview-content"><QuickResults {onRemoveSuggestion} preview={preview} variant="dropdown" onSelectCard={selectFromPreview} onPlaySong={playFromPreview} onQuery={query=>{dismissSearch();onSubmit(query,data.mode);}} /></div>
+            <div use:liquidGlass={'sheet'} class="preview-popover" role="region" aria-label={$t('search.suggestions.title')}>
+              <div class="preview-content" use:overlayScrollbar><QuickResults {onRemoveSuggestion} preview={preview} variant="dropdown" onSelectCard={selectFromPreview} onPlaySong={playFromPreview} onQuery={query=>{dismissSearch();onSubmit(query,data.mode);}} /></div>
               <div class="preview-footer"><span>{$t('search.submit.full_results')}</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4v6h9m-3-3 3 3-3 3"/></svg></div>
             </div>
           {/if}
@@ -213,53 +225,64 @@
       </form>
 
       <SearchFilterChips chips={displayData.page?.chips??[]} disabled={!backendReady||displayData.isLoading} {active} onSelect={onSelectParams}/>
-
-    </div>
-  </header>
-
-  <div class="results-scroll" bind:this={contentScrollElement} use:overlayScrollbar aria-live="polite" aria-busy={displayData.isLoading}>
+    </header>
+    <div class="results" bind:clientWidth={resultsWidth} aria-live="polite">
     {#if displayData.page?.correction}{@const correction=displayData.page.correction}<div class="correction" role="status"><span>{$t(correction.applied?'search.correction.showing':'search.correction.suggested',[correction.query])}</span>{#if correction.applied}<button type="button" onclick={()=>correction.originalParams?onSelectParams(correction.originalParams):onSearchOriginal?.()}>{$t('search.correction.original')}</button>{:else}<button type="button" onclick={()=>correction.params?onSelectParams(correction.params):onSubmit(correction.query,'all')}>{$t('search.correction.search')}</button>{/if}</div>{/if}
+    {#if unrelated&&!displayData.isLoading}<div class="correction" role="status">{$t('windows.search.noMatches',[displayData.lastSearchedQuery])}</div>{/if}
     {#if displayData.isLoading}<div class="state" role="status"><span class="spinner"></span>{$t('search.loading.catalog')}</div>{/if}
     {#if displayData.error}<div class="partial-error" role="alert">{displayData.error}<ControlButton type="button" onclick={()=>displayData.page?.continuation?onLoadMore():retry()}>{$t('common.retry')}</ControlButton></div>{/if}
-    <SearchViewport items={entries} estimate={estimateSearchEntryHeight} canFocus={searchEntryCanFocus} scrollElement={contentScrollElement} {active} {documentKey} styleKey={$t('search.provider.related')}>
+    <SearchViewport items={entries} estimate={estimateSearchEntryHeight} canFocus={searchEntryCanFocus} scrollElement={contentScrollElement} inset={barHeight} {active} {documentKey} styleKey={$t('search.provider.related')}>
       {#snippet children(entry)}
         {#if entry.kind==='heading'}
-          <div class="section-heading">{#if entry.showTitle}<h2>{entry.section.title}</h2>{/if}{#if entry.section.moreParams||entry.section.moreBrowseId||entry.section.moreQuery}<ControlButton type="button" onclick={()=>onMore(entry.section)}>{$t('search.provider.show_all')}</ControlButton>{/if}</div>
+          <div class="heading"><SectionHeading title={entry.principal?$t('search.category.top_result'):providerHeading(entry.section.title,$language)} rail={railFor(entry.section)}
+            onMore={entry.section.moreParams||entry.section.moreBrowseId||entry.section.moreQuery?()=>onMore(entry.section):undefined}/></div>
         {:else if entry.kind==='principal'&&entry.projection.primary}
           <section class="principal-container"><SearchPrincipal primary={entry.projection.primary} related={entry.projection.related} remaining={[]} section={entry.section} expanded={expandedSections[entry.key]??false} onExpandedChange={value=>expandedSections={...expandedSections,[entry.key]:value}} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} {onAction} {onPlaySong} {onOpenArtist} {onOpenAlbum} {onOpenPlaylist} {openCard} {openAlbumForSong}/></section>
         {:else if entry.kind==='actions'}
-          <div class="search-actions">{#each entry.section.actions as action,index (`${action.title}:${index}`)}<ControlButton type="button" onclick={()=>onAction(action,entry.section)}>{action.title}</ControlButton>{/each}</div>
+          <div class="search-actions">{#each entry.section.actions as action,index (`${action.title}:${index}`)}<ControlButton type="button" onclick={()=>onAction(action,entry.section)}>{providerLabel(action.title,$language)}</ControlButton>{/each}</div>
         {:else if entry.kind==='carousel'}
-          <HorizontalNavigation {active} bleed="28px" label={entry.section.title || $t('search.title')} revision={documentKey} center="80px">
+          <HorizontalNavigation {active} rail={railFor(entry.section)} bleed="var(--page-gutter)" label={providerHeading(entry.section.title,$language) || $t('search.title')} revision={documentKey} center="calc(var(--shelf-card-width) / 2 + 2px)">
           <div class="card-shelf" data-horizontal-scroll>{#each entry.rows as row,itemIndex (`${row.itemIndex??'song'}:${row.songIndex??itemIndex}`)}
-            {#if row.song}{@const song=row.song}<SearchSongRow {song} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} onPlay={onPlaySong} {onOpenArtist} onOpenAlbum={id=>openAlbumForSong(song,id)}/>
+            {#if row.song}{@const song=row.song}<SearchRow {song} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} onPlay={onPlaySong} {onOpenArtist} onOpenAlbum={id=>openAlbumForSong(song,id)}/>
             {:else if row.card}{@const card=row.card}<SearchResultCard {card} size={card.kind==='artist'?'artist':card.kind==='playlist'?'playlist':'album'} onActivate={()=>openCard(card)}/>{/if}
           {/each}</div>
           </HorizontalNavigation>
         {:else if entry.kind==='loading'}
           <div class="state" role="status"><span class="spinner"></span></div>
         {:else if entry.kind==='grid'}
-          <SearchCategoryGrid rows={entry.rows} label={entry.section.title} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} {onPlaySong} {onOpenArtist} {openAlbumForSong}/>
+          <SearchCategoryGrid rows={entry.rows} label={providerHeading(entry.section.title,$language)} videoBadge={!onlyVideos(entry.section)} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} {onPlaySong} {onOpenArtist} {openAlbumForSong}/>
+        {:else if entry.kind==='tiles'}
+          <div class="tiles" data-tiles style:--tile-columns={entry.columns}>{#each entry.rows as row (row.itemIndex)}{@const card=row.card!}<MediaCard {card} onOpen={()=>openCard(card)} {onOpenArtist}/>{/each}</div>
         {:else if entry.kind==='row'}{@const row=entry.row}
-          {#if row.song}{@const song=row.song}<SearchSongRow {song} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} onPlay={onPlaySong} {onOpenArtist} onOpenAlbum={id=>openAlbumForSong(song,id)}/>
-          {:else if row.card}{@const card=row.card}<MediaCard {card} layout="compact" onOpen={()=>openCard(card)} {onOpenArtist} onOpenAlbum={id=>onOpenAlbum({id,title:card.album??'',subtitle:card.artists??null,thumbnail:card.thumbnail})}/>{/if}
+          <div class="row">
+          {#if row.song}{@const song=row.song}<SearchRow {song} videoBadge={!onlyVideos(entry.section)} currentTrackId={visiblePlayback.currentTrackId} isPlaying={visiblePlayback.isPlaying} onPlay={onPlaySong} {onOpenArtist} onOpenAlbum={id=>openAlbumForSong(song,id)}/>
+          {:else if row.card}{@const card=row.card}<SearchRow {card} onOpen={openCard} {onOpenArtist}/>{/if}
+          </div>
         {/if}
       {/snippet}
     </SearchViewport>
-    {#if displayData.page?.continuation&&!categoryMode}<ControlButton type="button" disabled={displayData.loadingMore} onclick={onLoadMore}>{$t(displayData.loadingMore?'common.loading':'search.provider.load_more')}</ControlButton>{/if}
+    {#if displayData.page?.continuation&&!categoryMode}<ControlButton class="load-more" type="button" disabled={displayData.loadingMore} onclick={onLoadMore}>{$t(displayData.loadingMore?'common.loading':'search.provider.load_more')}</ControlButton>{/if}
     {#if !displayData.isLoading&&!displayData.error&&!displayPage?.sections.length}<div class="state empty-state"><strong>{$t(displayData.hasSearched?'search.empty.query':'search.empty.prompt_title',[displayData.lastSearchedQuery])}</strong></div>{/if}
+    </div>
   </div>
 </div>
 
 <style>
-  .search-page { --search-bg: var(--sideb-background, #1b1b1e); --search-surface: var(--sideb-sidebar, #24242a); display:flex; width:100%; min-height:0; height:100%; flex:1; flex-direction:column; margin:0; color:#f2f2f4; }
-  /* The header reaches the top of the window under the floating top bar instead of leaving an empty strip above it (PAR-066). */
-  .search-header { position:sticky; z-index:30; top:0; flex:none; padding:calc(18px + var(--titlebar-height, 0px)) calc(28px + var(--search-scrollbar-gutter, 0px)) 12px 28px; border-bottom:1px solid rgb(255 255 255 / 7%); background:rgb(27 27 30 / 88%); backdrop-filter:blur(18px) saturate(1.2); }
-  .search-header-inner { min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:12px; }
-  .search-header h1{margin:0;font-size:40px;font-weight:700;line-height:1.2;letter-spacing:-1px;}
+  .search-page { display:flex; width:100%; min-height:0; height:100%; flex:1; flex-direction:column; margin:0; color:#f2f2f4; }
+  /* One scroller for the whole page: the title goes up with the results and the bar with the field and the filters stays
+     pinned under the window buttons (PAR-066, BUS-05). */
+  .results-scroll { box-sizing:border-box; min-height:0; flex:1; overflow:auto; overflow-anchor:none; padding:0 var(--page-gutter) 120px; }
+  /* The space over the title is its margin, not padding of the scroller: a sticky bar stops at the padding and would let
+     the results show above it. */
+  h1 { position:relative; z-index:31; margin:calc(var(--titlebar-height, 0px) + var(--page-header-top)) 0 0; height:48px; font-size:var(--page-title-size); font-weight:700; line-height:1.2; letter-spacing:-.4px; pointer-events:none; }
+  .search-header { position:sticky; z-index:30; top:0; display:flex; flex-direction:column; gap:10px; min-width:0; margin:calc(-1 * var(--titlebar-height, 0px)) calc(-1 * var(--page-gutter)) 0; padding:calc(var(--titlebar-height, 0px) + var(--page-header-gap)) var(--page-gutter) 10px; pointer-events:none; }
+  .search-header > :global(*) { pointer-events:auto; }
+  .search-header::before { content:''; position:absolute; z-index:-1; inset:0; border-bottom:1px solid rgb(255 255 255 / 7%); background:rgb(27 27 30 / 94%); backdrop-filter:blur(18px) saturate(1.2); opacity:0; pointer-events:none; }
+  .search-header.pinned::before { opacity:1; }
+  @media (prefers-reduced-motion: no-preference) { .search-header::before { transition:opacity .14s ease-out; } }
   .search-form { position:relative; z-index:31; width:100%; margin:0; }
   .search-field { position:relative; display:flex; width:100%; align-items:center; }
-  .search-field input { box-sizing:border-box; width:100%; height:38px; padding:8px 40px; border:1px solid rgb(255 255 255 / 9%); border-radius:999px; outline:none; background:rgb(255 255 255 / 7%); color:#fff; font:inherit; font-size:14px; line-height:20px; }
+  .search-field input { box-sizing:border-box; width:100%; height:40px; padding:9px 40px; border:1px solid rgb(255 255 255 / 9%); border-radius:999px; outline:none; background:rgb(255 255 255 / 7%); color:#fff; font:inherit; font-size:14px; line-height:20px; }
   .search-field input::-webkit-search-cancel-button { display:none; }
   .search-field input:focus { border-color:rgb(255 255 255 / 24%); background:rgb(255 255 255 / 9%); }
   .search-field input::placeholder { color:rgb(255 255 255 / 48%); }
@@ -269,27 +292,28 @@
   .input-spinner { position:absolute; right:14px; width:14px; height:14px; border:1.5px solid rgb(255 255 255 / 20%); border-top-color:rgb(255 255 255 / 76%); border-radius:50%; animation:spin .75s linear infinite; }
   .clear-button:hover { color:#fff; background:rgb(255 255 255 / 9%); }
   .preview-popover { position:absolute; z-index:40; top:42px; left:50%; box-sizing:border-box; display:flex; width:100%; max-height:min(340px, calc(100vh - 150px)); flex-direction:column; transform:translateX(-50%); padding:8px; border:1px solid rgb(255 255 255 / 10%); border-radius:14px; background:rgb(39 39 44 / 97%); box-shadow:0 16px 48px rgb(0 0 0 / 48%); }
-  .preview-content { box-sizing:border-box; width:100%; min-height:0; flex:1; overflow-y:auto; }
+  .preview-content { box-sizing:border-box; width:100%; min-height:0; flex:1; overflow-y:auto; border-radius:8px; }
   .preview-footer { box-sizing:border-box; display:flex; width:100%; flex:none; align-items:center; gap:8px; padding:8px 10px 2px; border-top:1px solid rgb(255 255 255 / 8%); color:rgb(255 255 255 / 48%); font-size:11.5px; }
   .preview-footer svg { width:14px; height:14px; margin-left:auto; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
-  .results-scroll { min-height:0; flex:1; overflow:auto; overflow-anchor:none; padding:20px 28px 120px; scrollbar-color:rgb(255 255 255 / 20%) transparent; }
   .search-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0;}
-  .principal-container { container-type:inline-size; margin:0 0 16px; }
-  .section-heading { display:flex; min-height:44px; align-items:center; justify-content:space-between; margin:0; }
-  .section-heading h2 { margin:0; color:#f2f2f4; font-size:16px; font-weight:650; }
-
+  .principal-container { container-type:inline-size; padding-bottom:12px; }
+  .heading { padding-top:8px; }
+  /* The rows' hover surface has its own padding; the covers stay under the page title (BUS-03). */
+  .row { margin-inline:-10px; }
+  .tiles { display:grid; grid-template-columns:repeat(var(--tile-columns),minmax(0,1fr)); gap:var(--shelf-gap); padding:2px 0 22px; }
+  .results :global(.load-more) { margin-top:12px; }
 
   .correction{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:16px;color:#b6b6bf;font-size:13px;}
   .correction button{padding:0;border:0;background:transparent;color:#eee;font:inherit;cursor:pointer;}
   .correction button:hover{filter:brightness(1.2);}
-  .card-shelf { display:flex; gap:16px; overflow-x:auto; padding-block:2px 8px; scrollbar-width:thin; scrollbar-color:rgb(255 255 255 / 20%) transparent; }
+  .card-shelf { display:flex; gap:var(--shelf-gap); overflow-x:auto; padding-block:2px 10px; }
   .state { display:flex; min-height:220px; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:rgb(255 255 255 / 62%); text-align:center; }
   .state strong { color:rgb(255 255 255 / 86%); font-size:15px; font-weight:600; }
   .state span { font-size:12px; }
 
   .spinner { width:26px; height:26px; border:2px solid rgb(255 255 255 / 12%); border-top-color:#d06c70; border-radius:50%; animation:spin .75s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  .partial-error { margin:0 0 16px; padding:9px 12px; border:1px solid rgb(211 103 110 / 38%); border-radius:8px; background:rgb(120 45 50 / 16%); color:#e6babc; font-size:12px; }
+  .partial-error { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 16px; padding:9px 12px; border:1px solid rgb(211 103 110 / 38%); border-radius:8px; background:rgb(120 45 50 / 16%); color:#e6babc; font-size:12px; }
 
   button:focus-visible { outline:2px solid var(--sideb-highlight, #d06c70); outline-offset:2px; }
 

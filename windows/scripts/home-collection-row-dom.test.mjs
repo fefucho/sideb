@@ -31,7 +31,7 @@ if(!process.execArgv.includes('--conditions=browser')){
   assert.ok(target.querySelector('.item').getAttribute('style').includes('232px'));
   const first=cards[0];
   assert.ok(first.querySelector('.badge').textContent.trim().length>0,'type label');
-  assert.equal(first.querySelector('h3').textContent.trim(),'Meta Title');assert.match(first.querySelector('.credits').textContent,/Meta Artist/);assert.match(first.querySelector('.summary').textContent,/\S/);
+  assert.equal(first.querySelector('h3').textContent.trim(),'Meta Title');assert.match(first.querySelector('.credits').textContent,/Meta Artist/);assert.equal(first.querySelector('.summary').textContent,'2020','the badge already names the type');assert.equal(cards[1].querySelector('.summary').textContent,'2020');
   assert.match(cards[1].querySelector('h3').textContent,/Album 1/);assert.match(cards[1].querySelector('.credits').textContent,/Artist 1/);
   // Acabado: tinted pinta la carátula pequeña detrás; white no.
   assert.ok(first.classList.contains('tinted'));const wash=first.querySelector('.wash');assert.ok(wash,'tinted draws the wash');assert.equal(wash.getAttribute('aria-hidden'),'true');assert.match(wash.getAttribute('style'),/cover0=w32-h32/);
@@ -40,7 +40,7 @@ if(!process.execArgv.includes('--conditions=browser')){
   globalThis.__harness.style('tinted');await settle();assert.ok(target.querySelector('.wash'));
   // Acciones.
   first.querySelector('button.primary').click();assert.deepEqual(calls.at(-1),['open','a0']);
-  const art=first.querySelector('.credits button');art.click();assert.deepEqual(calls.at(-1),['artist','UCmeta']);
+  const art=first.querySelector('.credits [role=link]');art.click();assert.deepEqual(calls.at(-1),['artist','UCmeta']);
   first.dispatchEvent(new dom.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));assert.deepEqual(calls.at(-1),['menu','album']);
   calls.length=0;const menu=first.querySelector('button.menu');assert.ok(menu.getAttribute('aria-label').includes('Meta Title'));menu.click();assert.deepEqual(calls.at(-1),['menu','album']);
   assert.equal(first.querySelector('button.play'),null,'Play only exists with a media service or onPlay');
@@ -59,6 +59,12 @@ if(!process.execArgv.includes('--conditions=browser')){
   // El padre mueve el ancla (p. ej. al volver a Inicio o al cambiar la lista).
   globalThis.__harness.setAnchor(7);await settle();assert.equal(scroller.scrollLeft,7*288);assert.equal(globalThis.__harness.anchor(),7);
   globalThis.__harness.list(globalThis.__albums().slice(4));globalThis.__harness.setAnchor(3);await settle();assert.equal(scroller.scrollLeft,3*288);assert.equal(visible.at(-1)[0],'a7');
+  // One to three cards in a longer line share it, cover on the left; one more and the row is the usual one (INI-03).
+  const banners=()=>target.querySelectorAll('.item.spread article.panel.banner').length;
+  globalThis.__harness.width(220,7);globalThis.__harness.setAnchor(0);globalThis.__harness.list(globalThis.__albums().slice(0,1));await settle();assert.equal(banners(),1);assert.equal(target.querySelector('.item').style.width,'');assert.deepEqual(visible.at(-1),['a0']);
+  globalThis.__harness.list(globalThis.__albums().slice(0,3));await settle();assert.equal(banners(),3);
+  globalThis.__harness.width(220,5);await settle();assert.equal(banners(),0,'three of five already fill the line');
+  globalThis.__harness.width(220,9);globalThis.__harness.list(globalThis.__albums().slice(0,4));await settle();assert.equal(banners(),0);
   await unmount(app);target.remove();
  });
  test('a restored anchor mounts on that collection without asking for the start',async()=>{

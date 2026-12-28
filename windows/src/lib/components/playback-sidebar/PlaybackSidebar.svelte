@@ -2,19 +2,28 @@
   import { onDestroy, onMount, type ComponentProps, type Snippet } from 'svelte';
   import ControlSegments from '$lib/components/common/ControlSegments.svelte';
   import PlayerIcon from '$lib/components/player/PlayerIcon.svelte';
+  import { fluidMotionActive } from '$lib/motion/fluidMotion';
   import { t } from '$lib/i18n';
+  import { readable } from 'svelte/store';
+  import { emptyJamState } from '$lib/jam/types';
+  import { useJamUi } from '$lib/components/jam/context';
+  import { isJamLive } from '$lib/components/jam/view';
   import type { PlaybackStateDto } from '$lib/types';
   import type { LyricsState } from '$lib/player/lyrics';
   import { sidebarLyricsPreviewEnabled } from '$lib/player/sidebarPreferences';
   import { SidebarPaletteController, neutralSidebarPalette, sidebarPaletteCss, type SidebarPalette } from '$lib/player/sidebarPalette';
   import {
-    SIDEBAR, footerHeight, panelSurface, progressToTransportSpacing, showsUpcoming, sidebarWidth, surfaceTransform,
+    SIDEBAR, footerHeight, nowPlayingLayout, panelReveal, panelSurface, sidebarControls, sidebarWidth, surfaceTransform,
     type SidebarPanel,
   } from '$lib/player/playbackPresentation';
+  import { sidebarLayout } from '$lib/player/sidebarLayout';
+  import { sidebarUpcomingPreview } from '$lib/player/sidebarUpcoming';
+  import { currentSidebarData, prepareSidebarRecommendations, sidebarRecommendationsEmpty } from '$lib/player/sidebarRecommendations';
   import FullscreenBackdrop from '$lib/components/fullscreen/FullscreenBackdrop.svelte';
   import SidebarArtwork from './SidebarArtwork.svelte';
   import SidebarLyricsPreview from './SidebarLyricsPreview.svelte';
   import SidebarRecommendations from './SidebarRecommendations.svelte';
+  import SidebarResizeHandle from './SidebarResizeHandle.svelte';
   import SidebarTrackMetadata from './SidebarTrackMetadata.svelte';
   import SidebarUpcomingQueue from './SidebarUpcomingQueue.svelte';
 
@@ -23,7 +32,7 @@
     session: number;
     playback: PlaybackStateDto;
     /** The shared player controls (same actions and state as the bottom bar) in their vertical footer form. */
-    controls: Snippet<[Snippet | undefined, Snippet | undefined, number | null]>;
+    controls: Snippet<[Snippet | undefined, boolean]>;
     panel: SidebarPanel;
     onSelectPanel: (panel: SidebarPanel) => void;
     lyricsMode: LyricsMode;
@@ -32,6 +41,8 @@
     progress: number;
     reduced?: boolean;
     width?: number;
+    /** Drag/keyboard/double click on the left edge: null returns to the default width. `commit` stores it. */
+    onResize?: (width: number | null, commit: boolean) => void;
     /** False while the panel is retiring, covered by the search modal or otherwise not the active surface. */
     interactive?: boolean;
     onClose: () => void;
@@ -45,7 +56,7 @@
     metadataProps: Omit<ComponentProps<typeof SidebarTrackMetadata>, 'session' | 'playback'>;
     recommendationsProps: Omit<ComponentProps<typeof SidebarRecommendations>, 'session' | 'playback' | 'heroHeight' | 'initialOffset' | 'occurrenceId' | 'onScrollOffset'>;
   }
-  let { session, playback, controls, panel, onSelectPanel, lyricsMode, onLyricsMode, progress, reduced = false, width = SIDEBAR.idealWidth, interactive = true, onClose, onExpand, queueBody, lyricsBody, lyricsState, onSelectQueue, metadataProps, recommendationsProps }: Props = $props();
+  let { session, playback, controls, panel, onSelectPanel, lyricsMode, onLyricsMode, progress, reduced = false, width = SIDEBAR.idealWidth, onResize, interactive = true, onClose, onExpand, queueBody, lyricsBody, lyricsState, onSelectQueue, metadataProps, recommendationsProps }: Props = $props();
 
   let closeButton = $state<HTMLButtonElement>();
   let outerHeight = $state(0);
@@ -54,11 +65,23 @@
   // Portrait artwork is reported by the artwork host (W4); the square layout is the default.
   let isPortrait = $state(false);
 
-  const surface = $derived(panelSurface(progress, reduced));
   const panelWidth = $derived(sidebarWidth(width));
-  const footer = $derived(Math.round(footerHeight(height, panel, isPortrait, panelWidth)));
-  const upcoming = $derived(showsUpcoming(height, panel, isPortrait));
-  const spacing = $derived(panel === 'artwork' && !isPortrait ? progressToTransportSpacing(height) : null);
+  /** Fluid motion clips the panel to the button it grows from instead of sliding it in. */
+  const surface = $derived($fluidMotionActive ? { opacity: Math.min(1, progress * 5), x: 0, y: 0, scale: 1 } : panelSurface(progress, reduced));
+  const reveal = $derived($fluidMotionActive ? panelReveal(progress, panelWidth, outerHeight) : undefined);
+  const footer = $derived(footerHeight(height, panel));
+  const compactControls = $derived(sidebarControls(height).compact);
+  // «A continuación» follows the Jam queue while one is live (same source as `SidebarUpcomingQueue`).
+  const jamState = useJamUi()?.state ?? readable(emptyJamState());
+  const upcomingCount = $derived(isJamLive($jamState) ? $jamState.queue.length : sidebarUpcomingPreview(playback.queue, sidebarLayout.upcomingLimit).length);
+  const recommendationsAvailable = $derived.by(() => {
+    const { data, loading, error } = recommendationsProps.snapshot;
+    if (!playback.currentTrack) return false;
+    const current = currentSidebarData(data, playback.currentTrack, new Set());
+    return loading || !!error || !current || !sidebarRecommendationsEmpty(prepareSidebarRecommendations(current));
+  });
+  const layout = $derived(nowPlayingLayout({ width: panelWidth, height: Math.max(0, height - footer), portrait: isPortrait,
+    content: $sidebarLyricsPreviewEnabled ? 'lyrics' : 'queue', upcoming: upcomingCount, recommendations: recommendationsAvailable }));
   // One palette for the whole panel (as the macOS scene): background, hero and header scrim follow the cover.
   let palette = $state(neutralSidebarPalette);
   let reduceTransparency = $state(false), increasedContrast = $state(false);
@@ -70,7 +93,9 @@
   const displayPalette = $derived(immersive && videoPalette ? videoPalette : palette);
   const surfaceCss = $derived(sidebarPaletteCss(displayPalette, { reduceTransparency, increasedContrast }, immersive));
   // The hero and its recommendation feed share one scroll owner (the feed); the offset fades/suspends the hero.
-  let feedOffset = $state(0), heroHeight = $state(0);
+  let feedOffset = $state(0);
+  // The rising sheet covers the block from below: it stops taking clicks and focus as soon as it is overlapped.
+  const blockCovered = $derived(feedOffset > 40);
   const occurrence = $derived(playback.queue.items[playback.queue.currentIndex ?? -1]?.entryId ?? null);
 
   const sections = $derived<{ id: SidebarPanel; label: string }[]>([
@@ -92,7 +117,7 @@
 
 <aside bind:clientHeight={outerHeight} id="playback-sidebar" class="playback-sidebar"
   aria-label={$t('windows.playbackSidebar.region')} inert={!interactive} aria-hidden={interactive ? undefined : 'true'}
-  style:width={`${panelWidth}px`} style:padding-top={`${SIDEBAR.captionHeight}px`} style:opacity={surface.opacity} style:transform={surfaceTransform(surface)}
+  style:width={`${panelWidth}px`} style:padding-top={`${SIDEBAR.captionHeight}px`} style:opacity={surface.opacity} style:transform={surfaceTransform(surface)} style:clip-path={reveal}
   data-panel={panel} class:layered={surfaceCss.layered} style:--sidebar-surface={surfaceCss.background} style:--sidebar-top={surfaceCss.top}
   style:--sb-top={surfaceCss.top} style:--sb-bottom={surfaceCss.bottom} style:--sb-glow={surfaceCss.glow} style:--sb-glow2={surfaceCss.glow2}
   style:--sb-glow-a={surfaceCss.glowAlpha} style:--sb-glow-y={`${surfaceCss.glowY}%`} style:--sb-glow2-a={surfaceCss.glow2Alpha} style:--sb-shade-a={surfaceCss.shadeAlpha}>
@@ -108,7 +133,7 @@
     </button>
     <div class="segments">
       <ControlSegments appearance="toolbar" id="playback-sidebar-tab" panelId="playback-sidebar-body" label={$t('windows.playbackSidebar.sections')}
-        options={sections} value={panel} onChange={onSelectPanel} collapseLabels>
+        options={sections} value={panel} onChange={onSelectPanel} iconOnly>
         {#snippet icon(id)}
           {#if id === 'artwork'}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 5v12.1a4 4 0 1 1-2-3.46V3l12-2v14.1a4 4 0 1 1-2-3.46V4.4z" /></svg>
@@ -125,7 +150,7 @@
   </header>
 
   <div id="playback-sidebar-body" class="body" role="tabpanel" aria-labelledby={`playback-sidebar-tab-${panel}`}
-    style:padding-top={panel === 'artwork' ? '0' : `${SIDEBAR.headerHeight}px`}>
+    style:padding-top={panel === 'artwork' ? '0' : `${sidebarLayout.contentTop}px`}>
     {#if panel === 'lyrics'}
       <div class="lyrics-body">
         <div class="lyrics-source" role="group" aria-label={$t('windows.playbackSidebar.lyricsSource')}>
@@ -139,12 +164,21 @@
     {:else if panel === 'queue'}
       <div class="queue-host">{@render queueBody()}</div>
     {:else}
-      <div class="artwork-area" bind:clientHeight={heroHeight}>
-        <SidebarArtwork {session} {playback} scrollOffset={feedOffset} presented={interactive} active={panel === 'artwork'} palette={displayPalette}
+      <div class="artwork-area">
+        <SidebarArtwork {session} {playback} scrollOffset={feedOffset} presented={interactive} active={panel === 'artwork'} palette={displayPalette} reserve={layout.reserve} sheetTop={layout.sheetTop}
           onPortraitChange={portrait => isPortrait = portrait} onVideoPalette={next => videoPalette = next}>
           {#snippet metadata()}<SidebarTrackMetadata {session} {playback} {...metadataProps} />{/snippet}
         </SidebarArtwork>
-        <SidebarRecommendations {session} {playback} {heroHeight} initialOffset={feedOffset} occurrenceId={occurrence}
+        {#if layout.blockHeight}
+          <div class="next-block" class:line={layout.upcomingLine} inert={blockCovered} style:top={`${layout.blockTop}px`} style:height={`${layout.blockHeight}px`}>
+            {#if $sidebarLyricsPreviewEnabled}
+              <SidebarLyricsPreview {session} {playback} {lyricsState} active={interactive} onOpen={() => onSelectPanel('lyrics')} />
+            {:else}
+              <SidebarUpcomingQueue {session} {playback} {onSelectQueue} limit={layout.upcomingRows} rowHeight={layout.upcomingRowHeight} line={layout.upcomingLine} onOpenQueue={() => onSelectPanel('queue')} />
+            {/if}
+          </div>
+        {/if}
+        <SidebarRecommendations {session} {playback} heroHeight={layout.sheetTop} preview={layout.recommendedRows > 0} initialOffset={feedOffset} occurrenceId={occurrence}
           onScrollOffset={offset => feedOffset = offset} {...recommendationsProps} />
       </div>
     {/if}
@@ -153,19 +187,10 @@
   {#snippet lead()}
   {#if panel !== 'artwork'}<div class="lead"><SidebarTrackMetadata {session} {playback} {...metadataProps} /></div>{/if}
 {/snippet}
-{#snippet tail()}
-  {#if upcoming}
-    {#if $sidebarLyricsPreviewEnabled}
-      <SidebarLyricsPreview {session} {playback} {lyricsState} active={interactive} onOpen={() => onSelectPanel('lyrics')} />
-    {:else}
-      <SidebarUpcomingQueue {session} {playback} {onSelectQueue} onOpenQueue={() => onSelectPanel('queue')} />
-    {/if}
-  {/if}
-{/snippet}
-
 <footer class="footer" style:height={`${footer}px`}>
-    {@render controls(panel !== 'artwork' ? lead : undefined, upcoming ? tail : undefined, spacing)}
+    {@render controls(panel !== 'artwork' ? lead : undefined, compactControls)}
   </footer>
+  {#if onResize}<SidebarResizeHandle width={panelWidth} {onResize} />{/if}
 </aside>
 
 <style>
@@ -196,15 +221,17 @@
     box-shadow: -10px 0 24px -14px rgb(0 0 0 / 55%);
     isolation: isolate;
     user-select: none;
+    /* The one side margin of the panel: cover, title, lists, lyrics, Genius, progress and volume read it (LAT-11). */
+    --panel-inset: 20px;
   }
   /* Hairline against the page; above the backdrop, which would cover an inset shadow of the panel itself. */
   .playback-sidebar::after { content: ''; position: absolute; z-index: 4; inset: 0 auto 0 0; width: 1px; background: rgb(255 255 255 / 8%); pointer-events: none; }
   /* The surface is the fullscreen blurred-artwork backdrop (z-index -1 inside the isolated panel). */
   .sidebar-backdrop { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
   .playback-sidebar.layered { background: rgb(18 18 20); }
-  .header { position: absolute; z-index: 3; top: 0; left: 0; right: 0; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: linear-gradient(to bottom, rgb(0 0 0 / 22%), transparent); }
+  .header { position: absolute; z-index: 3; top: 0; left: 0; right: 0; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 calc(var(--panel-inset) - 4px); background: linear-gradient(to bottom, rgb(0 0 0 / 22%), transparent); }
   .playback-sidebar[data-panel='artwork'] .header { background: linear-gradient(to bottom, rgb(0 0 0 / 34%), transparent); }
-  /* Labels never fit in 350-420 px next to the two header buttons: the shared control collapses to icons (name and tooltip stay). */
+  /* Icons at every width: labels never fit next to the two header buttons in 340-520 px (name and tooltip stay). */
   .segments { display: flex; flex: 1; justify-content: center; min-width: 0; container-type: inline-size; }
   .icon-button { display: grid; flex: none; place-items: center; width: 28px; height: 34px; padding: 0; border: 0; border-radius: 8px; color: rgb(255 255 255 / 92%); background: transparent; cursor: pointer; }
   .icon-button:hover { background: rgb(255 255 255 / 12%); }
@@ -213,14 +240,16 @@
   .artwork-area { position: absolute; inset: 0; }
   .body { position: relative; z-index: 1; box-sizing: border-box; flex: 1 1 0; min-height: 0; overflow: hidden; }
   .lyrics-body { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
-  .lyrics-source { display: flex; flex: none; gap: 4px; padding: 0 20px; }
+  .lyrics-source { display: flex; flex: none; gap: 4px; padding: 0 var(--panel-inset); }
   .pill { flex: 1; padding: 6px 0; border: 0; border-radius: 999px; color: inherit; background: transparent; font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
   .pill.selected { background: rgb(255 255 255 / 15%); }
   .lyrics-host, .queue-host { display: flex; flex: 1; min-width: 0; min-height: 0; }
   /* The body is not a flex container: without its height the queue grows to its full length and is clipped instead of scrolling. */
-  .queue-host { box-sizing: border-box; height: 100%; padding-inline: 12px; }
+  .queue-host { box-sizing: border-box; height: 100%; }
   .footer { position: relative; z-index: 2; flex: none; min-height: 0; overflow: hidden; }
-  .lead { flex: none; margin-bottom: 16px; }
+  .lead { flex: none; margin-bottom: -4px; }
+  .next-block { position: absolute; right: var(--panel-inset); left: var(--panel-inset); box-sizing: border-box; padding: 4px 0 10px; }
+  .next-block.line { padding: 0 0 6px; }
 
   /* Reduced transparency / high contrast (palette surfaces are already opaque): readable header instead of a scrim. */
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

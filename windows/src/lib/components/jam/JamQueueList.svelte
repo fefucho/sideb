@@ -1,6 +1,7 @@
 <script lang="ts">
   import { readable } from 'svelte/store';
   import { t, language, count } from '$lib/i18n';
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
   import TrackActivity from '$lib/components/common/TrackActivity.svelte';
   import { emptyJamState, type JamMatchedSong, type JamTrackView } from '$lib/jam/types';
   import type { PlaybackStateDto, QueueEntryDto } from '$lib/types';
@@ -104,7 +105,7 @@
     {/key}
   {/if}
   {#if total}
-    <div class="list" role="group" aria-label={$t('windows.ui.queuedTracks')} class:drop-end={dragFrom !== null && dropSlot === rows.length} ondragover={(event) => { if (dragFrom !== null && event.target === event.currentTarget) { event.preventDefault(); dropSlot = rows.length; } }} ondrop={drop} ondragleave={(event) => { if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) dropSlot = null; }}>
+    <div class="list" use:overlayScrollbar role="group" aria-label={$t('windows.ui.queuedTracks')} class:drop-end={dragFrom !== null && dropSlot === rows.length} ondragover={(event) => { if (dragFrom !== null && event.target === event.currentTarget) { event.preventDefault(); dropSlot = rows.length; } }} ondrop={drop} ondragleave={(event) => { if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) dropSlot = null; }}>
       {#if current}
         {@const art = current.matched?.thumbnail ?? null}
         <div class="row now" data-jam-row="current" data-status={current.status} role="group" aria-label={`${$t('windows.jam.queue.nowPlaying')}: ${trackTitle(current)}`} oncontextmenu={(event) => { const entry = playback.queue.currentIndex === null ? null : playback.queue.items[playback.queue.currentIndex] ?? null; contextMenu(event, entry); }}>
@@ -160,40 +161,44 @@
 
 <style>
   .jam-queue { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
-  .heading { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; padding: 2px 8px 8px; color: rgb(255 255 255 / 90%); font-size: 12px; font-weight: 600; }
+  .heading { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; padding: 2px var(--panel-inset, 12px) 8px; color: rgb(255 255 255 / 90%); font-size: 12px; font-weight: 600; }
   .heading > svg { flex: 0 0 12px; width: 12px; height: 12px; }
   .context { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .separator { flex: none; color: rgb(255 255 255 / 30%); font-size: 10px; font-weight: 400; }
   .count { flex: none; color: rgb(255 255 255 / 50%); font-size: 11px; font-weight: 500; white-space: nowrap; }
-  .picker { flex: none; padding: 0 8px 8px; }
-  .list { min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: rgb(255 255 255 / 28%) transparent; scrollbar-width: thin; }
-  .list.drop-end { box-shadow: inset 0 -2px var(--sideb-highlight); }
-  .row { position: relative; display: grid; grid-template-columns: 24px 46px minmax(0, 1fr) 58px 36px; box-sizing: border-box; min-width: 0; height: 46px; align-items: center; padding: 0 18px 0 16px; border-radius: 6px; }
+  .picker { flex: none; padding: 0 var(--panel-inset, 12px) 8px; }
+  .list { min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding-bottom: 32px; mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+  @media (forced-colors: active) { .list { mask-image: none; } }
+  .list.drop-end::after { display: block; height: 2px; margin: 0 4px; background: var(--sideb-highlight); content: ''; }
+  .row { position: relative; display: grid; grid-template-columns: 22px 46px minmax(0, 1fr) auto; box-sizing: border-box; min-width: 0; height: 46px; align-items: center; padding: 0 var(--panel-inset, 12px); border-radius: 6px; }
   .select { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
   .select:disabled { cursor: default; }
-  .select::before { position: absolute; inset: 1px 10px; border: .5px solid transparent; border-radius: 6px; content: ''; pointer-events: none; }
+  .select::before { position: absolute; inset: 1px calc(var(--panel-inset, 12px) - 8px); border: .5px solid transparent; border-radius: 6px; content: ''; pointer-events: none; }
   .row:hover .select::before { background: rgb(255 255 255 / 4.5%); }
   .row.now .select::before { border-color: rgb(255 255 255 / 9%); background: rgb(255 255 255 / 6.5%); }
   .row.dragging { opacity: .5; }
   .row.drop-before::before { position: absolute; z-index: 3; top: 0; left: 4px; right: 4px; height: 2px; background: var(--sideb-highlight); content: ''; pointer-events: none; }
   .num { display: grid; place-items: center; color: rgb(255 255 255 / 45%); font-size: 11.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
-  .art { position: relative; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 10px; overflow: hidden; border-radius: var(--sideb-track-artwork-radius, 2px); color: rgb(255 255 255 / 40%); background: rgb(255 255 255 / 5%); pointer-events: none; }
+  .art { position: relative; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 10px; overflow: hidden; border-radius: var(--sideb-track-artwork-radius, 4px); color: rgb(255 255 255 / 40%); background: rgb(255 255 255 / 5%); pointer-events: none; }
   .row.dim .art { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 7%); }
   .art img { width: 100%; height: 100%; object-fit: cover; } .art svg { width: 16px; height: 16px; } .art .alert { color: rgb(242 184 107 / 90%); }
-  .meta { position: relative; z-index: 1; display: flex; min-width: 0; flex-direction: column; gap: 3px; margin: 0 12px; pointer-events: none; }
+  .meta { position: relative; z-index: 1; display: flex; min-width: 0; flex-direction: column; gap: 3px; margin: 0 6px 0 12px; pointer-events: none; }
   .title { overflow: hidden; color: rgb(255 255 255 / 92%); font-size: 13px; font-weight: 500; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
   .row.dim .title { color: rgb(255 255 255 / 42%); } .row.now .title { font-weight: 650; }
   .sub { overflow: hidden; color: rgb(255 255 255 / 60%); font-size: 11.5px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
   .sub.status { color: rgb(255 255 255 / 55%); } .sub.status.warn { color: rgb(242 184 107 / 90%); }
-  .actions { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+  /* Same rule as the common queue: the actions show over the end of the text instead of holding empty space. */
+  .row:is(:hover, :focus-within) .meta { mask-image: linear-gradient(to left, transparent 58px, #000 90px); }
+  .num { grid-area: 1 / 1; } .art { grid-area: 1 / 2; } .meta, .actions { grid-area: 1 / 3; } .timing { grid-area: 1 / 4; }
+  .actions { position: relative; z-index: 1; justify-self: end; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
   .action { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 65%); background: transparent; cursor: pointer; opacity: 0; pointer-events: none; }
   .action svg { width: 13px; height: 13px; }
   .row:hover .action, .row:focus-within .action { opacity: 1; pointer-events: auto; }
   .action:hover { color: #fff; background: rgb(255 255 255 / 10%); }
-  .timing { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 30px; margin-left: 8px; }
+  .timing { position: relative; z-index: 1; display: grid; align-items: center; justify-items: end; min-width: 32px; height: 30px; margin-left: 6px; }
   .duration { color: rgb(255 255 255 / 45%); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
   .row.dim .duration { color: rgb(255 255 255 / 32%); }
-  .handle { position: absolute; inset: 0; display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 45%); background: transparent; cursor: grab; opacity: 0; pointer-events: none; }
+  .handle { position: absolute; inset: 0 -6px 0 auto; display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 45%); background: transparent; cursor: grab; opacity: 0; pointer-events: none; }
   .handle svg { width: 16px; height: 14px; } .handle:hover { color: #fff; } .handle:active { cursor: grabbing; }
   .row:hover .handle, .row:focus-within .handle { opacity: 1; pointer-events: auto; }
   .row:hover .has-handle .duration, .row:focus-within .has-handle .duration { visibility: hidden; }

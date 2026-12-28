@@ -59,7 +59,7 @@ await writeFile(path.join(cache,'mock.js'),mock);
 await writeFile(path.join(cache,'index.html'),'<html><body><div id="app"></div><script type="module" src="/main.js"></script></body></html>');
 await writeFile(path.join(cache,'main.js'),`import {mount} from 'svelte';import App from '../../src/routes/+page.svelte';import '$lib/styles/tokens.css';import '$lib/styles/fonts.css';localStorage.setItem('sideb.ui.language.v1','en');window.app=mount(App,{target:document.getElementById('app')});`);
 const mockFile=path.join(cache,'mock.js');
-const server=await createServer({configFile:false,root:cache,publicDir:path.join(root,'static'),plugins:[svelte()],resolve:{alias:{$lib:path.join(root,'src/lib'),'@tauri-apps/api/core':mockFile,'@tauri-apps/api/event':mockFile,'@tauri-apps/api/window':mockFile}},server:{host:'127.0.0.1',port:0,fs:{allow:[root]}},logLevel:'error'});
+const server=await createServer({configFile:false,root:cache,publicDir:path.join(root,'static'),plugins:[svelte()],resolve:{alias:{$lib:path.join(root,'src/lib'),'@tauri-apps/api/core':mockFile,'@tauri-apps/api/event':mockFile,'@tauri-apps/api/window':mockFile}},server:{watch:null,host:'127.0.0.1',port:0,fs:{allow:[root]}},logLevel:'error'});
 await server.listen();
 const browserStarted=Date.now(),software=process.env.SIDEB_BROWSER_SOFTWARE==='1';
 const browser=spawn(process.env.SIDEB_BROWSER??'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new',...(software?['--disable-gpu']:[]),'--disable-features=OverlayScrollbar,FluentOverlayScrollbar','--no-first-run','--no-default-browser-check','--disable-extensions','--disable-background-networking','--remote-debugging-port=0',`--user-data-dir=${path.join(cache,'browser-'+Date.now())}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
@@ -175,20 +175,20 @@ try{
  console.log('preview interactions passed');evidence.push('preview: 3 text suggestions + all musical entries; outside click dismisses without a page jump');
  await evaluate(`window.searchNode=document.querySelector('.results-scroll');searchNode.scrollTop=260000;searchNode.dispatchEvent(new Event('scroll'));`);await settle();
  assert.ok(await evaluate('Number(document.querySelector(".search-viewport").dataset.mountedCount)<45'));
- assert.ok(await evaluate('Number(document.querySelector(".search-viewport .song-row .title").textContent.match(/\\d+/)?.[0])>4000'));
+ assert.ok(await evaluate('Number(document.querySelector(".search-viewport .search-row .title").textContent.match(/\\d+/)?.[0])>4000'));
  await screenshot('search-deep');console.log('deep5000 viewport passed');
  // Real fullscreen/lyrics components, synthetic playback and lyric provider.
  await click('.player-bar .panel-shortcuts .panel-shortcut');
  for(let i=0;i<30;i++){if(await evaluate('!!document.querySelector(".lyrics-panel .line")'))break;await settle();}
  assert.equal(await evaluate('!!document.querySelector(".lyrics-panel .line")'),true,errors.join('\n'));
- const fullscreenGeometry=()=>evaluate(`(()=>{const close=document.querySelector('.fullscreen .close-button'),tabs=[...document.querySelectorAll('.fullscreen [role=tab]')],rect=e=>e.getBoundingClientRect().toJSON(),c=rect(close);return {close:c,closeHit:close.contains(document.elementFromPoint(c.x+c.width/2,c.y+c.height/2)),tabs:tabs.map(tab=>{const b=rect(tab);return {id:tab.id,rect:b,hit:tab.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))};})};})()`);
+ const fullscreenGeometry=()=>evaluate(`(()=>{const close=document.querySelector('.player-bar .fullscreen-toggle'),tabs=[...document.querySelectorAll('.fullscreen [role=tab]')],rect=e=>e.getBoundingClientRect().toJSON(),c=rect(close);return {close:c,closeHit:close.contains(document.elementFromPoint(c.x+c.width/2,c.y+c.height/2)),tabs:tabs.map(tab=>{const b=rect(tab);return {id:tab.id,rect:b,hit:tab.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))};})};})()`);
  const assertFullscreenGeometry=geometry=>{
   assert.equal(geometry.closeHit,true,JSON.stringify(geometry));
   for(const tab of geometry.tabs){const a=geometry.close,b=tab.rect;const overlap=a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;assert.equal(overlap,false,JSON.stringify(geometry));assert.equal(tab.hit,true,JSON.stringify(geometry));}
  };
  for(const width of [960,1440]){
   for(const collapsed of [false,true]){
-   console.log('fullscreen matrix',width,collapsed);await click('.fullscreen .close-button');
+   console.log('fullscreen matrix',width,collapsed);await click('.player-bar .fullscreen-toggle');
    await send('Emulation.setDeviceMetricsOverride',{width,height:680,deviceScaleFactor:1,mobile:false});await settle();
    if(await evaluate('document.querySelector(".app-frame").classList.contains("sidebar-collapsed")')!==collapsed)await click('.sidebar .toolbar-button,aside .toolbar-button');
    await click('.player-bar .panel-shortcuts .panel-shortcut');

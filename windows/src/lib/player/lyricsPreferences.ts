@@ -64,6 +64,12 @@ export function decodeLyricsPreferences(value: unknown): LyricsPreferences {
   };
 }
 
+/** Only what "Apariencia de las letras" shows; the preferred source belongs to another group (CFG-15). */
+const displayDefaults = () => { const { version: _version, defaultSource: _source, ...display } = lyricsPreferencesDefaults(); return display; };
+export function isDefaultLyricsDisplay(preferences: LyricsPreferences): boolean {
+  return Object.entries(displayDefaults()).every(([key, value]) => preferences[key as keyof LyricsPreferences] === value);
+}
+
 type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
 function browserStorage(): PreferenceStorage | undefined {
   try { return globalThis.localStorage; } catch { return undefined; }
@@ -92,6 +98,7 @@ export function createLyricsPreferences(storage = browserStorage()) {
     setShowTranslations: (showTranslations: boolean) => update({ showTranslations }),
     setShowRomanization: (showRomanization: boolean) => update({ showRomanization }),
     setFontSize: (fontSize: number) => update({ fontSize }),
+    resetDisplay: () => update(displayDefaults()),
     reset: () => update(lyricsPreferencesDefaults()),
   };
 }

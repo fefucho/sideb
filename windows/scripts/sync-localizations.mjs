@@ -22,6 +22,11 @@ const platform = JSON.parse(await readFile(new URL('../src/lib/i18n/windows.json
 for (const [key, value] of Object.entries(platform)) {
   if (!key.startsWith('windows.') || key in entries || typeof value.es !== 'string' || typeof value.en !== 'string' || signature(value.es) !== signature(value.en)) throw new Error(`Invalid Windows entry ${key}`);
 }
+// Windows wording for shared keys: same key and arguments, never a new key.
+const overrides = JSON.parse(await readFile(new URL('../src/lib/i18n/windows-overrides.json', import.meta.url), 'utf8'));
+for (const [key, value] of Object.entries(overrides)) {
+  if (typeof entries[key]?.es !== 'string' || typeof value.es !== 'string' || typeof value.en !== 'string' || signature(value.es) !== signature(entries[key].es) || signature(value.en) !== signature(entries[key].en)) throw new Error(`Invalid Windows override ${key}`);
+}
 async function verifyReferences(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const url = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory);

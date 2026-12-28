@@ -1,32 +1,18 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
   import { appearance, interfaceScaleOptions } from '$lib/appearance/preferences';
-  import { clearAnimatedArtworkCacheSafely, getAnimatedArtworkCacheSize } from '$lib/artwork/animated';
+  import { liquidGlassActive } from '$lib/glass/liquidGlass';
+  import { glassTunerOpen } from '$lib/glass/tuning';
   import ControlButton from '../common/ControlButton.svelte';
   import SettingsGroup from './SettingsGroup.svelte';
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSelect from './SettingsSelect.svelte';
   import SettingsSwitch from './SettingsSwitch.svelte';
 
-  let artworkCacheSize = $state<number | null>(null);
-  let artworkCachePending = $state(false);
-  let artworkCacheError = $state(false);
-  const megabytes = $derived(artworkCacheSize === null ? '—' : (artworkCacheSize / (1024 * 1024)).toFixed(1));
   const scaleOptions = interfaceScaleOptions.map(scale => ({
     value: String(scale),
     label: `${Math.round(scale * 100)}%`,
   }));
-
-  onMount(() => { void refreshArtworkCacheSize(); });
-  async function refreshArtworkCacheSize() { try { artworkCacheSize = await getAnimatedArtworkCacheSize(); } catch { artworkCacheError = true; } }
-  async function clearArtworkCache() {
-    if (artworkCachePending) return;
-    artworkCachePending = true; artworkCacheError = false;
-    try { artworkCacheSize = await clearAnimatedArtworkCacheSafely(); artworkCacheError = artworkCacheSize > 0; }
-    catch { artworkCacheError = true; }
-    finally { artworkCachePending = false; }
-  }
 </script>
 <div class="stack">
   <SettingsGroup title={$t('windows.settings.group.layout')}>
@@ -57,9 +43,30 @@
           onChange={value => appearance.setInterfaceScale(Number(value))} />
       {/snippet}
     </SettingsRow>
+    <SettingsRow settingId="rail-arrows" title={$t('windows.settings.railArrows')} subtitle={$t('windows.settings.railArrows.hint')}>
+      {#snippet children({ labelId, hintId })}
+        <SettingsSelect id="rail-arrows-picker" labelledby={labelId} describedby={hintId} value={$appearance.railArrows}
+          options={[{ value: 'title', label: $t('windows.settings.railArrows.title') }, { value: 'hover', label: $t('windows.settings.railArrows.hover') }]}
+          onChange={value => appearance.setRailArrows(value === 'hover' ? 'hover' : 'title')} />
+      {/snippet}
+    </SettingsRow>
     <SettingsRow settingId="scroll-indicator" title={$t('windows.settings.scrollIndicator')} subtitle={$t('windows.settings.scrollIndicator.hint')}>
       {#snippet children({ labelId, hintId })}
         <SettingsSwitch id="scroll-indicator-toggle" labelledby={labelId} describedby={hintId} checked={$appearance.scrollIndicator} onChange={enabled => appearance.setScrollIndicator(enabled)} />
+      {/snippet}
+    </SettingsRow>
+  </SettingsGroup>
+
+  <SettingsGroup title={$t('windows.settings.group.effects')}>
+    <SettingsRow settingId="liquid-glass" title={$t('windows.settings.liquidGlass')} subtitle={$t('windows.settings.liquidGlass.hint')}>
+      {#snippet children({ labelId, hintId })}
+        {#if $liquidGlassActive}<ControlButton id="liquid-glass-tune" size="utility" onclick={() => glassTunerOpen.set(true)}>{$t('windows.glass.tune')}</ControlButton>{/if}
+        <SettingsSwitch id="liquid-glass-toggle" labelledby={labelId} describedby={hintId} checked={$appearance.liquidGlass} onChange={enabled => appearance.setLiquidGlass(enabled)} />
+      {/snippet}
+    </SettingsRow>
+    <SettingsRow settingId="fluid-motion" title={$t('windows.settings.fluidMotion')} subtitle={$t('windows.settings.fluidMotion.hint')}>
+      {#snippet children({ labelId, hintId })}
+        <SettingsSwitch id="fluid-motion-toggle" labelledby={labelId} describedby={hintId} checked={$appearance.fluidMotion} onChange={enabled => appearance.setFluidMotion(enabled)} />
       {/snippet}
     </SettingsRow>
   </SettingsGroup>
@@ -86,25 +93,13 @@
           onChange={value => appearance.setAlbumCardStyle(value === 'white' ? 'white' : 'tinted')} />
       {/snippet}
     </SettingsRow>
-  </SettingsGroup>
-
-  <SettingsGroup title={$t('settings.animatedArtwork')}>
     <SettingsRow settingId="animated-artwork" title={$t('settings.animatedArtwork')} subtitle={$t('settings.animatedArtwork.hint')}>
       {#snippet children({ labelId, hintId })}
         <SettingsSwitch id="animated-artwork-toggle" labelledby={labelId} describedby={hintId} checked={$appearance.animatedArtwork} onChange={enabled => appearance.setAnimatedArtwork(enabled)} />
       {/snippet}
     </SettingsRow>
-    <SettingsRow title={$t('windows.settings.artworkCache')} subtitle={artworkCacheError ? null : `${megabytes} MB`}>
-      {#snippet children()}
-        <ControlButton size="utility" disabled={artworkCachePending || artworkCacheSize === null} onclick={clearArtworkCache}>
-          {artworkCachePending ? $t('settings.animatedArtwork.cacheClearing') : $t('settings.animatedArtwork.clearCache', [megabytes])}
-        </ControlButton>
-      {/snippet}
-    </SettingsRow>
-    {#if artworkCacheError}<p class="error" role="status">{$t('settings.animatedArtwork.cacheFailure')}</p>{/if}
   </SettingsGroup>
 </div>
 <style>
   .stack { display:flex; flex-direction:column; gap:22px; min-width:0; }
-  .error { margin:0; font-size:12px; line-height:16px; color:#ffb9c0; }
 </style>

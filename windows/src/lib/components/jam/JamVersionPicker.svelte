@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
   import { onMount, untrack } from 'svelte';
   import { t } from '$lib/i18n';
   import type { JamMatchedSong } from '$lib/jam/types';
@@ -48,7 +49,7 @@
     <input bind:this={input} type="search" bind:value={draft} placeholder={$t('windows.jam.versions.searchLabel')} aria-label={$t('windows.jam.versions.searchLabel')} />
     <button type="submit" class="go" disabled={loading || !draft.trim()}>{$t('windows.jam.versions.search')}</button>
   </form>
-  <div class="results" role="list" aria-busy={loading}>
+  <div use:overlayScrollbar class="results" role="list" aria-busy={loading}>
     {#if loading}
       <p class="note" role="status"><span class="spinner" aria-hidden="true"></span>{$t('windows.jam.versions.searching')}</p>
     {:else if failed}
@@ -81,14 +82,14 @@
   input { flex: 1; min-width: 0; box-sizing: border-box; height: 30px; padding: 0 10px; border: 1px solid var(--sideb-surface-border); border-radius: 8px; color: #f3f3f6; background: rgb(0 0 0 / 22%); font: inherit; font-size: 12px; }
   .go { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--control-prominent-border); border-radius: 8px; color: #fff; background: var(--control-prominent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .go:disabled { opacity: .45; cursor: default; }
-  .results { display: flex; flex-direction: column; gap: 2px; max-height: 196px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 28%) transparent; }
+  .results { display: flex; flex-direction: column; gap: 2px; max-height: 196px; overflow-y: auto; overscroll-behavior: contain; }
   .note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px; color: rgb(255 255 255 / 62%); font-size: 12px; } .note.warn { color: #ffb7bb; }
   .spinner { width: 12px; height: 12px; border: 2px solid rgb(255 255 255 / 24%); border-top-color: var(--sideb-highlight); border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .row { display: flex; align-items: center; gap: 9px; box-sizing: border-box; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
   .row:hover:not(:disabled) { background: rgb(255 255 255 / 7%); }
   .row.current { background: color-mix(in srgb, var(--sideb-accent) 22%, transparent); cursor: default; }
-  .cover { display: grid; place-items: center; flex: none; width: 32px; height: 32px; overflow: hidden; border-radius: 5px; color: rgb(255 255 255 / 45%); background: rgb(255 255 255 / 8%); }
+  .cover { display: grid; place-items: center; flex: none; width: 32px; height: 32px; overflow: hidden; border-radius: var(--sideb-track-artwork-radius, 4px); color: rgb(255 255 255 / 45%); background: rgb(255 255 255 / 8%); }
   .cover img { width: 100%; height: 100%; object-fit: cover; } .cover svg { width: 14px; height: 14px; }
   .text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
   .name, .artists { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,0 +1,75 @@
+/* Liquid Glass (Configuración › Apariencia). Two kinds of surface, one look (`glass/liquidGlass.ts`):
+   - What floats over covers (`use:liquidGlass`, `data-liquid-glass`) gets a lens that bends what is behind.
+   - What sits on the plain page (buttons, chips, fields) has nothing to bend: the same body and rim, drawn here.
+   Without `data-glass` on <html>, none of this applies and everything keeps its acrylic. */
+
+/* ---- Lens ---- */
+/* The acrylic tokens turn into it, so each component keeps its own background, hover and focus rules. */
+[data-liquid-glass] {
+  --sideb-acrylic-blur: var(--liquid-glass);
+  --sideb-acrylic-surface: transparent;
+  --sideb-bar-surface: transparent;
+}
+/* The lens paints its own rim, so nothing white is drawn here: only a thin dark line that separates it from bright covers,
+   and its shadow. `--glass-shadow` is 1 by default (0…2, `glass/tuning.ts`). */
+html:root [data-liquid-glass='capsule'] {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 .75px rgb(0 0 0 / calc(24% * var(--glass-shadow))), 0 2px 5px rgb(0 0 0 / calc(16% * var(--glass-shadow))),
+    0 10px 26px rgb(0 0 0 / calc(26% * var(--glass-shadow)));
+}
+/* Clear glass shows the cover almost as it is, so what is written on it carries its own shade. */
+[data-liquid-glass='capsule'] { text-shadow: 0 0 6px rgb(0 0 0 / 42%), 0 0 1.5px rgb(0 0 0 / 38%); }
+[data-liquid-glass='capsule'] svg { filter: drop-shadow(0 0 2.5px rgb(0 0 0 / 40%)); }
+
+/* Menus, windows and notices. `data-glass-under` paints the lens under the node instead of on it: a filter on the node
+   itself would clip and move the position:fixed menus it opens. */
+html:root [data-liquid-glass='sheet'] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: 0 0 0 .75px rgb(0 0 0 / calc(34% * var(--glass-shadow))), 0 16px 44px rgb(0 0 0 / calc(40% * var(--glass-shadow)));
+}
+html:root [data-liquid-glass='sheet']:not([data-glass-under]) { backdrop-filter: var(--liquid-glass); }
+html:root [data-glass-under][data-liquid-glass] { isolation: isolate; border-width: 0; backdrop-filter: none; }
+[data-glass-under][data-liquid-glass]:is([aria-modal='true']) { position: relative; }
+html:root [data-glass-under][data-liquid-glass]::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; backdrop-filter: var(--liquid-glass); pointer-events: none;
+}
+
+/* ---- Controls on the page ---- */
+html[data-glass] {
+  /* Lit from above and, less, from below. On a round end the offset runs out by itself, so the rim fades there as it does in the lens. */
+  --glass-rim:
+    inset 0 var(--glass-line) 0 rgb(255 255 255 / var(--glass-edge)), inset 0 calc(-1 * var(--glass-line)) 0 rgb(255 255 255 / calc(.6 * var(--glass-edge))),
+    inset 0 0 0 .5px rgb(255 255 255 / calc(.3 * var(--glass-edge)));
+  --glass-drop: 0 0 0 .5px rgb(0 0 0 / calc(16% * var(--glass-shadow))), 0 2px 6px rgb(0 0 0 / calc(12% * var(--glass-shadow)));
+  --control-surface: rgb(255 255 255 / var(--glass-veil));
+  --control-border: transparent;
+  --control-border-hover: transparent;
+  --control-sheen: none;
+  --control-shadow: var(--glass-rim), var(--glass-drop);
+  --control-selected: color-mix(in srgb, var(--sideb-accent) 90%, transparent);
+  --control-selected-border: transparent;
+  --control-prominent-border: transparent;
+  --control-prominent-shadow: var(--glass-rim), var(--glass-drop);
+}
+
+/* Buttons with a style of their own that belong to the same family. */
+html[data-glass] :is(.sideb-control-field, .library .search, .search-field input, .section-heading .arrows button, .refresh-button, .options > .more) { box-shadow: var(--control-shadow); }
+html[data-glass] .sideb-control:active:not(:disabled) { box-shadow: var(--glass-rim); }
+html[data-glass] .sideb-control-group .sideb-control:active:not(:disabled) { box-shadow: none; }
+html[data-glass] .sideb-control:is([data-selected='true'], [data-emphasis='prominent']) { --glass-edge: .34; }
+
+/* ▶, … and pin over a cover: one shared lens per size, only while the button is on screen. */
+html[data-glass] {
+  .media-card { --glass-disc: var(--glass-disc-34); }
+  .media-card.mosaic { --glass-disc: var(--glass-disc-30); }
+  .media-card.mosaic.wide { --glass-disc: var(--glass-disc-32); }
+  .media-card.mosaic.large { --glass-disc: var(--glass-disc-40); }
+  :is(.media-card:is(:hover, :focus-within, .mosaic.large) .artwork > button:is(.play, .menu), .pin) {
+    border-color: transparent; backdrop-filter: var(--glass-disc, var(--glass-disc-34));
+    box-shadow: 0 0 0 .75px rgb(0 0 0 / calc(24% * var(--glass-shadow))), 0 2px 8px rgb(0 0 0 / calc(24% * var(--glass-shadow)));
+    &:not(:hover) { background-color: transparent; }
+    svg { filter: drop-shadow(0 0 2.5px rgb(0 0 0 / 45%)); }
+  }
+}

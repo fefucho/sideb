@@ -91,3 +91,12 @@ test('failed destination load records its view error and clears loading', async 
   assert.equal(snapshot.error, 'catalog unavailable');
   assert.equal(snapshot.loading, false);
 });
+
+test('a grid opened from an artist keeps who it belongs to; any other grid has no artist', async () => {
+  let snapshot;
+  const controller = new CatalogController(async () => [card('one')], (data) => { snapshot = data; });
+  await controller.openGrid('browse', null, 'Albums', { id: 'UC1', name: 'Oasis' });
+  assert.deepEqual(snapshot.target.artist, { id: 'UC1', name: 'Oasis' });
+  await controller.openGrid('home', null, 'Mixes');
+  assert.equal(snapshot.target.artist ?? null, null);
+});

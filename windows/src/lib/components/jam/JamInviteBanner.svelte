@@ -1,6 +1,7 @@
 <script lang="ts">
   import ControlButton from '$lib/components/common/ControlButton.svelte';
   import { t, language } from '$lib/i18n';
+  import { liquidGlass } from '$lib/glass/liquidGlass';
   import type { JamInvite } from '$lib/jam/types';
   import JamAvatar from './JamAvatar.svelte';
   import { inviteBannerTitle } from './view';
@@ -20,7 +21,7 @@
 {#if invite}
   {@const title = inviteBannerTitle(invite, $language)}
   <div class="invite-banner-host" data-jam-invite-banner role="region" aria-label={$t('jam.invites.section')}>
-    <div class="invite-banner" role="status" data-invite-id={invite.id}>
+    <div use:liquidGlass={'sheet'} class="invite-banner" role="status" data-invite-id={invite.id}>
       <JamAvatar name={invite.senderName} imageUrl={invite.senderImageUrl} size={36} ring="rgb(255 255 255 / 14%)" />
       <div class="copy">
         <b data-invite-title>{title}</b>
@@ -76,11 +77,10 @@
   }
   @keyframes invite-in { from { opacity: 0; transform: translateY(-10px); } }
   @media (prefers-reduced-motion: reduce) { .invite-banner { animation: none; } }
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @supports (backdrop-filter: blur(1px)) {
     .invite-banner {
       background: color-mix(in srgb, #000 45%, var(--sideb-acrylic-surface, rgb(43 43 49 / 78%)));
       backdrop-filter: var(--sideb-acrylic-blur);
-      -webkit-backdrop-filter: var(--sideb-acrylic-blur);
     }
   }
   .copy {

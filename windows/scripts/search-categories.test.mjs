@@ -6,9 +6,10 @@ import ts from 'typescript';
 async function module(file,replace=source=>source){const source=replace(await readFile(new URL(`../src/lib/search/${file}.ts`,import.meta.url),'utf8'));return `data:text/javascript;base64,${Buffer.from(resolveContentRatingImport(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText)).toString('base64')}`;}
 const rowsUrl=await module('provider-rows');
 const songsUrl=await module('songs');
+const relevanceUrl=await module('relevance');
 const categoriesUrl=await module('categories',s=>s.replace("from './provider-rows'",`from '${rowsUrl}'`).replace("from './songs'",`from '${songsUrl}'`));
 const {categoryPage,fetchTargets,emptyCategoryInput,categoryOfCard,chipKindOfTitle,gridColumns,GRID_HEIGHT}=await import(categoriesUrl);
-const {quickPresentation,localKeyOf}=await import(await module('quickPresentation',s=>s.replace("from './categories'",`from '${categoriesUrl}'`).replace("from './provider-rows'",`from '${rowsUrl}'`)));
+const {quickPresentation,localKeyOf}=await import(await module('quickPresentation',s=>s.replace("from './categories'",`from '${categoriesUrl}'`).replace("from './provider-rows'",`from '${rowsUrl}'`).replace("from './relevance'",`from '${relevanceUrl}'`)));
 
 const card=(kind,id,title=`T ${id}`,subtitle=`S ${id}`)=>({kind,id,title,subtitle,thumbnail:null,duration:null});
 const song=(id,artists='A',extra={})=>({videoId:id,title:`T-${id}`,artists,album:null,duration:'3:00',thumbnail:null,isVideo:false,artistId:null,albumId:null,...extra});
@@ -156,4 +157,19 @@ test('hidden videos are not shown, not even from the full search',()=>{
  page.sections[0].items[1]=card('video','s0','A video');page.sections[0].songs[0]=song('s0','',{isVideo:true});
  const result=quickPresentation({draft:'kanye',local:[],remote:[],page,showVideos:false,titles});
  assert.ok(!result.entries.some(e=>e.song?.videoId==='s0'||e.card?.kind==='video'));
+});
+
+test('unrelated searches demote the top result into its category in both quick search and category view (BUS-12)',async()=>{
+ const {withoutTopResult}=await import(relevanceUrl);
+ const noise={chips:chips(['Videos','Songs']),correction:null,continuation:null,sections:[
+  section('top',{title:'Wwwm8LBG',layout:'top',items:[card('song','v1','Wwwm8LBG','FIREES')],songs:[song('v1','FIREES',{isVideo:true})],primary:0}),
+  section('list1',{items:[card('song','v2','//zzxxxY//','_Lyra04')],songs:[song('v2','_Lyra04',{isVideo:true})]}),
+  section('list2',{items:[card('song','s1','Djadja','Aya')],songs:[song('s1','Aya')]}),
+ ]};
+ const quick=quickPresentation({draft:'qzxwvkjq zzxq',local:[],remote:[],page:noise,titles});
+ assert.deepEqual(quick.sections.map(s=>s.id),['group:videos','group:songs']);
+ assert.deepEqual(quick.sections[0].entries.map(e=>e.song?.videoId),['v1','v2']);
+ const full=categoryPage(withoutTopResult(noise),emptyCategoryInput(),c=>c);
+ assert.deepEqual(full.sections.map(s=>s.id),['category:videos','category:songs'],'no orphan list row above Videos');
+ assert.deepEqual(full.sections[0].items.map(c=>c.id),['v1','v2']);
 });

@@ -1,5 +1,9 @@
 # Planes Windows
 
+- [PLAN-030: Liquid Glass y animaciones fluidas opcionales](PLAN-030-liquid-glass.md) — dos opciones apagadas por defecto en Apariencia › Efectos (FIX-419, FIX-422, FIX-423, FIX-424, FIX-425). Compilado en `build-0013`, con vidrio en toda la interfaz y panel de ajuste en vivo. Falta que el usuario elija los valores.
+
+- [PLAN-029: Revisión y arreglo de la interfaz](PLAN-029-windows-ui-rework.md) — auditoría visual del 2026-12-27 sobre la app 1.6.0 en cuatro tamaños de ventana, revisada por el usuario; primera y segunda vuelta implementadas y compiladas (`builds/windows/build-0009`), FIX-376…418 y PAR-071…077 (FIX-418 entró en `build-0011`). Queda pospuesto `CON-13` (rediseño completo futuro de Artista) y pendiente la aceptación del usuario en la app instalada.
+
 - [PLAN-028: Spotify Jam como invitado](PLAN-028-spotify-jam.md) — implementado en fuentes el 2026-11-13 con subagentes (FIX-344/PAR-062): runtime Tauri, espejo de cola, sincronía con libmpv y UI Svelte. Frontend y tipos del crate comprobados desde Mac; sin ejecutar en Windows.
 
 - [PLAN-026: Inicio destacado, mosaico de Acceso rápido y tarjetas grandes de álbumes](PLAN-026-home-mosaic-albums.md) — implementado el 2026-11-10 con subagentes, FIX-320/FIX-321/PAR-054, build0029 Release compiled, 513 pruebas frontend/check0/0 y fixture Edge con 12 capturas; aceptación en la app pendiente. Segunda vuelta (FIX-321): texto sobre degradado en lugar de píldora, hover sobrio en colecciones y detalles de toda la fila de una vez. Reemplaza el Speed Dial 3×3 por un mosaico de tres filas con scroll horizontal y destacadas en orden semialeatorio, y las tarjetas de álbum por tarjetas verticales con panel de texto (acabados Blanco y Blanco teñido elegibles en Configuración). Renumerado desde PLAN-025 por coincidencia con el plan de rediseño visual. Sólo Windows; paridad Apple al cerrar.

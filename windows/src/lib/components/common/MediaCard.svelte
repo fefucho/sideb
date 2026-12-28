@@ -39,7 +39,7 @@
   function play() { if (media) media.activate(card); else onPlay?.(); }
   function primary() { if (song) play(); else onOpen?.(); }
 </script>
-<article class="media-card" class:panel={layout === 'panel'} class:tinted={layout === 'panel' && panelStyle === 'tinted'} class:compact={layout === 'compact'} class:mosaic={layout === 'mosaic'} class:small={layout === 'mosaic' && size === 'small'} class:wide={layout === 'mosaic' && size === 'wide'} class:large={layout === 'mosaic' && size === 'large'} class:active class:vertical={layout === 'vertical'} style:--cover-color={cover} aria-label={card.title} oncontextmenu={menu.onContextMenu}>
+<article class="media-card" class:panel={layout === 'panel'} class:tinted={layout === 'panel' && panelStyle === 'tinted'} class:banner={layout === 'panel' && size === 'wide'} class:compact={layout === 'compact'} class:mosaic={layout === 'mosaic'} class:small={layout === 'mosaic' && size === 'small'} class:wide={layout === 'mosaic' && size === 'wide'} class:large={layout === 'mosaic' && size === 'large'} class:active class:vertical={layout === 'vertical'} style:--cover-color={cover} aria-label={card.title} oncontextmenu={menu.onContextMenu}>
   <button type="button" class="primary" data-search-primary aria-label={`${song ? active && media?.state().isPlaying ? $t('player.pause') : $t('player.play') : $t('home.open')} ${card.title}`} onclick={primary} onkeydown={menu.onKeyDown}></button>
   <div class="art"><MediaArtwork thumbnail={card.thumbnail} title={card.title} {active} playing={media?.state().isPlaying ?? false} {pending} {song} round={card.kind === 'artist'} onPlay={card.kind !== 'artist' && (media || onPlay) ? play : undefined} onMenu={menu.onContextMenu} /></div>
   <div class="copy">{#if wash}<span class="wash" style:background-image={wash} aria-hidden="true"></span>{/if}{#if layout === 'panel'}<p class="badge">{card.kind === 'album' ? releaseType === 'single' ? $t('metadata.single') : releaseType === 'ep' ? 'EP' : $t('detail.kind.album') : $t('detail.kind.playlist')}</p>{/if}<div class="title-row"><h3>{#if creditTrack}<FeaturedTrackTitle track={creditTrack} {onOpenArtist} onPlay={primary} />{:else}{card.title}{/if}</h3></div>
@@ -60,7 +60,7 @@
   .title-row { display:flex; align-items:center; gap:6px; min-width:0; } .title-row h3 { min-width:0; flex:1; }
   .compact { display:flex; align-items:center; gap:10px; height:56px; } .compact .art { width:44px; height:44px; flex:none; } .compact .copy { padding:0; padding-right:32px; } .compact h3 { font-size:13px; -webkit-line-clamp:1; line-clamp:1; }
   .compact :global(.play) { width:28px; height:28px; } .compact :global(.menu) { display:none; }
-  .compact :global(.artwork) { overflow:visible; } .compact :global(.artwork img) { border-radius:6px; } .compact-menu { display:grid; place-items:center; padding:0; position:absolute; right:3px; top:14px; width:28px; height:28px; border:0; border-radius:6px; background:#0008; color:white; cursor:pointer; opacity:0; } .media-card:hover .compact-menu,.compact-menu:focus-visible { opacity:1; }
+  .compact :global(.artwork) { overflow:visible; } .compact :global(.artwork:not(.round) img) { border-radius:6px; } .compact :global(.artwork.round img) { border-radius:50%; } .compact-menu { display:grid; place-items:center; padding:0; position:absolute; right:3px; top:14px; width:28px; height:28px; border:0; border-radius:6px; background:#0008; color:white; cursor:pointer; opacity:0; } .media-card:hover .compact-menu,.compact-menu:focus-visible { opacity:1; }
   /* Mosaico de Inicio: portada a sangre, degradado inferior teñido con el color de la carátula y texto directo encima. Play, menú y ecualizador de MediaArtwork se reposicionan. */
   .mosaic { --inset:10px; --bottom:9px; --title:13px; --title-lh:16px; --title-w:600; --title-ls:0; --artist:11.5px; --artist-lh:15px; --play:30px; --pgap:8px; --grad:72%; --bar-h:11px; --bar-w:2.5px; --bar-gap:2px; --bars-w:17.5px;
     height:100%; }
@@ -71,14 +71,10 @@
     --scrim:color-mix(in srgb,var(--cover-color,#101014) 30%,#0b0b0f);
     background:linear-gradient(to top,color-mix(in srgb,var(--scrim) 94%,transparent) 0,color-mix(in srgb,var(--scrim) 80%,transparent) 20%,color-mix(in srgb,var(--scrim) 48%,transparent) 42%,color-mix(in srgb,var(--scrim) 14%,transparent) 66%,transparent); }
   .mosaic .copy { position:absolute; z-index:1; left:var(--inset); right:var(--inset); bottom:var(--bottom); box-sizing:border-box; padding:0; transition:padding .18s cubic-bezier(.2,.8,.2,1); }
-  .mosaic h3 { display:block; font-size:var(--title); line-height:var(--title-lh); font-weight:var(--title-w); letter-spacing:var(--title-ls); color:#fff; white-space:nowrap; text-overflow:ellipsis; text-shadow:0 1px 2px rgb(0 0 0 / 35%);
-    /* El título con botones no admite puntos suspensivos: si no entra, se desvanece en el borde. */
-    mask-image:linear-gradient(to right,#000 calc(100% - 18px),transparent); }
+  .mosaic h3 { display:block; font-size:var(--title); line-height:var(--title-lh); font-weight:var(--title-w); letter-spacing:var(--title-ls); color:#fff; white-space:nowrap; text-overflow:ellipsis; text-shadow:0 1px 2px rgb(0 0 0 / 35%); }
   .mosaic .metadata-line { margin-top:0; }
   .mosaic .credits { min-height:var(--artist-lh); font-size:var(--artist); line-height:var(--artist-lh); color:rgb(255 255 255 / 72%); white-space:nowrap; text-overflow:ellipsis; text-shadow:0 1px 2px rgb(0 0 0 / 35%); } .mosaic .credits :global(.artist-credits) { vertical-align:top; }
-  .media-card.mosaic :global(.artwork .play) { z-index:2; top:auto; left:auto; transform:none; right:var(--pgap); bottom:var(--pgap); width:var(--play); height:var(--play); background:#fff; color:#111; }
-  .media-card.mosaic :global(.artwork .play:hover) { background:#fff; } .media-card.mosaic :global(.artwork .play:focus-visible) { outline-color:#111; }
-  .media-card.mosaic :global(.artwork .play .spinner) { border-color:rgb(0 0 0 / 25%); border-top-color:#111; }
+  .media-card.mosaic :global(.artwork .play) { z-index:2; top:auto; left:auto; transform:none; right:var(--pgap); bottom:var(--pgap); width:var(--play); height:var(--play); }
   .media-card.mosaic :global(.artwork .menu) { z-index:2; }
   .media-card.mosaic.large :global(.artwork .play) { opacity:1; pointer-events:auto; } .media-card.mosaic.large :global(.artwork .play:disabled) { pointer-events:none; }
   .mosaic.large .copy,.mosaic:hover .copy,.mosaic:focus-within .copy { padding-right:calc(var(--play) + 14px); }
@@ -109,13 +105,15 @@
   .panel .credits :global(.credit-link:hover),.panel .credits :global(.featured-link:hover) { color:#000; text-decoration:underline; }
   .panel .credits :global(.credit-link:focus-visible),.panel .credits :global(.featured-link:focus-visible) { outline-color:#0a5fd0; }
   .panel .summary { margin-top:6px; font-size:12px; line-height:16px; color:var(--panel-muted); -webkit-line-clamp:2; line-clamp:2; }
-  .media-card.panel :global(.artwork .play),.media-card.panel :global(.artwork .menu) { z-index:2; width:38px; height:38px; bottom:12px; background:rgb(255 255 255 / 22%); backdrop-filter:blur(12px); }
-  .media-card.panel :global(.artwork .play) { left:12px; right:auto; } .media-card.panel :global(.artwork .menu) { top:auto; right:12px; border-radius:50%; }
-  .media-card.panel :global(.artwork .play:hover),.media-card.panel :global(.artwork .menu:hover) { background:rgb(255 255 255 / 34%); }
+  .media-card.panel :global(.artwork .play),.media-card.panel :global(.artwork .menu) { z-index:2; right:12px; width:38px; height:38px; }
+  .media-card.panel :global(.artwork .play) { bottom:12px; } .media-card.panel :global(.artwork .menu) { top:12px; }
   .media-card.panel :global(.artwork .play svg) { width:20px; height:20px; }
+  /* One to three cards in a row made for more: cover on the left and the data beside it, sharing the whole line (INI-03). */
+  .panel.banner { flex-direction:row; height:176px; }
+  .panel.banner .art { width:176px; } .panel.banner .copy { display:flex; flex-direction:column; justify-content:center; padding:16px 24px; }
+  .panel.banner .badge { margin-bottom:4px; } .panel.banner h3 { font-size:22px; line-height:28px; } .panel.banner .credits { font-size:15px; line-height:20px; } .panel.banner .summary { font-size:13px; line-height:18px; }
   .panel:focus-within { z-index:1; }
   @media (hover:hover) { .panel:hover { z-index:2; transform:translateY(-4px); box-shadow:0 20px 34px -18px rgb(0 0 0 / 80%); } .panel:hover .art::after { opacity:.3; } }
-  @media (prefers-reduced-transparency:reduce) { .media-card.panel :global(.artwork .play),.media-card.panel :global(.artwork .menu) { background:rgb(0 0 0 / 60%); backdrop-filter:none; } }
   @media (prefers-reduced-motion:reduce) { .panel,.panel .art::after { transition:none; } }
   @media (hover:hover) { .compact:hover { background:var(--sideb-surface); } }
 </style>

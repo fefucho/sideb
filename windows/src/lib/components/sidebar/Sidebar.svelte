@@ -5,10 +5,14 @@
 <script lang="ts">
   import { t , language, resolveMessage } from '$lib/i18n';
   import { tick } from "svelte";
+  import { providerText } from '$lib/i18n/presentation';
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
   import { appearance } from '$lib/appearance/preferences';
+  import { liquidGlass } from '$lib/glass/liquidGlass';
   import { fallbackArtworkUrl } from '$lib/images/artwork';
   import { canonicalId } from '$lib/home/settings';
   import SidebarIcon from "./SidebarIcon.svelte";
+  import MenuIcon from "../menu/MenuIcon.svelte";
   import AccountPopover from '../shell/AccountPopover.svelte';
   import type { AuthStatusDto } from "$lib/types";
   import type { BrowseCardDto, PlaylistDetailDto } from "$lib/types";
@@ -16,6 +20,12 @@
   import { targetFromCard } from "$lib/menu/types";
   import { likedPlaylistTarget } from '$lib/menu/sidebar';
   const createMenu = createMenuHandlers();
+  /** Covers that could not be loaded: the row shows its icon, never the browser's broken image. */
+  let broken = $state<Record<string, true>>({});
+  function cover(thumbnail: string | null | undefined, size: number) {
+    if (!thumbnail) return null;
+    return [fallbackArtworkUrl(thumbnail, size), thumbnail].find(url => url && !broken[url]) ?? null;
+  }
 
   type LibraryTab = "playlists" | "albums";
 
@@ -44,6 +54,7 @@
     onOpenPlaylist?: (id: string) => void;
     onOpenAlbum?: (id: string) => void;
     onCheckUpdates?: () => void;
+    onSettings?: () => void;
     /** True while the column is not on screen (hidden collapse mode): closes transient UI. */
     hidden?: boolean;
   };
@@ -72,6 +83,7 @@
     onOpenPlaylist,
     onOpenAlbum,
     onCheckUpdates,
+    onSettings,
     hidden = false,
   }: Props = $props();
 
@@ -83,6 +95,13 @@
     () => likedPlaylistTarget(auth.state === 'ready', $t('sidebar.liked'), playlists, likesDetail),
     () => ({ view: activeDestination === 'likes' ? 'playlist_detail' : activeDestination, currentId: activeDestination === 'likes' ? 'LM' : selectedCollectionId, playbackScope: 'source' }),
   );
+
+  /** Squares have room for one short fact: the number of songs. The author stays in the list and in the tooltip (NAV-05). */
+  const songCount = /^[\d.,]+\+?\s+(?:songs?|tracks?|canci(?:ón|ones))$/i;
+  function detail(item: BrowseCardDto, grid: boolean) {
+    const amount = grid ? item.subtitle?.split('•').map(part => part.trim()).find(part => songCount.test(part)) : null;
+    return providerText(amount ?? item.subtitle, $language);
+  }
 
   async function toggleAccount() {
     if (auth.state === "ready") accountOpen = !accountOpen;
@@ -101,7 +120,7 @@
   });
 </script>
 
-<aside class:collapsed class:floating={$appearance.sidebarStyle==='floating'} aria-label={$t('windows.ui.sideBSidebar')}>
+<aside use:liquidGlass={$appearance.sidebarStyle==='floating' ? 'panel' : null} class:collapsed class:floating={$appearance.sidebarStyle==='floating'} aria-label={$t('windows.ui.sideBSidebar')}>
   <div class="sidebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
   <div class="sidebar-toolbar" role="group" aria-label={$t('windows.ui.sidebarAndNavigationControls')}>
     <button type="button" class="toolbar-button" aria-label={collapsed ? $t('windows.ui.expandSidebar') : $t('windows.ui.collapseSidebar')} title={collapsed ? $t('windows.ui.expandSidebar') : $t('windows.ui.collapseSidebar')} aria-pressed={!collapsed} onclick={onToggleSidebar}>
@@ -109,6 +128,7 @@
     </button>
   </div>
   <div class="sidebar-content">
+  <div class="sidebar-scroll" use:overlayScrollbar>
     <nav aria-label={$t('navigation.main')} class="primary-section">
       <button class="sidebar-row" class:active={activeDestination === 'home'} type="button" aria-current={activeDestination === 'home' ? 'page' : undefined} aria-label={$t('sidebar.home')} title={collapsed ? $t('sidebar.home') : undefined} onclick={onHome}>
         <span class="icon"><SidebarIcon name="home" /></span><span class="row-label">{$t('sidebar.home')}</span>
@@ -148,7 +168,7 @@
         <button type="button" class:selected={libraryTab === 'playlists'} aria-pressed={libraryTab === 'playlists'} onclick={() => libraryTab = 'playlists'}>{$t('windows.ui.playlists')}</button>
         <button type="button" class:selected={libraryTab === 'albums'} aria-pressed={libraryTab === 'albums'} onclick={() => libraryTab = 'albums'}>{$t('sidebar.albums')}</button>
       </div>
-      <div class="scroll-region">
+      <div class="scroll-region" use:overlayScrollbar>
         {#if auth.state !== 'ready'}
           <p class="guest-message">{$t('windows.ui.signInToSeeYourSavedMusic')}</p>
         {:else if libraryLoading && currentItems.length === 0}
@@ -162,10 +182,11 @@
           <div class="collection-list" class:grid={$appearance.sidebarLayout === 'grid'} aria-label={libraryTab === 'playlists' ? $t('windows.ui.playlists') : $t('settings.source.libraryAlbums')}>
             {#each currentItems as item, index (`${item.id || `${item.kind}-${item.title}`}-${index}`)}
               {@const menu = createMenu(() => targetFromCard(item), () => ({ view: activeDestination, currentId: selectedCollectionId }))}
+              {@const art = cover(item.thumbnail, $appearance.sidebarLayout === 'grid' ? 256 : 96)}
               {@const selected = selectedCollectionId !== null && canonicalId(libraryTab === 'playlists' ? 'playlist' : 'album', selectedCollectionId) === canonicalId(libraryTab === 'playlists' ? 'playlist' : 'album', item.id) && (libraryTab === 'playlists' ? activeDestination === 'playlist' || activeDestination === 'likes' : activeDestination === 'album')}
-              <button class="sidebar-row item-row" class:active={selected} type="button" aria-current={selected ? 'page' : undefined} title={[item.title,item.subtitle].filter(Boolean).join(' — ')} onclick={() => libraryTab === 'playlists' ? onOpenPlaylist?.(item.id) : onOpenAlbum?.(item.id)} oncontextmenu={menu.onContextMenu} onkeydown={menu.onKeyDown}>
-                {#if item.thumbnail}<img class="item-art" src={fallbackArtworkUrl(item.thumbnail, $appearance.sidebarLayout === 'grid' ? 256 : 96) ?? item.thumbnail} loading="lazy" decoding="async" alt="" />{:else}<span class="item-art placeholder" aria-hidden="true">♪</span>{/if}
-                <span class="item-copy"><span class="row-label">{item.title}</span>{#if item.subtitle}<small>{item.subtitle}</small>{/if}</span>
+              <button class="sidebar-row item-row" class:active={selected} type="button" aria-current={selected ? 'page' : undefined} title={[item.title,detail(item,false)].filter(Boolean).join(' — ')} onclick={() => libraryTab === 'playlists' ? onOpenPlaylist?.(item.id) : onOpenAlbum?.(item.id)} oncontextmenu={menu.onContextMenu} onkeydown={menu.onKeyDown}>
+                {#if art}<img class="item-art" src={art} loading="lazy" decoding="async" alt="" onerror={() => broken[art] = true} />{:else}<span class="item-art placeholder" aria-hidden="true">♪</span>{/if}
+                <span class="item-copy"><span class="row-label">{item.title}</span>{#if item.subtitle}<small>{detail(item,$appearance.sidebarLayout === 'grid')}</small>{/if}</span>
               </button>
             {/each}
           </div>
@@ -173,11 +194,12 @@
       </div>
     </section>
   </div>
+  </div>
 
   <div class="profile-wrap">
     <button bind:this={profileButton} class="profile" type="button" aria-label={auth.state === "ready" ? $t('windows.ui.openAccountOptions') : auth.state === "authorizing" ? $t('windows.ui.cancelSignIn') : $t('account.sign_in')} aria-expanded={accountOpen} aria-controls="account-popover" onclick={toggleAccount}>
-      {#if auth.state === "ready" && auth.thumbnail}
-        <img class="profile-avatar" src={auth.thumbnail} alt="" />
+      {#if auth.state === "ready" && auth.thumbnail && !broken[auth.thumbnail]}
+        <img class="profile-avatar" src={auth.thumbnail} alt="" onerror={() => broken[auth.thumbnail!] = true} />
       {:else}
         <span class="profile-icon"><SidebarIcon name="profile" /></span>
       {/if}
@@ -187,9 +209,11 @@
       </span>
     </button>
     {#if auth.message}<small class="auth-error" role="alert">{resolveMessage(auth.message, $language)}</small>{/if}
-    {#if auth.state !== 'ready' && onCheckUpdates}<button class="guest-update" type="button" title={$t('menu.check_updates')} aria-label={$t('menu.check_updates')} onclick={onCheckUpdates}>{collapsed ? '↻' : $t('menu.check_updates')}</button>{/if}
+    <!-- Signed in, both live in the account menu; a guest signs in with that button instead of opening one. -->
+    {#if auth.state !== 'ready' && onSettings}<button class="guest-action" type="button" title={$t('settings.title')} aria-label={$t('settings.title')} onclick={onSettings}>{#if collapsed}<MenuIcon name="settings" />{:else}{$t('settings.title')}{/if}</button>{/if}
+    {#if auth.state !== 'ready' && onCheckUpdates}<button class="guest-action" type="button" title={$t('menu.check_updates')} aria-label={$t('menu.check_updates')} onclick={onCheckUpdates}>{#if collapsed}<MenuIcon name="refresh" />{:else}{$t('menu.check_updates')}{/if}</button>{/if}
     {#if auth.state === "ready" && accountOpen}
-      <AccountPopover {auth} anchor={profileButton} layoutKey={collapsed} onClose={closeAccount} {onLogout} {onCheckUpdates} />
+      <AccountPopover {auth} anchor={profileButton} layoutKey={collapsed} onClose={closeAccount} {onLogout} {onCheckUpdates} {onSettings} />
     {/if}
   </div>
 </aside>
@@ -209,20 +233,23 @@
     width: calc(var(--sidebar-width, 265px) - 12px); min-width: calc(var(--sidebar-width, 265px) - 12px); height: auto; align-self: stretch;
     margin: 6px; border-radius: 10px; background: transparent; isolation: isolate; z-index: 101; /* isolation traps the popover's z-index here, so the panel must sit above the content column and the player dock */ box-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 4px 12px rgb(0 0 0 / 18%);
   }
-  aside.floating::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--sidebar-surface); backdrop-filter: var(--sideb-acrylic-blur); -webkit-backdrop-filter: var(--sideb-acrylic-blur); pointer-events: none; }
+  aside.floating::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--sidebar-surface); backdrop-filter: var(--sideb-acrylic-blur); pointer-events: none; }
+  aside.floating:global([data-liquid-glass]) { --sidebar-surface: transparent; box-shadow: 0 0 0 .75px rgb(0 0 0 / calc(24% * var(--glass-shadow))), 0 6px 20px rgb(0 0 0 / calc(26% * var(--glass-shadow))); } /* the lens paints the rim */
   aside.floating.collapsed { width: calc(var(--sidebar-width, 72px) - 12px); min-width: calc(var(--sidebar-width, 72px) - 12px); }
-  @media (prefers-reduced-transparency: reduce) { aside.floating { --sidebar-surface: var(--sideb-sidebar, #24242a); } aside.floating::before { backdrop-filter: none; -webkit-backdrop-filter: none; } }
+  @media (prefers-reduced-transparency: reduce) { aside.floating { --sidebar-surface: var(--sideb-sidebar, #24242a); } aside.floating::before { backdrop-filter: none; } }
   @media (forced-colors: active) { aside.floating { background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none; } aside.floating::before { display: none; } }
   .sidebar-drag-region { position:absolute; inset:0 0 auto; height:var(--titlebar-height,32px); }
   .sidebar-toolbar { position:relative; display:flex; flex:none; align-items:center; padding:10px; pointer-events:none; }
   .toolbar-button { display:grid; flex:none; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:8px; background:transparent; color:inherit; cursor:pointer; pointer-events:auto; }
   .toolbar-button svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  .sidebar-content { flex:1; min-height:0; display:flex; flex-direction:column; padding:0 12px 8px; }
+  .sidebar-content { container:sidebar-content / size; flex:1; min-height:0; }
+  .sidebar-scroll { box-sizing:border-box; height:100%; display:flex; flex-direction:column; padding:0 12px 8px; }
   .primary-section { display:flex; flex:none; flex-direction:column; gap:2px; padding-bottom:10px; }
   .sidebar-row { display:flex; align-items:center; gap:12px; min-height:38px; width:100%; padding:7px 10px; box-sizing:border-box; border:1px solid transparent; border-radius:8px; background:transparent; color:#fff; text-align:left; font:inherit; white-space:nowrap; cursor:pointer; }
   .primary-section .sidebar-row { font-size:14px; font-weight:500; }
   button.sidebar-row:hover { background:rgb(255 255 255 / 7%); }
   .sidebar-row.active, button.sidebar-row.active:hover { color:var(--sideb-highlight, #d06c70); background:rgb(255 255 255 / 10%); border-color:rgb(255 255 255 / 10%); font-weight:600; }
+  .sidebar-row:global([data-menu-origin]) { background:rgb(255 255 255 / 12%); }
   button:focus-visible { outline:2px solid var(--sideb-highlight, #d06c70); outline-offset:-2px; }
   .icon { display:flex; flex:0 0 20px; align-items:center; justify-content:center; }
   .icon :global(svg) { width:18px; height:18px; }
@@ -243,13 +270,13 @@
   .library-tabs { display:flex; flex:none; gap:2px; padding:8px 8px 6px; }
   .library-tabs button { border:0; border-radius:5px; padding:5px 9px; background:transparent; color:#fff; font:500 12px var(--sideb-font-family); cursor:pointer; }
   .library-tabs button.selected { background:rgb(255 255 255 / 12%); color:var(--sideb-highlight, #d06c70); font-weight:600; }
-  .scroll-region { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:3px 0 10px; scrollbar-width:thin; scrollbar-color:#ffffff40 transparent; }
+  .scroll-region { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:3px 0 10px; }
   .guest-message { margin:8px; color:rgb(255 255 255 / 80%); font-size:12px; line-height:1.4; }
   .guest-message.error { color:#ef9a9e; }
   .retry-library { padding:7px 9px; color:#fff; background:transparent; border:0; border-radius:6px; cursor:pointer; }
   .collection-list { display:flex; flex-direction:column; gap:2px; }
   .item-row { min-height:48px; padding:6px 8px; gap:10px; }
-  .item-art { flex:0 0 34px; width:34px; height:34px; border-radius:4px; object-fit:cover; border:1px solid #ffffff26; box-sizing:border-box; }
+  .item-art { flex:0 0 34px; width:34px; height:34px; border-radius:var(--sideb-track-artwork-radius, 4px); object-fit:cover; border:1px solid #ffffff26; box-sizing:border-box; }
   .item-art.placeholder { display:grid; place-items:center; background:#ffffff1a; color:#ffffffcc; font-size:18px; }
   .item-copy { display:flex; flex:1; flex-direction:column; gap:3px; min-width:0; }
   .item-copy > .row-label { font-size:13px; font-weight:500; }
@@ -261,9 +288,22 @@
   .grid .item-copy small { font-size:10.5px; }
   .grid .item-row.active { background:transparent; }
   .grid .item-row.active .item-art { border:2px solid var(--sideb-highlight, #d06c70); }
-  .guest-update { display:block; max-width:100%; margin:4px auto; border:0; padding:6px; border-radius:6px; background:transparent; color:#ffffffbf; font:inherit; font-size:11px; cursor:pointer; }
-  .guest-update:hover { color:white; background:#ffffff0d; }
-  .guest-update:focus-visible { outline:2px solid var(--sideb-highlight); }
+  .grid .item-row:global([data-menu-origin]) { background:transparent; } .grid .item-row:global([data-menu-origin]) .item-art { outline:2px solid rgb(255 255 255 / 45%); outline-offset:2px; }
+  /* Low window: only two or three playlists fitted under the fixed part, so everything scrolls together (NAV-02). */
+  @container sidebar-content (max-height: 600px) {
+    aside:not(.collapsed) .sidebar-scroll { overflow:hidden auto; }
+    aside:not(.collapsed) .library-section { flex:none; }
+    aside:not(.collapsed) .scroll-region { flex:none; overflow:visible; }
+    aside:not(.collapsed) .primary-section { gap:0; padding-bottom:6px; }
+    aside:not(.collapsed) .primary-section .sidebar-row { min-height:36px; }
+    aside:not(.collapsed) .collection-section { padding-block:5px; }
+    aside:not(.collapsed) .library-section { margin-top:8px; }
+  }
+  @container sidebar-content (max-height: 320px) { .collapsed .sidebar-scroll { overflow:hidden auto; } }
+  .guest-action { display:block; max-width:100%; margin:4px auto; border:0; padding:6px; border-radius:6px; background:transparent; color:#ffffffbf; font:inherit; font-size:11px; cursor:pointer; }
+  .guest-action :global(svg) { display:block; width:16px; height:16px; }
+  .guest-action:hover { color:white; background:#ffffff0d; }
+  .guest-action:focus-visible { outline:2px solid var(--sideb-highlight); }
 
   .profile-wrap { position: relative; flex: 0 0 auto; margin: 0 12px; padding: 8px 0; border-top: 1px solid rgb(255 255 255 / 10%); }
   .profile {
@@ -313,7 +353,7 @@
     min-width: 60px;
   }
 
-  .collapsed .sidebar-content { padding-inline:10px; }
+  .collapsed .sidebar-scroll { padding-inline:10px; }
   .collapsed h2, .collapsed .row-label, .collapsed .shortcut, .collapsed .library-section, .collapsed .profile-copy { display:none; }
   .collapsed .sidebar-row { justify-content:center; width:40px; height:40px; padding:0; flex:none; }
   .collapsed .sidebar-toolbar { flex-direction:column; }

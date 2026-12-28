@@ -203,3 +203,14 @@ test('concurrent opening and stale failed content cannot duplicate requests or p
   firstLyrics.reject(Error('old lyrics'));firstAnnotations.reject(Error('old annotations'));await Promise.all([first,tick]);
   await controller.ensureNow();assert.equal(controller.snapshot.error,null);assert.equal(lyricCalls,2);assert.equal(annotationCalls,2);controller.dispose();
 });
+test('credit roles follow the app language and unknown ones stay as Genius sent them', async () => {
+  const terms = await readFile(new URL('../src/lib/i18n/provider-terms.json', import.meta.url), 'utf8');
+  const termsUrl = `data:text/javascript;base64,${Buffer.from(`export default ${terms};`).toString('base64')}`;
+  const credits = transpile(await readFile(new URL('../src/lib/genius/credits.ts', import.meta.url), 'utf8')).replace("'../i18n/provider-terms.json'", JSON.stringify(termsUrl));
+  const { creditLabel } = await import(`data:text/javascript;base64,${Buffer.from(credits).toString('base64')}`);
+  assert.equal(creditLabel('Mastered At', 'es'), 'Masterizada en');
+  assert.equal(creditLabel(' MASTERED  AT ', 'es'), 'Masterizada en');
+  assert.equal(creditLabel('Mastered At', 'en'), 'Mastered At');
+  assert.equal(creditLabel('constructor', 'es'), 'constructor');
+  assert.equal(creditLabel('Theremin Wrangler', 'es'), 'Theremin Wrangler');
+});

@@ -1,6 +1,7 @@
 import type {BrowseCardDto,SearchPageDto,SearchSuggestionEntryDto,SongDto} from '../types';
 import {categoryOfCard,categoryPage,emptyCategoryInput,type SearchCategory} from './categories';
-import {projectSearchSection,searchSectionRows} from './provider-rows';
+import {hasVisibleTitle,projectSearchSection,searchSectionRows} from './provider-rows';
+import {isUnrelatedPage} from './relevance';
 
 /** What the quick search shows, in the order the keyboard walks it. Mirrors Apple `QuickSearchPresentation` (FIX-333/336).
  *
@@ -23,6 +24,8 @@ const QUICK_CATEGORIES:SearchCategory[]=['songs','artists','albums','playlists',
 export const isLocalEntry=(entry:SearchSuggestionEntryDto)=>entry.id.startsWith(LOCAL_PREFIX);
 export const localKeyOf=(entry:SearchSuggestionEntryDto)=>isLocalEntry(entry)?entry.id.slice(LOCAL_PREFIX.length):null;
 const isMedia=(entry:SearchSuggestionEntryDto)=>entry.kind==='media'||Boolean(entry.card||entry.song);
+/** The provider sometimes sends a row without a title (an uploaded clip that only says «ZzZ • No views»); it is not a result. */
+const named=(entry:SearchSuggestionEntryDto)=>!isMedia(entry)||hasVisibleTitle(entry.song?.title??entry.card?.title);
 
 function normalizedQuery(query:string){return query.trim().replace(/\s+/gu,' ').normalize('NFC').toLowerCase();}
 /** Identity used to drop a provider entry the user already has locally. */
@@ -49,7 +52,7 @@ const hidden=(card:BrowseCardDto|null,song:SongDto|null)=>card?.kind==='video'||
  * a video, «bohemian rhap» → the video instead of the song). So the suggestion keeps the top slot and the page only
  * replaces it when both name the same item (richer card plus its related songs). Otherwise the page's principal is
  * an ordinary result in its group. */
-function pageSections(page:SearchPageDto,showVideos:boolean,titles:QuickTitles,suggestedTop:SearchSuggestionEntryDto|null):QuickSection[] {
+function pageSections(page:SearchPageDto,showVideos:boolean,titles:QuickTitles,suggestedTop:SearchSuggestionEntryDto|null,unrelated=false):QuickSection[] {
  const sections:QuickSection[]=[];const seen=new Set<string>();
  const suggestedKey=suggestedTop?identity(suggestedTop):null;
  let related:SearchSuggestionEntryDto[]=[];
@@ -58,13 +61,13 @@ function pageSections(page:SearchPageDto,showVideos:boolean,titles:QuickTitles,s
  if(topSection){
   const projection=projectSearchSection(topSection);
   const primary=projection.primary;
-  if(primary&&(primary.card||primary.song)&&(showVideos||!hidden(primary.card,primary.song))){
+  if(primary&&(primary.card||primary.song)&&hasVisibleTitle(primary.song?.title??primary.card?.title)&&(showVideos||!hidden(primary.card,primary.song))){
    const entry=mediaEntry(`page:${topSection.id}:${primary.itemIndex}`,primary.card,primary.song);
    const key=identity(entry);
-   if(!suggestedTop||(key!==null&&key===suggestedKey)){
+   if((!unrelated&&!suggestedTop)||(key!==null&&key===suggestedKey)){
     if(key)seen.add(key);
     sections.push({id:'top',title:titles.top,style:'top',entries:[entry]});
-    related=projection.related.filter(row=>row.song&&(showVideos||!hidden(row.card,row.song))).map(row=>mediaEntry(`page:${topSection.id}:${row.itemIndex}`,row.card,row.song));
+    related=projection.related.filter(row=>row.song&&(showVideos||!hidden(row.card,row.song))).map(row=>mediaEntry(`page:${topSection.id}:${row.itemIndex}`,row.card,row.song)).filter(named);
    } else {
     const category=categoryOfEntry(entry);
     if(category&&QUICK_CATEGORIES.includes(category))demoted={category,entry};
@@ -81,7 +84,7 @@ function pageSections(page:SearchPageDto,showVideos:boolean,titles:QuickTitles,s
   const category=section.id.slice('category:'.length) as SearchCategory;
   if(!QUICK_CATEGORIES.includes(category))continue;
   order.push(category);
-  groups.set(category,searchSectionRows(section).filter(row=>row.card&&(showVideos||!hidden(row.card,row.song))).map(row=>mediaEntry(`page:${section.id}:${row.itemIndex}`,row.card,row.song)));
+  groups.set(category,searchSectionRows(section).filter(row=>row.card&&(showVideos||!hidden(row.card,row.song))).map(row=>mediaEntry(`page:${section.id}:${row.itemIndex}`,row.card,row.song)).filter(named));
  }
  if(related.length){if(!groups.has('songs'))order.unshift('songs');groups.set('songs',[...related,...(groups.get('songs')??[])]);}
  // The provider ranked it first: it leads its own group (the top slot belongs to the suggestion).
@@ -100,7 +103,8 @@ function pageSections(page:SearchPageDto,showVideos:boolean,titles:QuickTitles,s
 }
 
 export function quickPresentation(options:{draft:string;local:SearchSuggestionEntryDto[];remote:SearchSuggestionEntryDto[];page?:SearchPageDto|null;showVideos?:boolean;titles:QuickTitles}):QuickPresentation {
- const {draft,local,remote,page=null,showVideos=true,titles}=options;
+ const {draft,local,page=null,showVideos=true,titles}=options;
+ const remote=options.remote.filter(named);
  const build=(sections:QuickSection[])=>({sections,entries:sections.flatMap(section=>section.entries)});
  if(!draft.trim()){
   const own=local.slice(0,MAX_LOCAL);
@@ -115,7 +119,7 @@ export function quickPresentation(options:{draft:string;local:SearchSuggestionEn
  }
  const media=remote.filter(isMedia);
  const suggestedTop=media.find(entry=>showVideos||!hidden(entry.card,entry.song))??null;
- let sections=page?pageSections(page,showVideos,titles,suggestedTop):[];
+ let sections=page?pageSections(page,showVideos,titles,suggestedTop,isUnrelatedPage(page,draft)):[];
  if(!sections.length){
   if(media.length)sections.push({id:'top',title:titles.top,style:'top',entries:[media[0]]});
   const order:SearchCategory[]=[];const groups=new Map<SearchCategory,SearchSuggestionEntryDto[]>();const other:SearchSuggestionEntryDto[]=[];

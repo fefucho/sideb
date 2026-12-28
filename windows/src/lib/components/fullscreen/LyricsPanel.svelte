@@ -8,9 +8,10 @@
   import { KaraokeClock } from '$lib/player/karaoke-clock';
   import { lyricsPreferences } from '$lib/player/lyricsPreferences';
   import { initialAnimatedArtworkRuntimeState, observeAnimatedArtworkRuntime } from '$lib/artwork/runtime';
-  import { LyricScroller, LYRIC_ANCHOR, SCROLL_LOOKAHEAD_MS, lyricScrollTarget, lyricEdges, withLookahead } from '$lib/player/lyric-scroll';
+  import { LyricScroller, LYRIC_ANCHOR, SCROLL_LOOKAHEAD_MS, lyricScrollTarget, lyricEdges, lyricFade, fitLyricSize, withLookahead } from '$lib/player/lyric-scroll';
   import KaraokePhrase from './KaraokePhrase.svelte';
   import LyricsWait from './LyricsWait.svelte';
+  import PanelOptions from './PanelOptions.svelte';
   interface Props { state: LyricsState; playback: PlaybackStateDto; session: number; active?: boolean; onSeek: (seconds:number)=>void; onRetry: ()=>void }
   let { state:classicState, playback, session, active=true, onSeek, onRetry }: Props = $props();
   let rich = $state<KaraokeState>({occurrence:null,status:'idle',refreshing:false,document:null,error:null});
@@ -40,10 +41,9 @@
     romanization=prefs.showRomanization;
   });
   // Exact focus owns highlight/blur; scroll focus anticipates by SCROLL_LOOKAHEAD_MS while playing.
-  let focus=$state<number|null>(null), scrollFocus=$state<number|null>(null), scrollGap=$state(-1), container=$state<HTMLDivElement|null>(null), height=$state(0);
+  let focus=$state<number|null>(null), scrollFocus=$state<number|null>(null), scrollGap=$state(-1), container=$state<HTMLDivElement|null>(null), height=$state(0), width=$state(0);
   let runtime=$state(initialAnimatedArtworkRuntimeState), webHidden=$state(false);
   const visible=$derived(active&&!webHidden&&runtime.visible&&!runtime.minimized&&!runtime.cloaked);
-  let menuButton=$state<HTMLButtonElement>();
   let centerRevision=0, centered=false, lastOccurrence='', savedScrollTop=0;
   // Manual title/artist search applies only to the occurrence it was made for.
   let searchFor=$state.raw<{key:string;query:KaraokeSearchQuery}|null>(null), searchOpen=$state(false), searchTitle=$state(''), searchArtist=$state('');
@@ -67,7 +67,9 @@
   const searchQuery=$derived(searchFor?.key===occurrence?searchFor.query:null);
   const lyricDocument=$derived(!original&&rich.occurrence===occurrence&&rich.document?rich.document:(!original&&(source!=='auto'||searchQuery)?null:classic));
   const isRich=$derived(!original&&rich.occurrence===occurrence&&!!rich.document);
-  const geometry=$derived(JSON.stringify([size,reading,translations,romanization]));
+  // The chosen size is the ceiling: a narrow or short panel shows a smaller one so a phrase still fits (LAT-02).
+  const shownSize=$derived(fitLyricSize(size,width,height)), fade=$derived(lyricFade(height));
+  const geometry=$derived(JSON.stringify([shownSize,width,reading,translations,romanization]));
   const playing=$derived(visible&&playback.isPlaying&&!playback.isLoading&&typeof playback.seekPending!=='number');
   const lead=$derived(playing&&lyricDocument?.hasTiming?SCROLL_LOOKAHEAD_MS:0);
   const edges=$derived(lyricEdges(height,active&&!!lyricDocument?.hasTiming&&!reading));
@@ -115,7 +117,6 @@
   function useNew() { const prefs=lyricsPreferences.current(); original=false; motion=prefs.wordMotion; translations=prefs.showTranslations; romanization=prefs.showRomanization; offset=restoredOffset(); void controller.retry(); }
   function refresh() { if(original)onRetry();else void controller.retry(); }
   function selectSource() { if(!original){original=true;offset=0;}else useNew(); }
-  function closeMenu() { menu=false; menuButton?.focus(); }
   $effect(()=>{
     const track=playback.currentTrack,key=occurrence,seconds=duration,enabled=active&&!original,provider=source,query=searchQuery;
     untrack(()=>controller.setContext(track,key,seconds,enabled,provider,query));
@@ -160,7 +161,7 @@
     void tick().then(()=>{
       if(revision!==centerRevision||!following||container!==element)return;
       const row=element.querySelector<HTMLElement>(gap>=0?`[data-gap="${gap}"]`:`[data-line="${index}"]`);if(!row)return;
-      const top=lyricScrollTarget(element.scrollTop,row.getBoundingClientRect().top,element.getBoundingClientRect().top,element.clientHeight,row.clientHeight,LYRIC_ANCHOR);
+      const top=lyricScrollTarget(element.scrollTop,row.getBoundingClientRect().top,element.getBoundingClientRect().top,element.clientHeight,row.clientHeight,LYRIC_ANCHOR,fade.top);
       scroller.center(element,top,centered&&!reduced);centered=true;
     });
   });
@@ -182,7 +183,7 @@
   onDestroy(()=>{flushOffset();controller.dispose();clock.dispose();scroller.cancel();});
 </script>
 <section class="lyrics-panel" class:reading class:contrast class:manual={!following} class:reduced hidden={!active}
-  style={`--size:${size}px;--edge-start:${edges.start}px;--edge-end:${edges.end}px;--reserve:${reading?0:48}px`} aria-label={$t('windows.ui.songLyrics')}>
+  style={`--size:${shownSize}px;--fade-top:${fade.top}px;--fade-bottom:${fade.bottom}px;--fade-gap:${fade.gap}px;--edge-start:${edges.start}px;--edge-end:${edges.end}px`} aria-label={$t('windows.ui.songLyrics')}>
   {#snippet searchForm()}
     <div class="search">
       <button type="button" class="search-toggle" aria-expanded={searchOpen} onclick={toggleSearch}>{$t('lyrics.experimental.search')}</button>
@@ -197,10 +198,7 @@
     </div>
   {/snippet}
   {#if active}
-  <div class="options">
-    <button bind:this={menuButton} class="more" type="button" aria-label={$t('lyrics.experimental.options')} aria-expanded={menu} onclick={()=>menu=!menu}>•••</button>
-    {#if menu}
-      <div class="menu" role="dialog" tabindex="-1" aria-label={$t('lyrics.experimental.options')} onkeydown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeMenu();}}}>
+  <PanelOptions label={$t('lyrics.experimental.options')} bind:open={menu}>
         <label>{$t('lyrics.source.choose')}<select value={source} onchange={event=>chooseProvider(event.currentTarget.value)}>
           <option value="auto">{$t('lyrics.source.auto')}</option>
           {#each providers as [id,label]}<option value={id}>{label}</option>{/each}
@@ -223,14 +221,12 @@
         <small>{$t('lyrics.experimental.source',[lyricDocument?.provider??'—'])} · {$t(lyricDocument?.hasWords?'lyrics.experimental.timing.words':lyricDocument?.hasTiming?'lyrics.experimental.timing.lines':'lyrics.experimental.timing.plain')}</small>
         <button type="button" disabled={busy} onclick={refresh}>{$t('lyrics.experimental.refresh')}</button>
         <button type="button" disabled={original&&rich.refreshing} onclick={selectSource}>{$t(!original?'lyrics.experimental.returnToCurrent':'lyrics.experimental.tryNew')}</button>
-      </div>
-    {/if}
-  </div>
+  </PanelOptions>
   {#if lyricDocument?.instrumental}
     <div class="message" role="status"><p>{$t('lyrics.experimental.instrumental')}</p><small>{$t('lyrics.experimental.instrumental.detail')}</small></div>
   {:else if lyricDocument?.lines.length}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="lyrics-scroll" bind:this={container} bind:clientHeight={height} tabindex="0" role="region" aria-label={$t('windows.ui.lyricsText')}
+    <div class="lyrics-scroll" bind:this={container} bind:clientHeight={height} bind:clientWidth={width} tabindex="0" role="region" aria-label={$t('windows.ui.lyricsText')}
       onscroll={()=>{if(!following&&container)savedScrollTop=container.scrollTop;}} onwheel={manual} ontouchstart={manual} onkeydown={scrollKey} onpointerdown={event=>{if(event.target===container)manual();}}>
       <div class="lines" class:duet={lyricDocument.isDuet}>
         {#each lyricDocument.groups as group, ordinal (group.anchor)}
@@ -266,8 +262,8 @@
 </section>
 <style>
   .lyrics-panel{position:relative;flex:1;width:100%;height:100%;min-width:0;min-height:0;container-type:inline-size;}.lyrics-panel[hidden]{display:none;}
-  .lyrics-scroll{height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;mask-image:linear-gradient(to bottom,transparent,#000 48px,#000 calc(100% - 88px),transparent);}.lyrics-scroll::-webkit-scrollbar{display:none;}
-  .lines{padding:var(--edge-start) calc(32px + var(--reserve)) var(--edge-end) 32px;}@container(max-width:329px){.lines{padding-inline-start:20px;padding-inline-end:calc(20px + var(--reserve));}}
+  .lyrics-scroll{height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;mask-image:linear-gradient(to bottom,transparent,#000 var(--fade-top),#000 calc(100% - var(--fade-bottom) - var(--fade-gap)),transparent calc(100% - var(--fade-gap)));}.lyrics-scroll::-webkit-scrollbar{display:none;}
+  .lines{padding:var(--edge-start) var(--panel-inset,32px) var(--edge-end);}
   /* Paint containment must include the blur/glow outside the text's layout box. */
   .group{content-visibility:auto;contain-intrinsic-size:auto 90px;overflow-clip-margin:24px;}.group.focused{content-visibility:visible;}.row{filter:blur(var(--blur));opacity:var(--opacity);transform:scale(var(--scale));transform-origin:left center;transition:opacity .788s,transform .788s,filter .788s;padding-block:10px;}
   .row.far{transform-origin:right center;text-align:right;}.row.far .line,.row.far .translation,.row.far .romanized{text-align:right;}
@@ -278,13 +274,11 @@
   .line{display:block;width:100%;border:0;background:transparent;padding:0;margin:0;color:inherit;font-family:inherit;font-size:var(--size);font-weight:700;letter-spacing:-.18px;line-height:1.25;text-align:start;}button.line{cursor:pointer;}.background{--row-size:max(18px,calc(var(--size)*.68));}.background .line{font-size:var(--row-size);}
   .translation{font-size:max(13px,calc(var(--size)*.57));line-height:1.25;margin:7px 0 0;opacity:.8;font-weight:500;letter-spacing:0;}.background .translation{font-size:max(13px,calc(var(--row-size)*.57));}
   .romanized{font-size:max(13px,calc(var(--size)*.62));line-height:1.25;margin:6px 0 0;opacity:.72;font-weight:600;letter-spacing:0;}.background .romanized{font-size:max(13px,calc(var(--row-size)*.62));}.reading .line{font-weight:500;letter-spacing:0;}.reading .row{padding-block:8px;}
-  .options{position:absolute;right:8px;top:4px;bottom:8px;z-index:3;pointer-events:none;}.options>*{pointer-events:auto;}.more{width:32px;height:30px;border:0;border-radius:8px;background:#2228;color:white;cursor:pointer;}
-  .menu{position:absolute;right:0;top:34px;box-sizing:border-box;width:286px;max-height:calc(100% - 34px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:10px;border:1px solid #ffffff30;background:#242326f5;box-shadow:0 8px 24px #0006;font-size:13px;}
-  .menu button,.message button{color:white;background:#ffffff0c;border:0;padding:8px;text-align:start;border-radius:5px;cursor:pointer;}.menu button[aria-pressed=true]{background:#ffffff25;}.menu label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;}.menu input[type=range]{width:125px;}.menu small{opacity:.65;padding:6px 0;}
+  .message button{color:white;background:#ffffff0c;border:0;padding:8px;text-align:start;border-radius:5px;cursor:pointer;}
   .search{display:flex;flex-direction:column;gap:6px;width:100%;max-width:286px;}.search form{display:flex;flex-direction:column;gap:6px;}.search form label{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:2px 0;text-align:start;}
   .search input[type=text]{box-sizing:border-box;width:100%;padding:6px 8px;border-radius:5px;border:1px solid #ffffff30;background:#0004;color:white;font:inherit;}.search button[type=submit]{background:#ffffff25;}button:disabled{opacity:.4;cursor:default;}
   .follow{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:10px 17px;background:#2c292aee;border:1px solid #ffffff30;border-radius:50px;color:white;cursor:pointer;}
   .message{height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:32px;color:#ffffffa0;}.message p{margin:0;}.refresh-error{position:absolute;bottom:12px;left:12px;font-size:12px;color:#fff9;pointer-events:none;}
   button:focus-visible{outline:2px solid white;outline-offset:3px;}.contrast .lyrics-scroll{mask-image:none;}.contrast .row,.reduced .row{filter:none;}.contrast .translation,.contrast .romanized,.contrast .singer-label{opacity:.95;}.reduced .row{transition:none;}
-  @media(forced-colors:active){.lyrics-scroll{mask-image:none;}.row{filter:none!important;opacity:1!important;}.menu{background:Canvas;color:CanvasText;}.line{color:CanvasText;}}
+  @media(forced-colors:active){.lyrics-scroll{mask-image:none;}.row{filter:none!important;opacity:1!important;}.line{color:CanvasText;}}
 </style>

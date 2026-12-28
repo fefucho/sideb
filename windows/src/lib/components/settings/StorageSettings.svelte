@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { t } from '$lib/i18n';
+  import { t, language } from '$lib/i18n';
   import { clearAnimatedArtworkCacheSafely } from '$lib/artwork/animated';
   import ControlButton from '../common/ControlButton.svelte';
   import SettingsGroup from './SettingsGroup.svelte';
@@ -35,9 +35,10 @@
     if (bytes === null) return '—';
     if (bytes <= 0) return emptyLabel ? $t('windows.settings.storage.empty') : '0 MB';
     if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    const amount = (value: number, digits: number) => new Intl.NumberFormat($language, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+    if (bytes < 1024 * 1024) return `${amount(bytes / 1024, 1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${amount(bytes / (1024 * 1024), 1)} MB`;
+    return `${amount(bytes / (1024 * 1024 * 1024), 2)} GB`;
   }
 
   const segments = $derived.by(() => {
@@ -48,8 +49,9 @@
       { id: 'audio', label: $t('windows.settings.storage.audioCache'), bytes: usage.audioCacheBytes, pct: (usage.audioCacheBytes / total) * 100, color: '#d06c70' },
       { id: 'artwork', label: $t('windows.settings.storage.artworkCache'), bytes: usage.animatedArtworkBytes, pct: (usage.animatedArtworkBytes / total) * 100, color: '#d49b54' },
       { id: 'visual', label: $t('windows.settings.storage.visualProviderCache'), bytes: usage.visualProviderBytes, pct: (usage.visualProviderBytes / total) * 100, color: '#7b9be0' },
+      // The bar and its legend only name what takes up space.
       { id: 'data', label: $t('windows.settings.storage.database'), bytes: dataBytes, pct: (dataBytes / total) * 100, color: '#7c8294' },
-    ];
+    ].filter(segment => segment.bytes > 0);
   });
 
   onMount(() => { void refresh(); });
@@ -151,24 +153,22 @@
       </div>
       <div class="bar" role="presentation" aria-hidden="true">
         {#each segments as seg (seg.id)}
-          {#if seg.bytes > 0}
-            <span class="bar-seg" style={`width:${Math.max(seg.pct, 2)}%;background:${seg.color}`}></span>
-          {/if}
+          <span class="bar-seg" style={`width:${Math.max(seg.pct, 2)}%;background:${seg.color}`}></span>
         {/each}
       </div>
-      <div class="legend">
+      {#if segments.length}<div class="legend">
         {#each segments as seg (seg.id)}
           <span class="legend-item">
             <span class="dot" style={`background:${seg.color}`}></span>
             <span class="legend-name">{seg.label}</span>
-            <span class="legend-size">{formatBytes(usage ? seg.bytes : null, true)}</span>
+            <span class="legend-size">{formatBytes(seg.bytes)}</span>
           </span>
         {/each}
-      </div>
+      </div>{/if}
     </div>
   </SettingsGroup>
 
-  <SettingsGroup title={$t('windows.settings.group.caches')}>
+  <SettingsGroup title={$t('windows.settings.group.caches')} intro={$t('windows.settings.group.caches.hint')}>
     <SettingsRow settingId="storage-audio" title={$t('windows.settings.storage.audioCache')} subtitle={$t('windows.settings.storage.audioCache.hint')}>
       {#snippet children()}
         <span class="size-tag">{formatBytes(usage?.audioCacheBytes ?? null, true)}</span>
@@ -236,7 +236,7 @@
   .legend { display:flex; flex-wrap:wrap; gap:10px 18px; }
   .legend-item { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:rgb(255 255 255 / 66%); }
   .dot { width:8px; height:8px; border-radius:50%; flex:none; }
-  .legend-size { color:rgb(255 255 255 / 44%); font-variant-numeric:tabular-nums; }
+  .legend-size { color:rgb(255 255 255 / 58%); font-variant-numeric:tabular-nums; }
   .size-tag {
     font-size:12px;
     font-weight:500;

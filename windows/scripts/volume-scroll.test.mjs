@@ -171,7 +171,7 @@ test('pointer exit after the feedback timeout clears partial wheel distance befo
 test('real fullscreen volume is limited to cover and bar; background never owns or adopts a volume burst',async()=>{
  const fixture=attach(Fullscreen,fullscreenProps()),r=routing(fixture.host);const art=fixture.host.querySelector('.artwork'),scene=fixture.host.querySelector('.layout'),panel=fixture.host.querySelector('.side-column');
  assert.equal(volumeScrollSurface(art),'fullscreen');
- for(const selector of ['.fullscreen','.layout','.art-column','.art-block','.artwork-flip','.side-column','.panel','.track-info','.artwork-back','.close-button','.information-button'])assert.equal(volumeScrollSurface(fixture.host.querySelector(selector)),null,selector);
+ for(const selector of ['.fullscreen','.layout','.art-column','.art-block','.artwork-flip','.side-column','.panel','.track-info','.artwork-back','.panel-toolbar','.information-button'])assert.equal(volumeScrollSurface(fixture.host.querySelector(selector)),null,selector);
  // Starting on empty background and crossing onto the artwork cannot adopt that burst.
  r.setHit(scene);assert.equal(r.wheel().defaultPrevented,false);r.setHit(art);r.wheel();assert.deepEqual(r.deltas,[]);assert.equal(r.feedback,0);
  r.quiet();assert.equal(r.wheel(art).defaultPrevented,true);assert.deepEqual(r.deltas,[1]);

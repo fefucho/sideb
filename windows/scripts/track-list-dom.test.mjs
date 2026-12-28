@@ -40,10 +40,10 @@ if(!process.execArgv.includes('--conditions=browser')) {
     flushSync(()=>f.instance.update(state(2)));assert.deepEqual(f.rows().map(row=>row.classList.contains('active')),[false,false,true]);
     assert.equal(f.host.querySelectorAll('.selected').length,0);await f.dispose();
   });
-  test('modifier selection survives until playback changes and arrow keys focus the actual title button',async()=>{
+  test('modifier selection survives until playback changes and arrow keys focus the actual title control',async()=>{
     const f=await fixture();f.click(0,{ctrlKey:true});assert.equal(f.host.querySelectorAll('.selected').length,1);assert.equal(f.played.length,0);assert.equal(f.toggled.length,0);
-    const first=f.rows()[0].querySelector('button.song-title');first.focus();first.dispatchEvent(new dom.KeyboardEvent('keydown',{bubbles:true,key:'ArrowDown'}));flushSync();await tick();
-    assert.equal(document.activeElement,f.rows()[1].querySelector('button.song-title'));
+    const first=f.rows()[0].querySelector('.title-text');first.focus();first.dispatchEvent(new dom.KeyboardEvent('keydown',{bubbles:true,key:'ArrowDown'}));flushSync();await tick();
+    assert.equal(document.activeElement,f.rows()[1].querySelector('.title-text'));
     flushSync(()=>f.instance.update(state(2)));assert.equal(f.host.querySelectorAll('.selected').length,0);await f.dispose();
   });
   test('without a media service the ID fallback still invokes onPlay',async()=>{
@@ -61,19 +61,41 @@ if(!process.execArgv.includes('--conditions=browser')) {
     return {host,dispose:async()=>{await unmount(instance);host.remove();}};
   }
   const counted=[{videoId:'a',title:'One',artists:'Artist',playCount:'1.2M'},{videoId:'b',title:'Two',artists:'Artist',playCount:'980K'},{videoId:'c',title:'Three',artists:'Artist',playCount:null},{videoId:'d',title:'Four',artists:'Artist',playCount:'not a number'}];
-  test('album rows show a header-less, right-aligned play count column between artist and duration with an accessible label',async()=>{
+  test('album rows show a labelled, right-aligned play count column between artist and duration with an accessible label',async()=>{
     const f=await plays(counted,true);
     const cells=[...f.host.querySelectorAll('td.plays')];assert.equal(cells.length,4,'the column is present on every row');
     assert.equal(cells[0].querySelector('[aria-hidden="true"]').textContent,'1,2 M');assert.equal(cells[0].querySelector('.sr-only').textContent,'1,2 M reproducciones');
     assert.equal(cells[1].querySelector('[aria-hidden="true"]').textContent,'980 mil');
     assert.equal(cells[2].textContent.trim(),'','a song without data leaves no text');assert.equal(cells[3].textContent.trim(),'','unrecognised provider text is never shown raw');
     const row=f.host.querySelector('tr.track-row');const order=[...row.children].map(td=>td.className.split(' ')[0]);
-    assert.ok(order.indexOf('track-cell')<order.indexOf('plays')&&order.indexOf('plays')<order.indexOf('duration'),order.join(','));
-    assert.equal(f.host.querySelectorAll('col.plays-column').length,1);assert.equal(f.host.querySelector('thead'),null,'album detail has no header row, so the column has no heading');
+    assert.ok(order.indexOf('track-cell')<order.indexOf('plays')&&order.indexOf('plays')<order.indexOf('actions'),order.join(','));
+    assert.equal(order.includes('duration'),false,'without any duration the column is not drawn (ART-03)');
+    assert.equal(f.host.querySelectorAll('col.plays-column').length,1);assert.equal(f.host.querySelector('thead th.plays .sr-only').textContent,'Reproducciones','the column says what it counts (PLA-19)');
     await f.dispose();
   });
   test('without the album flag, or without any count, no column is rendered (playlists keep their layout)',async()=>{
     const off=await plays(counted,false);assert.equal(off.host.querySelectorAll('td.plays').length,0);assert.equal(off.host.querySelectorAll('col.plays-column').length,0);await off.dispose();
     const none=await plays(counted.map(song=>({...song,playCount:null})),true);assert.equal(none.host.querySelectorAll('td.plays').length,0);await none.dispose();
+  });
+  const ownedSource=`<script>
+    import TrackList from '$lib/components/common/TrackList.svelte';
+    let {items,canReorder=true,onMenu,onMove}=$props();
+  </script>
+  <TrackList {items} source={{kind:'playlist',id:'PL1'}} currentTrackId={null} isPlaying={false} onPlay={()=>{}} detail {canReorder} onMoveTrack={onMove} onRemoveTrack={()=>{}} onContextMenu={onMenu} likedIds={new Set(['a'])} onToggleLike={()=>{}} />`;
+  const OwnedFixture=(await import(await moduleFor(path.join(root,'scripts/fixtures/TrackListOwned.svelte'),ownedSource))).default;
+  test('an owned row keeps only like and «…»; its reorder steps travel with the menu and the columns never move',async()=>{
+    const items=['a','b','c'].map(id=>({videoId:id,setVideoId:'set-'+id,title:id,artists:'Artist',duration:'3:00'}));
+    const render=async canReorder=>{const host=document.createElement('div');document.body.append(host);const menus=[],moves=[];let instance;
+      flushSync(()=>instance=mount(OwnedFixture,{target:host,props:{items,canReorder,onMenu:(event,track,move)=>menus.push([track.videoId,move]),onMove:(...args)=>moves.push(args)},intro:false}));
+      return {host,menus,moves,dispose:async()=>{await unmount(instance);host.remove();}};};
+    const f=await render(true),row=f.host.querySelectorAll('tr.track-row');
+    assert.equal(row[1].querySelectorAll('.actions button').length,2);
+    assert.equal(row[0].querySelector('.like .filled')!==null,true);assert.equal(row[1].querySelector('.like .filled'),null,'an unmarked heart is an outline (GEN-09)');
+    for(const index of [0,1,2])row[index].querySelector('.track-menu').click();
+    assert.deepEqual(f.menus.map(([id,move])=>[id,Boolean(move.up),Boolean(move.down)]),[['a',false,true],['b',true,true],['c',true,false]]);
+    f.menus[1][1].up();f.menus[1][1].down();assert.deepEqual(f.moves,[['set-b','set-a'],['set-b',null]]);
+    const width=f.host.querySelector('table').getAttribute('style');await f.dispose();
+    const filtered=await render(false);assert.equal(filtered.host.querySelector('table').getAttribute('style'),width,'filtering keeps the same column widths (PLA-06)');
+    filtered.host.querySelector('.track-menu').click();assert.equal(filtered.menus[0][1],undefined);await filtered.dispose();
   });
 }

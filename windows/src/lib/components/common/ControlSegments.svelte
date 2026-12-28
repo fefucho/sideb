@@ -1,6 +1,7 @@
 <script lang="ts" generics="Value extends string">
   import '$lib/styles/controls.css';
   import type { Snippet } from 'svelte';
+  import { selectionSide } from '$lib/motion/spring';
   import { segmentKeyIndex } from './controls';
   type Option = { id: Value; label: string; disabled?: boolean };
   let { options, value, onChange, label, id, panelId, icon, iconOnly = false, collapseLabels = false, appearance = 'standard' }:
@@ -8,6 +9,8 @@
       id: string; panelId?: string; icon?: Snippet<[Value]>; iconOnly?: boolean; collapseLabels?: boolean; appearance?: 'standard' | 'toolbar' } = $props();
   let root: HTMLDivElement;
   const selected = $derived(options.find(item => item.id === value && !item.disabled)?.id ?? options.find(item => !item.disabled)?.id);
+  const towards = selectionSide();
+  const toward = $derived(towards(options.findIndex(item => item.id === selected)));
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !(event.target instanceof HTMLButtonElement)) return;
     const enabled = options.filter(item => !item.disabled);
@@ -19,7 +22,7 @@
     root.querySelector<HTMLButtonElement>(`[data-value="${CSS.escape(item.id)}"]`)?.focus();
   }
 </script>
-<div bind:this={root} class="sideb-control-group" data-appearance={appearance} data-icon-only={iconOnly} data-collapse-labels={collapseLabels && !!icon}
+<div bind:this={root} class="sideb-control-group" data-toward={toward} data-appearance={appearance} data-icon-only={iconOnly} data-collapse-labels={collapseLabels && !!icon}
   role={panelId ? 'tablist' : 'group'} aria-label={label} onkeydown={keydown}>
   {#each options as option (option.id)}
     <button class="sideb-control" type="button" id={`${id}-${option.id}`} data-value={option.id} data-selected={selected === option.id}

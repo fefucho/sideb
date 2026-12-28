@@ -76,13 +76,14 @@ test('only the individual pending like is disabled and its selected heart remain
 test('queue renders controls in visual and keyboard DOM order for distinct duplicate occurrences', () => {
   const html = panel();
   assert.deepEqual(buttonClasses(html), [
-    'queue-select', 'track-artwork', 'title-text', 'featured-link', 'credit-link', 'queue-action', 'queue-action', 'reorder-handle',
-    'queue-select', 'track-artwork', 'title-text', 'featured-link', 'credit-link', 'queue-action', 'queue-action', 'reorder-handle',
+    'queue-select', 'track-artwork', 'queue-action', 'reorder-handle', 'queue-action',
+    'queue-select', 'track-artwork', 'queue-action', 'reorder-handle', 'queue-action',
   ]);
   const first = html.slice(html.indexOf('data-entry-id="first"'), html.indexOf('data-entry-id="duplicate"'));
   assert.ok(!html.includes('row-menu'));
-  assert.ok(first.indexOf('dislike-action') < first.indexOf('like-action'));
-  assert.ok(first.indexOf('like-action') < first.indexOf('queue-timing'));
+  // The heart closes the row, after the duration, as in every other list (CON-08).
+  const [dislike, timing, like] = ['queue-action dislike-action', 'queue-timing', 'queue-action like-action'].map(name => first.indexOf(name));
+  assert.ok(timing > 0 && timing < dislike && dislike < like);
   assert.ok(first.includes('aria-current="true"'));
   assert.ok(!html.includes('play-control'));
   assert.ok(!/<button\b[^>]*>(?:(?!<\/button>).)*<button\b/s.test(html), 'all artist and playback controls are siblings');
@@ -147,6 +148,14 @@ test('context heading keeps independent loading messages, partial count and loca
   assert.equal((html.match(/role="status"/g) ?? []).length, 2);
   assert.ok(html.includes('Álbum: Álbum'));
   assert.ok(html.includes('2 canciones'));
+});
+
+test('a queue left behind by a finished Jam reads as the ordinary queue', () => {
+  const state = playback();
+  state.queue.source = { kind: 'jam', id: null, title: 'Spotify Jam' };
+  const html = panel({ playback: state });
+  assert.ok(!html.includes('Spotify Jam'));
+  assert.ok(html.includes('Cola de reproducción'));
 });
 
 test('continuous queue renders two headers, earlier tracks and one compact proposal action', () => {

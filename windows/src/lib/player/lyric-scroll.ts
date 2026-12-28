@@ -52,17 +52,28 @@ export class LyricScroller {
   }
 }
 
-/** The followed line rests slightly above centre so more upcoming lyrics stay visible. */
-export const LYRIC_ANCHOR = 0.4;
+/** The followed line rests in the upper third: what comes next matters more than what was just sung (LAT-02). */
+export const LYRIC_ANCHOR = 0.28;
+const MIN_LYRIC_SIZE = 20;
+/** The person's size is the ceiling; width decides how many words fit in a line and height how many lines are visible. */
+export function fitLyricSize(preferred: number, width: number, height: number): number {
+  if (!(width > 0) || !(height > 0)) return preferred;
+  return Math.round(Math.min(preferred, Math.max(MIN_LYRIC_SIZE, Math.min(width / 15.2, height / 10))));
+}
+/** Fades of the lyric viewport; short panels get shorter ones. `gap` stays empty so the last line never touches what follows. */
+export function lyricFade(height: number): { top: number; bottom: number; gap: number } {
+  const h = height > 0 ? height : 480;
+  return { top: Math.round(Math.min(48, h * .1)), bottom: Math.round(Math.min(72, h * .2)), gap: Math.round(Math.min(24, h * .08)) };
+}
 /**
  * Scroll-only anticipation: the next line glides into place as the singer
  * enters. Highlight/focus keep the exact audio time and never light early.
  */
 export const SCROLL_LOOKAHEAD_MS = 320;
 
-/** Scroll offset that rests a row's centre on the anchor line of the container. */
-export function lyricScrollTarget(scrollTop: number, rowTop: number, containerTop: number, clientHeight: number, rowHeight: number, anchor = LYRIC_ANCHOR): number {
-  return scrollTop + rowTop - containerTop - clientHeight * anchor + rowHeight / 2;
+/** Scroll offset that rests a row's centre on the anchor line; a row too tall for that keeps its first line below `clear`. */
+export function lyricScrollTarget(scrollTop: number, rowTop: number, containerTop: number, clientHeight: number, rowHeight: number, anchor = LYRIC_ANCHOR, clear = 0): number {
+  return scrollTop + rowTop - containerTop - Math.max(clientHeight * anchor, rowHeight / 2 + clear) + rowHeight / 2;
 }
 
 /** Leading/trailing padding that lets the first and last rows reach the anchor. */

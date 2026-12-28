@@ -53,6 +53,7 @@ if(!process.execArgv.includes('--conditions=browser')) {
       const {songs,collections}=rails(f.host);
       assert.ok(songs&&collections,'mosaic and collection row exist');
       assert.equal(f.host.querySelector('[data-featured-rail]'),null,'Home no longer mounts FeaturedRail');
+      assert.ok(![...f.host.querySelectorAll('button')].some(b=>/configuraci/i.test(b.getAttribute('aria-label')??b.title)),'Settings opens from the account menu, not from the Home header');
       // 800px: (800-56+24)/244 = 3 cards of 220px; capacity 3 -> 18 collections.
       assert.deepEqual(f.calls.capacity.slice(-1),[3]);
       assert.equal(collections.querySelectorAll('.item article.media-card.panel').length,18);
@@ -68,7 +69,7 @@ if(!process.execArgv.includes('--conditions=browser')) {
       const widths=()=>[...new Set([...f.host.querySelectorAll('.collection-row .item')].map(card=>card.style.width))];
       assert.deepEqual(widths(),['220px']);
       assert.equal(f.calls.visible.at(-1).length,18,'all 18 collections are requested');
-      assert.deepEqual(f.calls.visible.at(-1).slice(0,3),['album-0','album-1','album-2'],'cards inside the 28px insets go first');
+      assert.deepEqual(f.calls.visible.at(-1).slice(0,3),['album-0','album-1','album-2'],'cards inside the page insets go first');
       await resize(1600);
       assert.deepEqual(f.calls.capacity.slice(-1),[6]);
       assert.equal(f.host.querySelectorAll('.collection-row .item').length,36);
@@ -82,9 +83,10 @@ if(!process.execArgv.includes('--conditions=browser')) {
       const {collections}=rails(f.host);
       const host=collections.closest('.horizontal-navigation');
       assert.ok(!host.classList.contains('leading'),'nothing before the first card');assert.ok(host.classList.contains('trailing'));
-      assert.equal(host.querySelector('[data-horizontal-arrow=previous]').classList.contains('hidden'),true);
+      const previous=()=>f.host.querySelector('.collections .section-heading [data-horizontal-arrow=previous]');
+      assert.equal(previous().getAttribute('aria-disabled'),'true');assert.equal(host.querySelector('[data-horizontal-arrow]'),null,'the arrows live in the title line');
       collections.scrollLeft=3000;collections.dispatchEvent(new Event('scroll'));await settle();
-      assert.ok(host.classList.contains('leading'));
+      assert.ok(host.classList.contains('leading'));assert.equal(previous().getAttribute('aria-disabled'),'false');
       const ids=f.calls.visible.at(-1);assert.equal(ids.length,18);assert.equal(ids[0],'album-12',JSON.stringify(ids));
     } finally { await f.dispose(); }
   });

@@ -48,7 +48,7 @@
 <style>
   .artist-shelf { height: 140px; min-width: 0; box-sizing: border-box; padding-top: 4px; }
   /* The shared viewport reserves 44 px for the arrows; the sidebar uses the 16 px inset of the macOS shelf. */
-  .artist-shelf :global(.recommended-viewport.horizontal) { padding-inline: 14px; }
+  .artist-shelf :global(.recommended-viewport.horizontal) { padding-inline: var(--panel-inset, 20px); }
   .artist-card { width: 92px; height: 130px; display: flex; flex-direction: column; align-items: center; text-align: center; background: transparent; color: #fff; }
   .artist-card :global(.media-card) { width: 92px; }
   .artist-card :global(.art) { width: 72px; height: 72px; margin-inline: auto; }

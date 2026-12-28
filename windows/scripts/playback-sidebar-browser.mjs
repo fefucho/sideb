@@ -17,7 +17,7 @@ import {Tween} from 'svelte/motion';import {untrack,onMount} from 'svelte';
 import PlayerBar from '$lib/components/player/PlayerBar.svelte';
 import PlaybackDock from '$lib/components/playback-sidebar/PlaybackDock.svelte';
 import PlaybackSidebar from '$lib/components/playback-sidebar/PlaybackSidebar.svelte';
-import {initialPresentation,toggleSidebar,closeSidebar,setFullscreen,selectSidebarPanel,dampedEase,syncProgress,contentReserve,footerHeight,panelHeight,showsUpcoming,barWidth} from '$lib/player/playbackPresentation';
+import {initialPresentation,toggleSidebar,closeSidebar,setFullscreen,selectSidebarPanel,dampedEase,syncProgress,contentReserve,footerHeight,panelHeight,barWidth} from '$lib/player/playbackPresentation';
 import {emptyLyricsState} from '$lib/player/lyrics';import {emptyRecommendationsSnapshot} from '$lib/player/recommendations';import {setContext} from 'svelte';import {FEATURED_ARTIST_CONTEXT,featuredClauses} from '$lib/featured/artists';
 setContext(FEATURED_ARTIST_CONTEXT,{scopeRevision:1,title:async track=>featuredClauses(track.title).map(c=>({...c,id:'guest'})),open:async(track,name,open)=>open('guest'),search:()=>{},candidates:async()=>[],choose:()=>{},clearChoice:()=>{}});
 let presentation=$state(initialPresentation()),reduced=$state(false),width=$state(380),viewport=$state(window.innerWidth),lyricsMode=$state('synced');
@@ -27,7 +27,7 @@ const progress=new Tween(0,{easing:dampedEase});
 $effect(()=>{const mode=presentation.mode,r=reduced;untrack(()=>syncProgress(progress,mode,r));});
 const sidebarOpen=$derived(presentation.mode==='sidebar');
 const mounted=$derived(presentation.mode==='sidebar'||(presentation.mode==='bar'&&progress.current>0.001));
-const reserve=$derived(contentReserve({windowWidth:viewport,leftReserve:253,presented:sidebarOpen,width}));
+const reserve=$derived(contentReserve({presented:sidebarOpen,width}));
 let dock=$state();
 onMount(()=>{const m=matchMedia('(prefers-reduced-motion: reduce)');const sync=()=>reduced=m.matches;sync();m.addEventListener('change',sync);return()=>m.removeEventListener('change',sync)});
 window.lab={
@@ -35,7 +35,7 @@ window.lab={
  close:()=>presentation=closeSidebar(presentation),fullscreen:open=>presentation=setFullscreen(presentation,open,'lyrics'),select:p=>presentation=selectSidebarPanel(presentation,p),
  width:v=>width=v,patch:v=>playback={...playback,...v},viewport:()=>viewport=window.innerWidth,
  state:()=>({mode:presentation.mode,origin:presentation.origin,panel:presentation.sidebarPanel,progress:progress.current,target:progress.target,mounted,reserve,reduced,
-  expectedFooter:footerHeight(panelHeight(window.innerHeight,32),presentation.sidebarPanel,false,width),expectedUpcoming:showsUpcoming(panelHeight(window.innerHeight,32),presentation.sidebarPanel,false),barWidth:barWidth(window.innerWidth-253)}),calls};
+  expectedFooter:footerHeight(panelHeight(window.innerHeight,32),presentation.sidebarPanel),barWidth:barWidth(window.innerWidth-253)}),calls};
 </script>
 <div class="frame" style="--titlebar-height:32px;--sidebar-width:253px">
  <div class="titlebar"><span class="controls">window controls</span></div>
@@ -44,15 +44,15 @@ window.lab={
   <PlayerBar {playback} fullscreenOpen={false} loggedIn onTogglePlayback={()=>calls.push('play-bar')} onRetryPlayback={()=>{}} onPrevious={()=>calls.push('prev-bar')} onNext={()=>calls.push('next-bar')} onSeek={()=>{}} onVolumeChange={()=>{}} onSetShuffle={async()=>{}} onSetRepeat={async()=>{}} onToggleFullscreen={()=>{}} onSelectPanel={p=>calls.push('bar-'+p)} onOpenMenu={()=>{}}/>
  </PlaybackDock>
  {#if mounted}
-  <PlaybackSidebar session={1} {playback} panel={presentation.sidebarPanel} onSelectPanel={p=>presentation=selectSidebarPanel(presentation,p)} {lyricsMode} onLyricsMode={m=>lyricsMode=m} progress={progress.current} {reduced} {width}
+  <PlaybackSidebar session={1} {playback} panel={presentation.sidebarPanel} onSelectPanel={p=>presentation=selectSidebarPanel(presentation,p)} {lyricsMode} onLyricsMode={m=>lyricsMode=m} progress={progress.current} {reduced} {width} onResize={(next,commit)=>{width=next??380;calls.push(['width',next,commit])}}
    interactive={sidebarOpen} onClose={()=>window.lab.toggle()} onExpand={()=>window.lab.fullscreen(true)} controls={sidebarControls} lyricsState={emptyLyricsState()} onSelectQueue={()=>calls.push('select-queue')} metadataProps={{loggedIn:true,onToggleLike:()=>{},onOpenMenu:()=>{}}} recommendationsProps={{snapshot:emptyRecommendationsSnapshot(),onRequestLoad:()=>{},onRefresh:()=>{},onPlaySong:()=>{},onTogglePlayback:()=>{},onAddToQueue:()=>{}}}>
    {#snippet queueBody()}<div class="queue-fake"><div class="queue-fake-list"><div style="height:4000px">queue host</div></div></div>{/snippet}
    {#snippet lyricsBody(mode)}<div class="host">lyrics host {mode}</div>{/snippet}
   </PlaybackSidebar>
  {/if}
 </div>
-{#snippet sidebarControls(lead,tail,spacing)}
- <PlayerBar variant="sidebar" sidebarLead={lead} sidebarTail={tail} sidebarSpacing={spacing} {playback} fullscreenOpen={false} loggedIn onTogglePlayback={()=>calls.push('play-sidebar')} onRetryPlayback={()=>{}} onPrevious={()=>calls.push('prev-sidebar')} onNext={()=>calls.push('next-sidebar')} onSeek={()=>{}} onVolumeChange={v=>calls.push(['volume',v])} onSetShuffle={async()=>{}} onSetRepeat={async()=>{}} onToggleFullscreen={()=>{}} onOpenMenu={()=>{}}/>
+{#snippet sidebarControls(lead,compact)}
+ <PlayerBar variant="sidebar" sidebarLead={lead} sidebarCompact={compact} {playback} fullscreenOpen={false} loggedIn onTogglePlayback={()=>calls.push('play-sidebar')} onRetryPlayback={()=>{}} onPrevious={()=>calls.push('prev-sidebar')} onNext={()=>calls.push('next-sidebar')} onSeek={()=>{}} onVolumeChange={v=>calls.push(['volume',v])} onSetShuffle={async()=>{}} onSetRepeat={async()=>{}} onToggleFullscreen={()=>{}} onOpenMenu={()=>{}}/>
 {/snippet}
 <style>/* Same layout contract as QueuePanel: a flex column whose list is the scroller. */.queue-fake{display:flex;flex:1;flex-direction:column;width:100%;min-width:0;min-height:0;overflow:hidden}.queue-fake-list{flex:1;min-height:0;overflow-y:auto}:global(body){margin:0;background:#19191c;color:white;font-family:var(--sideb-font-family,Inter,sans-serif);overflow:hidden}.frame{position:fixed;inset:0}.titlebar{position:fixed;z-index:200;top:0;left:253px;right:0;height:32px}.controls{position:absolute;right:0;top:0;width:138px;height:32px}.content{position:absolute;top:32px;left:253px;right:0;bottom:0}.host{flex:1}</style>`);
 await writeFile(path.join(cache, 'main.js'), "import {mount} from 'svelte';import Fixture from './Fixture.svelte';mount(Fixture,{target:document.getElementById('app')});");
@@ -118,8 +118,9 @@ try {
     await evaluate('lab.viewport()'); await sleep(200);
     const s = await state(), bar = await rect('.player-bar'), trigger = await rect('.sidebar-trigger'), dock = await rect('.player-dock');
     assert.equal(s.mounted, false); assert.equal(await evaluate("!!document.getElementById('playback-sidebar')"), false);
-    near(bar.width, s.barWidth, `${vw}: bar width follows content - 160`);
-    near(bar.x + bar.width / 2, 253 + (vw - 253) / 2, `${vw}: bar centered in content column`);
+    near(bar.width, s.barWidth, `${vw}: bar width follows the shared formula`);
+    const start = vw - 253 < 780 ? 20 : 80, end = vw - 80;
+    near(bar.x + bar.width / 2, (253 + start + end) / 2, `${vw}: bar centered in the room the trigger leaves`);
     near(trigger.width, 44, 'trigger width'); near(trigger.height, 44, 'trigger height');
     near(trigger.right, vw - 20, 'trigger trailing margin'); near(trigger.y + trigger.height / 2, bar.y + bar.height / 2, 'trigger centered on the bar');
     assert.ok(trigger.x - bar.right >= 15.5, `${vw}: bar and trigger never overlap (${trigger.x - bar.right})`);
@@ -130,9 +131,9 @@ try {
     evidence.push({ closed: vw, bar: bar.width, groups });
   }
 
-  // 2. Panel geometry at 350 / 380 / 420 and several heights; both lateral sections that host heavy content.
+  // 2. Panel geometry at 340 / 380 / 520 and several heights; both lateral sections that host heavy content.
   for (const [vw, vh] of [[1280, 640], [1280, 760], [1280, 1000]]) {
-    for (const w of [350, 380, 420]) {
+    for (const w of [340, 380, 520]) {
       await send('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: 1, mobile: false });
       await evaluate(`lab.close();lab.width(${w});lab.viewport();lab.select('artwork')`); await settle();
       assert.equal((await state()).mode, 'bar');
@@ -149,26 +150,42 @@ try {
       const firstControl = await rect('.playback-sidebar .header .icon-button');
       assert.ok(firstControl.y >= 32, 'window controls (titlebar) stay uncovered'); near(footer.height, s.expectedFooter, 'footer height follows the shared formula', 1);
       near(footer.bottom, panel.bottom, 'footer pinned to the bottom');
-      const controls = await evaluate(`(()=>{const p=document.getElementById('playback-sidebar').getBoundingClientRect(),r=s=>document.querySelector('.playback-sidebar '+s).getBoundingClientRect();const items=[...document.querySelectorAll('.playback-sidebar .side-transport > *')].map(e=>e.getBoundingClientRect());const play=r('.play-toggle'),vol=r('.side-volume'),prog=r('.side-progress'),seg=document.querySelector('.playback-sidebar .segments');const hdr=document.querySelector('.playback-sidebar .header');return {p:{l:p.left,r:p.right,t:p.top,b:p.bottom},left:Math.min(...items.map(i=>i.left)),right:Math.max(...items.map(i=>i.right)),playSize:[play.width,play.height],volBottom:vol.bottom,volRight:vol.right,volLeft:vol.left,progTop:prog.top,playTop:play.top,playBottom:play.bottom,hdrOverflow:hdr.scrollWidth-hdr.clientWidth,segOverflow:seg.scrollWidth-seg.clientWidth,docOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,panelOverflow:document.getElementById('playback-sidebar').scrollWidth-document.getElementById('playback-sidebar').clientWidth}})()`);
+      const controls = await evaluate(`(()=>{const p=document.getElementById('playback-sidebar').getBoundingClientRect(),r=s=>document.querySelector('.playback-sidebar '+s).getBoundingClientRect();const items=[...document.querySelectorAll('.playback-sidebar .side-transport > *')].map(e=>e.getBoundingClientRect());const play=r('.play-toggle'),vol=r('.side-volume'),prog=r('.side-progress'),seg=document.querySelector('.playback-sidebar .segments');const hdr=document.querySelector('.playback-sidebar .header');return {p:{l:p.left,r:p.right,t:p.top,b:p.bottom},left:Math.min(...items.map(i=>i.left)),right:Math.max(...items.map(i=>i.right)),playSize:[play.width,play.height],volBottom:vol.bottom,volTone:getComputedStyle(document.querySelector('.playback-sidebar .side-volume-slider')).backgroundImage,volRight:vol.right,volLeft:vol.left,progTop:prog.top,playTop:play.top,playBottom:play.bottom,hdrOverflow:hdr.scrollWidth-hdr.clientWidth,segOverflow:seg.scrollWidth-seg.clientWidth,docOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,panelOverflow:document.getElementById('playback-sidebar').scrollWidth-document.getElementById('playback-sidebar').clientWidth}})()`);
       assert.ok(controls.left >= controls.p.l + 19 && controls.right <= controls.p.r - 19, `${vw}x${vh}@${w}: transport inside 20px padding ${JSON.stringify(controls)}`);
-      assert.deepEqual(controls.playSize, [78, 78]);
+      const compact = vh - 32 < 760; assert.deepEqual(controls.playSize, compact ? [64, 64] : [78, 78]);
       assert.ok(controls.progTop < controls.playTop && controls.playBottom <= controls.volBottom, 'progress, transport and volume stack top to bottom');
       // The free height of the footer goes under the transport (lyrics sample / queue), never between the metadata and the progress.
       // FIX-351/353: square-cover artwork panel has fixed gaps: no footer top padding + 8 px so the bar sits 28 px under the artist line.
-      if (s.panel === 'artwork') near(controls.progTop - footer.y, 8, `${vw}x${vh}@${w}: progress stays glued to the top of the footer`, 1.5);
+      near(controls.progTop - footer.y, 12, `${vw}x${vh}@${w}: progress keeps its place in the fixed controls`, 1.5);
       assert.ok(controls.volBottom <= controls.p.b && controls.volRight <= controls.p.r - 19 && controls.volLeft >= controls.p.l + 19, 'volume row inside the panel');
       assert.ok(controls.hdrOverflow <= 0 && controls.segOverflow <= 0 && controls.docOverflow <= 0 && controls.panelOverflow <= 0, `${vw}x${vh}@${w}: no horizontal overflow ${JSON.stringify(controls)}`);
       assert.ok(panel.height - header.height - footer.height >= 0 || s.panel === 'artwork', 'body keeps its height');
       assert.equal(await evaluate("document.querySelectorAll('.playback-sidebar [aria-label]').length>0"), true);
-      // Reserve vs overlay follows the real thresholds.
-      const reserved = w, fits = vw - 253 - reserved >= 480;
-      assert.equal(s.reserve, fits ? reserved : 0, `${vw}@${w}: reserve ${fits ? 'applies' : 'falls back to overlay'}`);
+      assert.ok(controls.volTone.includes('rgb(255, 255, 255)') && !controls.volTone.includes('208, 108'), 'volume is white in the panel too');
+      // LAT-04: progress, Play and volume keep the same place in the three tabs.
+      const place = () => evaluate(`['.side-progress','.play-toggle','.side-volume'].map(q=>Math.round(document.querySelector('.playback-sidebar '+q).getBoundingClientRect().top*10)/10)`);
+      const fixed = await place();
+      for (const tab of ['lyrics', 'queue']) { await evaluate(`lab.select('${tab}')`); await sleep(120); assert.deepEqual(await place(), fixed, `${vw}x${vh}@${w}: ${tab}`); }
+      await evaluate(`lab.select('artwork')`); await sleep(120);
+      assert.ok((await rect('[data-sheet-toggle]')).bottom <= footer.y + 1, 'the recommendations header is visible over the controls (LAT-09)');
+      assert.equal(s.reserve, w, 'the panel never covers the page');
       const contentRight = (await rect('.content')).right;
       near(contentRight, vw - s.reserve, 'page content gives room only when reserved');
-      assert.equal(await evaluate('Boolean(document.querySelector(".playback-sidebar .side-tail"))'), s.expectedUpcoming, 'up-next only on tall artwork panels');
       evidence.push({ vw, vh, w, footer: footer.height, reserve: s.reserve });
     }
   }
+
+  // 2b. Resize handle: drag, keyboard and double click (LAT-10).
+  await evaluate('lab.width(380)'); await sleep(150);
+  const edge = await rect('.resize-handle'), mouse = (type, x, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y: 400, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
+  await mouse('mousePressed', edge.x + 3); for (const dx of [20, 60, 100]) await mouse('mouseMoved', edge.x + 3 - dx); await sleep(80);
+  near((await rect('#playback-sidebar')).width, 480, 'follows the pointer'); assert.equal((await evaluate('lab.calls.at(-1)'))[2], false, 'nothing is stored while dragging');
+  await mouse('mouseMoved', 200); await mouse('mouseReleased', 200); await sleep(80);
+  assert.deepEqual(await evaluate('lab.calls.at(-1)'), ['width', 520, true], 'stops at the maximum and stores on release');
+  await evaluate(`document.querySelector('.resize-handle').focus();document.querySelector('.resize-handle').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await sleep(50);
+  assert.deepEqual(await evaluate('lab.calls.at(-1)'), ['width', 504, true]);
+  await evaluate(`document.querySelector('.resize-handle').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`); await sleep(50);
+  assert.deepEqual(await evaluate('lab.calls.at(-1)'), ['width', null, true]);
 
   // 3. Duplicated controls: only one live destination; the panel footer drives the same actions.
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 760, deviceScaleFactor: 1, mobile: false });

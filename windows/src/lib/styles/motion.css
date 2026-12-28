@@ -1,0 +1,53 @@
+/* Fluid animations (Configuración › Apariencia). `lib/motion/fluidMotion.ts` puts `data-fluid-motion` on <html> together
+   with the springs (`--spring-*`: duration and curve); without it none of this applies and everything moves as always. */
+@property --press-light { syntax: '<number>'; inherits: false; initial-value: 0; }
+
+/* Light where the surface was touched. The press itself (sinking, growing, bouncing) is in fluidMotion.ts. */
+html:root[data-fluid-motion] [data-floating] {
+  background-image: radial-gradient(circle 110px at var(--press-x, 50%) var(--press-y, 50%), rgb(255 255 255 / var(--press-light)), transparent);
+}
+
+/* One selection that slides instead of one per button. It sticks to the selected button (CSS anchors) and its front edge
+   arrives before the back one, so it stretches on the way. */
+html:root[data-fluid-motion] :is(.topnav .destinations, .sideb-control-group) { position: relative; anchor-scope: --selected; }
+html:root[data-fluid-motion] :is(.topnav .destinations, .sideb-control-group)::before {
+  content: ''; position: absolute; box-sizing: border-box; position-anchor: --selected; pointer-events: none;
+  inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+  transition: left var(--spring-follow), right var(--spring-lead);
+}
+html:root[data-fluid-motion] :is(.topnav .destinations, .sideb-control-group)[data-toward='left']::before { transition: left var(--spring-lead), right var(--spring-follow); }
+html:root[data-fluid-motion] :is(.topnav .destination, .sideb-control-group .sideb-control) { position: relative; }
+html:root[data-fluid-motion] :is(.topnav .destination.selected, .sideb-control-group .sideb-control[data-selected='true']) {
+  anchor-name: --selected; border-color: transparent; background: none; box-shadow: none;
+}
+html:root[data-fluid-motion] .topnav .destinations::before {
+  border-radius: 18px; background: rgb(255 255 255 / 13%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%), inset 0 1px .5px rgb(255 255 255 / 22%), 0 1px 4px rgb(0 0 0 / 16%);
+}
+/* On glass, a ring next to the rim reads as a thick white outline. */
+html:root[data-fluid-motion][data-glass] .topnav .destinations::before { box-shadow: none; }
+html:root[data-fluid-motion] .sideb-control-group::before {
+  border: 1px solid var(--control-group-selected-border); border-radius: var(--control-radius); background: var(--control-group-selected);
+}
+
+/* The search field grows out of its button (SpotlightSearch.svelte), so what it covers fades instead of vanishing. */
+html:root[data-fluid-motion] .topnav .destinations { transition: opacity 220ms ease 120ms, visibility 0s 120ms; }
+html:root[data-fluid-motion] .topnav .destinations.away { opacity: 0; transition: opacity 120ms ease, visibility 0s 120ms; }
+html:root[data-fluid-motion] .topnav .search:not(.away) { transition: visibility 0s 400ms; }
+
+/* What opens grows from the control that opened it. The menus are measured as soon as they appear, so theirs unrolls with a
+   clip instead of a scale, which would change that measure. */
+@keyframes fluid-unroll { from { opacity: 0; translate: 0 -8px; clip-path: inset(0 0 55% 0 round 12px); } to { opacity: 1; translate: 0 0; clip-path: inset(-40px -40px -40px -40px round 12px); } }
+@keyframes fluid-rise { from { opacity: 0; scale: .94; } to { opacity: 1; scale: 1; } }
+html:root[data-fluid-motion] :is(.account-popover, .menu-layer) { animation: fluid-unroll var(--spring-panel) backwards; }
+html:root[data-fluid-motion] :is([role='dialog'], [role='alertdialog'])[aria-modal='true'] { animation: fluid-rise var(--spring-panel) backwards; }
+html:root[data-fluid-motion] .player-bar .volume-popover {
+  scale: .5; transform: none; transform-origin: 50% calc(100% + 40px);
+  transition: opacity 120ms ease, scale 160ms ease-in, visibility 0s linear 160ms;
+}
+html:root[data-fluid-motion] .player-bar .volume.open .volume-popover { scale: 1; transition: opacity 100ms ease, scale var(--spring-capsule), visibility 0s; }
+
+@media (forced-colors: active) {
+  html:root[data-fluid-motion] :is(.topnav .destinations, .sideb-control-group)::before { display: none; }
+  html:root[data-fluid-motion] :is(.topnav .destination.selected, .sideb-control-group .sideb-control[data-selected='true']) { background: Highlight; }
+}

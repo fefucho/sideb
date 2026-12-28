@@ -1,4 +1,5 @@
-/* Shared control geometry and acrylic states. Never animate backdrop-filter. */
+/* Shared control geometry and states. Buttons sit on plain or already blurred backgrounds, so they carry no backdrop-filter:
+   the blur belongs to the surfaces that float over content (playback bar, top navigation, search, panels). */
 .sideb-control, .sideb-control-group, .sideb-control-field {
   box-sizing: border-box;
   border: 1px solid var(--control-border);
@@ -7,8 +8,6 @@
   background-color: var(--control-surface);
   background-image: var(--control-sheen);
   box-shadow: var(--control-shadow);
-  backdrop-filter: var(--sideb-acrylic-blur);
-  -webkit-backdrop-filter: var(--sideb-acrylic-blur);
 }
 .sideb-control {
   position: relative;
@@ -37,8 +36,8 @@
 .sideb-control-content > svg { width: 18px; height: 18px; flex: none; }
 .sideb-control[data-size=category] .sideb-control-content > svg { width: 19px; height: 19px; }
 .sideb-control[data-selected=true] { color: #fff; border-color: var(--control-selected-border); background-color: var(--control-selected); }
-.sideb-control[data-emphasis=prominent] { color: #fff; border-color: var(--control-prominent-border); background-color: var(--control-prominent); box-shadow: var(--control-prominent-shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.sideb-control[data-emphasis=quiet] { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; color: var(--control-muted); }
+.sideb-control[data-emphasis=prominent] { color: #fff; border-color: var(--control-prominent-border); background-color: var(--control-prominent); box-shadow: var(--control-prominent-shadow); }
+.sideb-control[data-emphasis=quiet] { background: transparent; box-shadow: none; border-color: transparent; color: var(--control-muted); }
 .sideb-control:hover:not(:disabled) { color: #fff; background-color: var(--control-hover); border-color: var(--control-border-hover); }
 .sideb-control[data-selected=true]:hover:not(:disabled) { background-color: var(--control-selected-hover); border-color: var(--control-selected-border); }
 .sideb-control[data-emphasis=prominent]:hover:not(:disabled) { background-color: var(--control-prominent-hover); border-color: var(--control-prominent-border); }
@@ -74,7 +73,7 @@
   --control-group-pressed: var(--control-toolbar-pressed);
   --control-group-selected-pressed: var(--control-toolbar-pressed);
 }
-.sideb-control-group .sideb-control { height: var(--control-segment-height); padding-inline: var(--control-segment-padding); gap: var(--control-segment-gap); font-size: var(--control-segment-font); border-color: transparent; background: transparent; color: var(--control-group-foreground); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sideb-control-group .sideb-control { height: var(--control-segment-height); padding-inline: var(--control-segment-padding); gap: var(--control-segment-gap); font-size: var(--control-segment-font); border-color: transparent; background: transparent; color: var(--control-group-foreground); box-shadow: none; }
 .sideb-control-group[data-appearance=toolbar] .sideb-control-content > svg { width: var(--control-segment-icon); height: var(--control-segment-icon); }
 .sideb-control-group .sideb-control[data-selected=true] { color: #fff; background: var(--control-group-selected); border-color: var(--control-group-selected-border); }
 .sideb-control-group .sideb-control:hover:not(:disabled) { background: var(--control-group-hover); color: #fff; }
@@ -85,11 +84,8 @@
 @container (max-width: 390px) { .sideb-control-group[data-collapse-labels=true] .sideb-segment-label { display: none; } .sideb-control-group[data-collapse-labels=true] .sideb-control { width: var(--control-segment-height); padding: 0; } }
 @keyframes sideb-control-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sideb-control, .sideb-control-field { transition: none; } .sideb-control-spinner { animation: none; } }
-@media (prefers-reduced-transparency: reduce) {
-  .sideb-control, .sideb-control-group, .sideb-control-field { backdrop-filter: none; -webkit-backdrop-filter: none; }
-}
 @media (forced-colors: active) {
-  .sideb-control, .sideb-control-group, .sideb-control-field { color: ButtonText; background: ButtonFace; border-color: ButtonText; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .sideb-control, .sideb-control-group, .sideb-control-field { color: ButtonText; background: ButtonFace; border-color: ButtonText; box-shadow: none; }
   .sideb-control-group { border: 1px solid ButtonText; padding: 3px; }
   .sideb-control-group .sideb-control { color: ButtonText; background: ButtonFace; }
   .sideb-control[data-selected=true], .sideb-control[data-emphasis=prominent], .sideb-control-group .sideb-control[data-selected=true] { color: HighlightText; background: Highlight; border-color: Highlight; box-shadow: none; forced-color-adjust: none; }

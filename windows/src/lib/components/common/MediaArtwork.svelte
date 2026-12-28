@@ -1,10 +1,11 @@
 <script lang="ts">
   import { t } from '$lib/i18n';
   import MoreIcon from '$lib/components/common/MoreIcon.svelte';
+  import MenuIcon from '../menu/MenuIcon.svelte';
   import { getContext, onMount } from 'svelte';
   import { PRESENTATION_CONTEXT, type PresentationService } from './presentation';
   import { cardArtworkCandidates, nextArtworkUrl, rejectArtworkAttempt, type ArtworkFailures } from '$lib/images/artwork';
-  interface Props { thumbnail: string | null; title: string; active?: boolean; playing?: boolean; pending?: boolean; song?: boolean; round?: boolean; onPlay?: () => void; onMenu: (event: MouseEvent) => void }
+  interface Props { thumbnail: string | null; title: string; active?: boolean; playing?: boolean; pending?: boolean; song?: boolean; round?: boolean; onPlay?: () => void; onMenu?: (event: MouseEvent) => void }
   let { thumbnail, title, active = false, playing = false, pending = false, song = false, round = false, onPlay, onMenu }: Props = $props();
   let root = $state<HTMLDivElement>(); let visible = $state(false); let awake = $state(false);
   let imageSize = $state(160); let pixelRatio = $state(1); let failures = $state<ArtworkFailures>({key:'',urls:[]});
@@ -30,21 +31,24 @@
 </script>
 {#snippet imageAttempt(key: string, url: string)}<img src={url} alt="" loading="lazy" decoding="async" onerror={event => { if (event.currentTarget.parentElement === root) reject(key, event.currentTarget.getAttribute('src') ?? url); }} />{/snippet}
 <div class="artwork" class:round class:song class:active class:pending bind:this={root}>
-  {#if selectedUrl}{#key `${requestKey}\u0000${selectedUrl}`}{@render imageAttempt(requestKey, selectedUrl)}{/key}{:else}<span class="fallback" aria-hidden="true">{round ? '♙' : '♫'}</span>{/if}
+  {#if selectedUrl}{#key `${requestKey}\u0000${selectedUrl}`}{@render imageAttempt(requestKey, selectedUrl)}{/key}{:else}<span class="fallback" aria-hidden="true">{#if round}<MenuIcon name="person" />{:else}♫{/if}</span>{/if}
   {#if active}<span class="bars" class:moving={playing && visible && awake && foreground} class:paused={!playing} aria-label={playing ? $t('windows.ui.playingFromThisSource') : $t('windows.ui.sourcePaused')}>{#each [0,1,2,3,4] as bar}<i style={`--bar:${bar}`} ></i>{/each}</span>{/if}
   {#if onPlay}<button type="button" class="play" disabled={pending} aria-label={pending ? $t('home.loading_named', [title]) : active && playing ? $t('home.pause_named', [title]) : $t('home.play_named', [title])} onclick={onPlay}>
     {#if pending}<span class="spinner" aria-hidden="true"></span>{:else if active && playing}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>{/if}
   </button>{/if}
-  <button type="button" class="menu" aria-label={$t('common.moreOptionsFor', [title])} onclick={onMenu}><MoreIcon /></button>
+  {#if onMenu}<button type="button" class="menu" aria-label={$t('common.moreOptionsFor', [title])} onclick={onMenu}><MoreIcon /></button>{/if}
 </div>
 <style>
   .artwork { position:relative; width:100%; height:100%; aspect-ratio:1; border-radius:10px; overflow:hidden; background:var(--sideb-surface-hover); }
-  .round { border-radius:50%; } img { width:100%; height:100%; object-fit:cover; } .fallback { display:grid; height:100%; place-items:center; font-size:30px; color:#aaa; }
-  button { position:absolute; display:grid; place-items:center; border:0; color:white; background:#0009; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .15s; }
-  .play { right:8px; bottom:8px; width:32px; height:32px; border-radius:50%; } .song .play { top:50%; left:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); }
-  .menu { top:6px; right:6px; width:28px; height:28px; border-radius:7px; padding:0; }
+  /* Round covers do not clip, or their corner controls would be cut by the circle. */
+  .round { border-radius:50%; overflow:visible; } .round img { border-radius:50%; } img { width:100%; height:100%; object-fit:cover; } .fallback { display:grid; height:100%; place-items:center; font-size:30px; color:#aaa; } .fallback :global(svg) { width:34%; height:34%; }
+  /* One pattern for every cover (GEN-08): ▶ bottom right, … top right, same size and an opaque enough disc to read over
+     any artwork. Small song rows only show ▶, centred. */
+  button { position:absolute; display:grid; place-items:center; box-sizing:border-box; padding:0; border:1px solid rgb(255 255 255 / 14%); color:white; background:rgb(22 22 26 / 82%); cursor:pointer; opacity:0; pointer-events:none; transition:opacity .15s, background-color .15s; }
+  .play, .menu { right:8px; width:34px; height:34px; border-radius:50%; } .play { bottom:8px; } .menu { top:8px; }
+  .song .play { top:50%; left:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); }
   :global(.media-card:hover) button, :global(.media-card:focus-within) button, .artwork:focus-within button, .pending .play { opacity:1; pointer-events:auto; }
-  .artwork:not(.song) .play:hover { background:var(--sideb-accent); } .menu:hover { background:#000c; } svg { width:18px; height:18px; fill:currentColor; }
+  .artwork:not(.song) .play:hover { background:var(--sideb-accent); } .menu:hover { background:rgb(52 52 58 / 94%); } svg { width:18px; height:18px; fill:currentColor; }
   button:focus-visible { opacity:1; outline:2px solid white; outline-offset:-3px; } button:disabled { cursor:wait; }
   .bars { position:absolute; inset:0; display:flex; justify-content:center; align-items:center; gap:3px; background:#0005; pointer-events:none; }
   .bars i { width:3px; height:calc(12px + var(--bar) * 3px); max-height:40%; border-radius:2px; background:white; transform-origin:center; }

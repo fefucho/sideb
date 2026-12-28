@@ -32,14 +32,14 @@ if (!process.execArgv.includes('--conditions=browser')) {
 
   test('pure projection defers everything before activation and caps each shelf at ten', () => {
     const idle = lib.projectSidebarRecommendations({ data: data(), activated: false, loading: false, error: null });
-    assert.deepEqual(idle.map(row => row.kind), ['hero', 'status']);
-    assert.equal(idle[1].state, 'idle');
+    assert.deepEqual(idle.map(row => row.kind), ['hero', 'refresh', 'status'], 'the header of the sheet is always there (LAT-09)');
+    assert.equal(idle[2].state, 'idle');
     const rows = lib.projectSidebarRecommendations({ data: data(), activated: true, loading: false, error: null });
-    assert.deepEqual(rows.filter(row => row.kind === 'heading').map(row => row.id), ['heading:artists', 'heading:similar', 'heading:artist', 'heading:album']);
+    assert.deepEqual(rows.filter(row => row.kind === 'heading').map(row => row.id), ['heading:artists', 'heading:artist', 'heading:album']);
     assert.equal(rows.find(row => row.kind === 'artists').cards.length, 10);
     for (const shelf of ['similar', 'artist', 'album']) assert.equal(rows.filter(row => row.kind === 'track' && row.shelf === shelf).length, 10);
-    // Section order of the Mac renderer: fans also like, similar, more by artist, from album.
-    assert.deepEqual(rows.map(row => row.kind).filter((kind, i, all) => kind !== all[i - 1]), ['hero', 'refresh', 'heading', 'artists', 'heading', 'track', 'heading', 'track', 'heading', 'track']);
+    // Similar songs come first and need no title of their own under «Recomendaciones».
+    assert.deepEqual(rows.map(row => row.kind).filter((kind, i, all) => kind !== all[i - 1]), ['hero', 'refresh', 'track', 'heading', 'artists', 'heading', 'track', 'heading', 'track']);
   });
 
   test('duplicate provider occurrences keep distinct row ids', () => {
@@ -140,7 +140,7 @@ if (!process.execArgv.includes('--conditions=browser')) {
     const mountedTracks = host.querySelectorAll('[data-sidebar-track]').length;
     assert.ok(mountedTracks > 0 && mountedTracks <= Math.ceil((600 + 2 * 240) / 54) + 2, `bounded window (viewport + overscan), got ${mountedTracks}`);
     const total = Number(host.querySelector('.content').style.height.replace('px', ''));
-    assert.equal(total, 600 + 44 + 40 + 140 + 3 * (40 + 10 * 54), 'cap of ten per shelf even with 5000 songs');
+    assert.equal(total, 600 + 40 + 40 + 140 + 3 * 10 * 54 + 2 * 40, 'cap of ten per shelf even with 5000 songs');
     await unmount(app); host.remove();
     assert.equal(calls.at(-1)[0], 'suspend');
     assert.equal(observers.size, 0, 'observers released');

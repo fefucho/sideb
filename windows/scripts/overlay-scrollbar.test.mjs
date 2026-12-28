@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const transpile=source=>`data:text/javascript;base64,${Buffer.from(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText).toString('base64')}`;
 const source=await readFile(new URL('../src/lib/scroll/overlayScrollbar.ts',import.meta.url),'utf8');
-const stubbed=source.replace(/import \{ appearance \} from '\$lib\/appearance\/preferences';/,'const appearance={subscribe:run=>{run({scrollIndicator:true});return()=>{};}};');
+const stubbed=source.replace(/import \{ appearance \} from '\$lib\/appearance\/preferences';/,'const appearance={subscribe:run=>{run({scrollIndicator:true});return()=>{};}};').replace(/import \{ interfaceZoom \} from '\$lib\/appearance\/zoom';/,'const interfaceZoom=()=>1;');
 assert.notEqual(stubbed,source,'the preference import is stubbed');
 const {thumbGeometry,dragScrollTop}=await import(transpile(stubbed));
 const preferencesSource=(await readFile(new URL('../src/lib/appearance/preferences.ts',import.meta.url),'utf8')).replace("import { writable } from 'svelte/store';",'const writable=value=>({subscribe:run=>{run(value);return()=>{};},set:()=>{}});');

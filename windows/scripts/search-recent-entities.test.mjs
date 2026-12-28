@@ -7,8 +7,9 @@ async function module(file,replace=s=>s){const source=replace(await readFile(new
 const recentsUrl=await module('recents');
 const rowsUrl=await module('provider-rows');
 const songsUrl=await module('songs');
+const relevanceUrl=await module('relevance');
 const categoriesUrl=await module('categories',s=>s.replace("from './provider-rows'",`from '${rowsUrl}'`).replace("from './songs'",`from '${songsUrl}'`));
-const presentationUrl=await module('quickPresentation',s=>s.replace("from './categories'",`from '${categoriesUrl}'`).replace("from './provider-rows'",`from '${rowsUrl}'`));
+const presentationUrl=await module('quickPresentation',s=>s.replace("from './categories'",`from '${categoriesUrl}'`).replace("from './provider-rows'",`from '${rowsUrl}'`).replace("from './relevance'",`from '${relevanceUrl}'`));
 const {SearchRecentStore}=await import(recentsUrl);
 const {recordOpenedCard,startRecentSong,recentSuggestion}=await import(await module('recentActions',s=>s.replace("from './recents'",`from '${recentsUrl}'`).replace("from './quickPresentation'",`from '${presentationUrl}'`)));
 const card=(kind,id,title=`T ${id}`)=>({kind,id,title,subtitle:`S ${id}`,thumbnail:'thumb',duration:null});

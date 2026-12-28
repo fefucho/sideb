@@ -9,11 +9,13 @@
  *
  * The thumb is fixed-positioned inside `.app-frame` (an isolated stacking context) at z-index 60: above page content
  * and the search header (30/40), below the playback sidebar (70), fullscreen (80), dock (100) and title bar (200).
+ * A scroller inside one of those layers raises its own thumb just above that layer.
  *
  * The thumb only appears when Configuración › Apariencia › «Barra de desplazamiento» is on (off by default); the
  * classic bar stays hidden regardless, so the content always reaches the edge.
  */
 import { appearance } from '$lib/appearance/preferences';
+import { interfaceZoom } from '$lib/appearance/zoom';
 
 export interface ThumbInput { scrollTop: number; scrollHeight: number; clientHeight: number; trackHeight: number; minThumb?: number }
 export interface ThumbGeometry { scrollable: boolean; size: number; offset: number }
@@ -57,12 +59,21 @@ export function overlayScrollbar(node: HTMLElement, options: OverlayScrollbarOpt
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
   let frame = 0;
 
+  /** Panels with their own layer (fullscreen, playback sidebar, dialogs) draw above the page: the thumb goes on top of the outermost one. */
+  function layer(): string {
+    let top = 59;
+    for (let element: HTMLElement | null = node; element && element !== host; element = element.parentElement) {
+      const value = Number.parseInt(getComputedStyle(element).zIndex, 10);
+      if (Number.isFinite(value)) top = value;
+    }
+    return String(Math.max(60, top + 1));
+  }
   const applyNative = () => { node.style.scrollbarWidth = enabled ? 'none' : ''; };
   const topInset = () => parseFloat(getComputedStyle(node).scrollPaddingTop) || 0;
   const track = () => {
-    const rect = node.getBoundingClientRect();
-    const top = rect.top + topInset() + EDGE;
-    return { rect, top, height: Math.max(0, rect.bottom - BOTTOM - top) };
+    const rect = node.getBoundingClientRect(), zoom = interfaceZoom(node);
+    const top = rect.top / zoom + topInset() + EDGE;
+    return { right: rect.right / zoom, width: rect.width, zoom, top, height: Math.max(0, rect.bottom / zoom - BOTTOM - top) };
   };
   const usable = () => enabled && indicator && node.isConnected && !node.closest('[inert],[hidden]') && node.getClientRects().length > 0;
 
@@ -70,13 +81,13 @@ export function overlayScrollbar(node: HTMLElement, options: OverlayScrollbarOpt
   function layout(): boolean {
     frame = 0;
     if (!usable()) { setShown(false); return false; }
-    const { rect, top, height } = track();
+    const { right, width: trackWidth, top, height } = track();
     const geometry = thumbGeometry({ scrollTop: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight, trackHeight: height });
-    if (!geometry.scrollable || rect.width === 0) { setShown(false); return false; }
+    if (!geometry.scrollable || trackWidth === 0) { setShown(false); return false; }
     const width = hovering || dragging ? HOVER_WIDTH : WIDTH;
     thumb.style.width = `${width}px`;
     thumb.style.height = `${geometry.size}px`;
-    thumb.style.transform = `translate(${rect.right - EDGE - width}px, ${top + geometry.offset}px)`;
+    thumb.style.transform = `translate(${right - EDGE - width}px, ${top + geometry.offset}px)`;
     return true;
   }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { layout(); }); };
@@ -86,6 +97,7 @@ export function overlayScrollbar(node: HTMLElement, options: OverlayScrollbarOpt
       // Window resize only matters while the thumb is on screen; at rest the scroller holds no window listeners.
       // Reduced motion is read when shown (a MediaQueryList listener would also be a standing window listener).
       if (next) {
+        thumb.style.zIndex = layer();
         window.addEventListener('resize', onResize, { passive: true });
         const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
         thumb.style.transition = reduced ? 'none' : 'opacity 220ms ease-out, width 120ms ease-out';
@@ -119,8 +131,8 @@ export function overlayScrollbar(node: HTMLElement, options: OverlayScrollbarOpt
   };
   const onThumbMove = (event: PointerEvent) => {
     if (!dragging || event.pointerId !== dragging.pointerId) return;
-    const { height } = track();
-    node.scrollTop = dragScrollTop(dragging.startScrollTop, event.clientY - dragging.startY,
+    const { height, zoom } = track();
+    node.scrollTop = dragScrollTop(dragging.startScrollTop, (event.clientY - dragging.startY) / zoom,
       { scrollHeight: node.scrollHeight, clientHeight: node.clientHeight, trackHeight: height });
   };
   const onThumbUp = (event: PointerEvent) => {

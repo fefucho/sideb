@@ -51,6 +51,8 @@ export function projectHome(sections: HomeSectionDto[], chip: string | null, set
   const artwork = [...new Set([...uniqueArt(collections).slice(0,2),...uniqueArt(songs).slice(0,2),...uniqueArt([...collections,...songs])])].slice(0,4);
   return { categories, songs, collections, shelves, artwork };
 }
+/** Same value as `--page-gutter`. */
+const PAGE_GUTTER = 32;
 export interface HomeCollectionRowMetrics {
   visibleColumns: number;
   cardWidth: number;
@@ -61,7 +63,7 @@ export interface HomeCollectionRowMetrics {
 }
 
 export function homeCollectionRowMetrics(availableWidth: number, _contentHeight = 0): HomeCollectionRowMetrics {
-  const useful = Math.max(0, availableWidth - 56);
+  const useful = Math.max(0, availableWidth - 2 * PAGE_GUTTER);
   const gap = 24;
   const cardWidth = 220;
   const stride = cardWidth + gap;
@@ -76,7 +78,7 @@ export function homeCollectionRowMetrics(availableWidth: number, _contentHeight 
   };
 }
 
-/** Cantidad y ancho de las tarjetas de colección; width incluye los márgenes de 28px a cada lado. */
+/** Cantidad y ancho de las tarjetas de colección; width incluye los márgenes de página (32px) a cada lado. */
 export function collectionRowLayout(width: number) {
   const metrics = homeCollectionRowMetrics(width);
   return { count: metrics.visibleColumns, cardWidth: metrics.cardWidth };

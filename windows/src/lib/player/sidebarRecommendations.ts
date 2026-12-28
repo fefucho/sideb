@@ -12,8 +12,10 @@ import { recommendedOffsets } from './recommended-viewport';
 export const SIDEBAR_RECOMMENDATION_ACTIVATION_OFFSET = 24;
 /** Songs/artists mounted per shelf. Matches `PreparedSidebarRecommendations(maxPerShelf: 10)` on macOS. */
 export const SIDEBAR_RECOMMENDATION_SHELF_LIMIT = 10;
-/** Fixed row heights (px), identical to the macOS `NSTableView` delegate. */
-export const SIDEBAR_ROW_HEIGHT = { refresh: 44, heading: 40, track: 54, artists: 140, status: 180 } as const;
+/** Fixed row heights (px). The header is the part of the sheet that always shows over the controls (LAT-09). */
+export const SIDEBAR_ROW_HEIGHT = { refresh: 40, heading: 40, track: 54, artists: 140, status: 180, skeleton: 54 } as const;
+/** Placeholder songs while the first answer arrives, so the list does not jump. */
+export const SIDEBAR_SKELETON_ROWS = 4;
 /** Artist shelf cell: 92 px card, 12 px gap, 16 px edge inset. */
 export const SIDEBAR_ARTIST_CARD_WIDTH = 92;
 export const SIDEBAR_ARTIST_CARD_GAP = 12;
@@ -25,6 +27,7 @@ export type SidebarRecommendationRow =
   | { kind: 'refresh'; id: 'refresh' }
   | { kind: 'heading'; id: string; title: SidebarHeadingTitle; browseId: string | null; target: 'artist' | 'album' | null }
   | { kind: 'track'; id: string; shelf: SidebarShelf; index: number; song: SongDto }
+  | { kind: 'skeleton'; id: string }
   | { kind: 'artists'; id: 'artists'; cards: BrowseCardDto[] }
   | { kind: 'status'; id: 'status'; state: 'idle' | 'loading' | 'empty' | 'error'; error: string | null };
 
@@ -57,15 +60,19 @@ export interface SidebarProjectionInput {
   error: string | null;
 }
 /**
- * Flat row list. Before the first real scroll only the hero spacer and an empty status row exist,
- * so no artwork request, artist shelf or song row is constructed.
+ * Flat row list. Until the sheet has room for a song or the user raises it, only the hero spacer, the sheet
+ * header and an empty status row exist, so no artwork request, artist shelf or song row is constructed.
+ * Similar songs go first, right under the header: they are what the resting sheet shows (LAT-07).
  */
 export function projectSidebarRecommendations({ data, activated, loading, error }: SidebarProjectionInput): SidebarRecommendationRow[] {
   const rows: SidebarRecommendationRow[] = [{ kind: 'hero', id: 'hero' }];
-  if (!activated) return [...rows, { kind: 'status', id: 'status', state: 'idle', error: null }];
   rows.push({ kind: 'refresh', id: 'refresh' });
+  if (!activated) return [...rows, { kind: 'status', id: 'status', state: 'idle', error: null }];
+  const skeletons = () => { for (let index = 0; index < SIDEBAR_SKELETON_ROWS; index++) rows.push({ kind: 'skeleton', id: `skeleton-${index}` }); };
   const prepared = data ? prepareSidebarRecommendations(data) : null;
   if (data && prepared && !sidebarRecommendationsEmpty(prepared)) {
+    if (prepared.similarSongs.length) for (const item of prepared.similarSongs) rows.push({ kind: 'track', ...item });
+    else if (loading) skeletons();
     if (prepared.artists.length) {
       rows.push({ kind: 'heading', id: 'heading:artists', title: { key: 'fullscreen.fansAlsoLike', args: [] }, browseId: null, target: null });
       rows.push({ kind: 'artists', id: 'artists', cards: prepared.artists });
@@ -75,12 +82,12 @@ export function projectSidebarRecommendations({ data, activated, loading, error 
       rows.push({ kind: 'heading', id: `heading:${id}`, title, browseId, target });
       for (const item of items) rows.push({ kind: 'track', ...item });
     };
-    shelf(prepared.similarSongs, 'similar', { key: 'fullscreen.similarSongs', args: [] }, null, null);
     shelf(prepared.artistSongs, 'artist', data.artistName ? { key: 'fullscreen.moreByArtist', args: [data.artistName] } : { key: 'fullscreen.moreByThisArtist', args: [] }, data.artistBrowseId, 'artist');
     shelf(prepared.albumSongs, 'album', data.albumTitle ? { key: 'fullscreen.fromAlbum', args: [data.albumTitle] } : { key: 'fullscreen.fromSameAlbum', args: [] }, data.albumBrowseId, 'album');
     // Partial failures keep the usable shelves and still offer a retry.
     if (error) rows.push({ kind: 'status', id: 'status', state: 'error', error });
   } else {
+    if (loading && !error) skeletons();
     rows.push({ kind: 'status', id: 'status', state: error ? 'error' : loading ? 'loading' : 'empty', error });
   }
   return rows;
@@ -88,6 +95,8 @@ export function projectSidebarRecommendations({ data, activated, loading, error 
 
 export function sidebarRowHeight(row: SidebarRecommendationRow, heroHeight: number): number {
   if (row.kind === 'hero') return Math.max(0, heroHeight);
+  // Loading is drawn by the placeholders; its status row only announces it.
+  if (row.kind === 'status' && row.state === 'loading') return 1;
   return SIDEBAR_ROW_HEIGHT[row.kind];
 }
 /** Cumulative offsets for `recommendedRange`; `total` is the scrollable height. */
@@ -118,9 +127,9 @@ export class SidebarRecommendationsGate {
     this.key = key; this.latched = false;
     return true;
   }
-  /** Scroll evaluation: activation needs a strictly positive offset and a current song. */
-  update(offsetY: number, hasTrack: boolean): boolean {
-    if (!this.latched && hasTrack && offsetY >= SIDEBAR_RECOMMENDATION_ACTIVATION_OFFSET) this.latched = true;
+  /** Activation needs a current song and either a strictly positive scroll or songs visible at rest (`preview`). */
+  update(offsetY: number, hasTrack: boolean, preview = false): boolean {
+    if (!this.latched && hasTrack && (preview || offsetY >= SIDEBAR_RECOMMENDATION_ACTIVATION_OFFSET)) this.latched = true;
     return this.latched;
   }
 }

@@ -54,14 +54,18 @@ test('fullscreen collapses to its origin and the lateral panel is not a covered 
   assert.match(page, /presentation = setFullscreen\(presentation, open, presentablePanel\(selectedPanel\)\)/, 'the Jam tab has no lateral twin and collapses onto the artwork');
   assert.match(page, /covered=\{isFullscreenOpen\|\|spotlightOpen\}/, 'pages are covered by fullscreen and Spotlight, never by the panel');
   assert.match(page, /inert=\{isFullscreenOpen \|\| spotlightOpen\}/);
+  assert.match(fullscreen, /inset: 0 0 0 calc\(var\(--sidebar-width, 0px\) - var\(--sidebar-bleed, 0px\)\); padding-left: var\(--sidebar-bleed, 0px\)/, 'its backdrop bleeds under the floating sidebar and the contents stay beside it');
   assert.doesNotMatch(fullscreen, /presentation|toggleSidebar/, 'FullscreenNowPlaying stays a pure host: origin lives in the presentation state');
 });
 
-test('content reserve is applied to the page column only when the panel fits', () => {
-  // The left reserve is the real width of the navigation column in each mode (expanded 253, icons 60, hidden 0, floating +12).
-  assert.match(page, /navLeftReserve = \$derived\(navPresentation\.sidebar === 'hidden' \? 0 : \(navPresentation\.sidebar === 'icons' \? 60 : 253\) \+ \(\$appearance\.sidebarStyle === 'floating' \? 12 : 0\)\)/);
-  assert.match(page, /contentReserve\(\{ windowWidth: viewportWidth, leftReserve: navLeftReserve, presented: sidebarOpen \}\)/);
-  assert.match(page, /style:margin-right=\{playbackReserve \? `\$\{playbackReserve\}px` : undefined\}/);
+test('the panel reserves its real width and the navigation folds by derivation, never by writing the preference', () => {
+  assert.match(page, /contentReserve\(\{ presented: sidebarOpen, width: playbackWidth \}\)/);
+  assert.match(page, /windowWidth = \$derived\(viewportWidth \/ \$appearance\.interfaceScale\)/);
+  assert.match(page, /compact: navCompact \}\)/);
+  assert.equal(page.match(/setSidebarCollapsed\(/g).length, 1, 'only the user toggle writes the collapsed preference');
+  assert.match(page, /if \(commit\) appearance\.setPlaybackSidebarWidth\(next\)/);
+  assert.match(page, /style:margin-right=\{pageReserve \? `\$\{pageReserve\}px` : undefined\}/);
+  assert.match(page, /pageReserve = \$derived\(sidebarOpen && \$fluidMotionActive && presentationProgress\.current < \.95 \? 0 : playbackReserve\)/, 'only the growing panel of fluid motion delays it');
   assert.match(page, /<svelte:window bind:innerWidth=\{viewportWidth\} \/>/);
 });
 
@@ -94,10 +98,11 @@ test('the recommendations sheet paints over the hero metadata and the page scrol
 test('titlebar does not cover the playback sidebar header when top navigation is active', async () => {
   const titlebar = await read('lib/components/shell/TitleBar.svelte');
   const titlebarRule = /\.titlebar\s*\{([^}]*)\}/.exec(titlebar)?.[1] ?? '';
-  assert.match(titlebarRule, /pointer-events:\s*none/, 'the 78px titlebar box itself must not swallow clicks below the 32px window controls');
+  assert.match(titlebarRule, /pointer-events:\s*none/, 'the tall titlebar box itself must not swallow clicks below the 32px window controls');
   assert.match(titlebar, /class:topnav-drag=\{!showHistory\}/);
   assert.match(titlebar, /\.drag-region\s*\{\s*height:\s*min\(100%,\s*var\(--playback-top,\s*var\(--titlebar-height,\s*32px\)\)\);\s*align-self:\s*flex-start;/);
-  assert.match(titlebar, /\.drag-region\.topnav-drag::before\s*\{\s*content:\s*'';\s*position:\s*absolute;\s*inset:\s*0\s+var\(--topnav-right,\s*154px\)\s+0\s+0;/);
+  assert.match(titlebar, /\.drag-region\.topnav-drag::before\s*\{\s*content:\s*'';\s*position:\s*absolute;\s*inset:\s*0\s+var\(--playback-reserve,\s*0px\)\s+0\s+0;/);
+  assert.match(titlebar, /\.window-controls\s*\{\s*position:\s*relative;\s*z-index:\s*1;/, 'the window buttons stay above the drag area that now runs under them');
 });
 
 test('playback sidebar is docked to the right edge up to the top of the window (FIX-369)', async () => {

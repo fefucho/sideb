@@ -34,12 +34,12 @@
   <output class="readout" for={id}>{value}{unit ? ` ${unit}` : ''}</output>
 </div>
 <style>
-  .slider-wrap { display:inline-flex; align-items:center; gap:10px; min-width:176px; }
+  .slider-wrap { display:inline-flex; align-items:center; gap:12px; width:200px; }
   .slider {
     -webkit-appearance:none;
     appearance:none;
     flex:1;
-    min-width:118px;
+    min-width:0;
     height:4px;
     border-radius:999px;
     background:linear-gradient(90deg, var(--sideb-highlight, #d06c70) var(--fill), rgb(255 255 255 / 14%) var(--fill));
@@ -61,7 +61,9 @@
   .slider:focus-visible { outline:2px solid var(--sideb-highlight, #d06c70); outline-offset:4px; }
   .slider:disabled { opacity:.4; cursor:default; }
   .readout {
-    min-width:44px;
+    min-width:50px;
+    box-sizing:border-box;
+    white-space:nowrap;
     padding:3px 7px;
     border-radius:6px;
     background:rgb(255 255 255 / 6%);

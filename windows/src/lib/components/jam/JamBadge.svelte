@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t, language } from '$lib/i18n';
+  import { liquidGlass } from '$lib/glass/liquidGlass';
   import type { JamViewState } from '$lib/jam/types';
   import JamAvatars from './JamAvatars.svelte';
   import { badgeLabel } from './view';
@@ -17,15 +18,15 @@
 {/snippet}
 
 {#if onTap}
-  <button bind:this={element} type="button" class="badge" class:compact title={$t('jam.badge.help')} aria-label={label} aria-haspopup="dialog" aria-expanded={expanded} aria-controls={controls} onclick={onTap}>{@render pill()}</button>
+  <button use:liquidGlass={'capsule'} bind:this={element} type="button" class="badge" class:compact title={$t('jam.badge.help')} aria-label={label} aria-haspopup="dialog" aria-expanded={expanded} aria-controls={controls} onclick={onTap}>{@render pill()}</button>
 {:else}
-  <span class="badge" class:compact role="img" aria-label={label}>{@render pill()}</span>
+  <span use:liquidGlass={'capsule'} class="badge" class:compact role="img" aria-label={label}>{@render pill()}</span>
 {/if}
 
 <style>
   .badge { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: 100%; margin: 0; padding: 5px 14px 5px 8px; border: 1px solid var(--sideb-acrylic-border, rgb(255 255 255 / 20%)); border-radius: 999px; color: rgb(255 255 255 / 92%); background: var(--sideb-acrylic-fallback, #353538); font: inherit; font-size: 13px; font-weight: 600; line-height: 20px; }
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .badge { background: color-mix(in srgb, #000 18%, var(--sideb-acrylic-surface, rgb(43 43 49 / 78%))); backdrop-filter: var(--sideb-acrylic-blur); -webkit-backdrop-filter: var(--sideb-acrylic-blur); }
+  @supports (backdrop-filter: blur(1px)) {
+    .badge { background: color-mix(in srgb, #000 18%, var(--sideb-acrylic-surface, rgb(43 43 49 / 78%))); backdrop-filter: var(--sideb-acrylic-blur); }
   }
   .badge.compact { gap: 6px; padding: 4px 10px 4px 6px; font-size: 11px; line-height: 16px; }
   button.badge { cursor: pointer; }

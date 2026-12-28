@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t , language, resolveMessage } from '$lib/i18n';
   import ReleaseNotes from './ReleaseNotes.svelte';
+  import { liquidGlass } from '$lib/glass/liquidGlass';
   import { tick } from 'svelte';
   import type { UpdaterController, UpdaterSnapshot } from '$lib/updater/controller';
 
@@ -96,7 +97,7 @@
 
 {#if snapshot.isModalOpen}
   <div class="scrim" role="presentation" onclick={handleScrimClick}>
-    <div class="dialog" bind:this={dialog} tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="updater-title">
+    <div use:liquidGlass={'sheet'} data-glass-under class="dialog" bind:this={dialog} tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="updater-title">
       <!-- HEADER -->
       <div class="header">
         <div class="icon-badge" class:accent={snapshot.state.type === 'available'} class:success={snapshot.state.type === 'upToDate'}>
@@ -287,6 +288,8 @@
     background: #24242a;
     box-shadow: 0 24px 80px rgb(0 0 0 / 60%);
   }
+
+  .scrim:has(> .dialog:global([data-liquid-glass])) { background: rgb(0 0 0 / 45%); backdrop-filter: none; }
 
   .header {
     display: flex;

@@ -1,6 +1,9 @@
 <script lang="ts">
   import { t, language, count, resolveMessage, type AppMessage  } from '$lib/i18n';
   import { onMount, tick, untrack } from 'svelte';
+  import LikeIcon from '$lib/components/common/LikeIcon.svelte';
+  import { overlayScrollbar } from '$lib/scroll/overlayScrollbar';
+  import { JAM_QUEUE_SOURCE_KIND } from '$lib/jam/types';
   import TrackArtwork from '$lib/components/common/TrackArtwork.svelte';
   import TrackActivity from '$lib/components/common/TrackActivity.svelte';
   import { visibleTrackRange, trackSegments } from '$lib/components/common/trackList';
@@ -52,6 +55,14 @@
   let revealInFlight: number | null = null;
   let revealRequested: number | null = null;
   const rowPitch = 48;
+  /** Same height as the bottom fade: a focused or added row stops above it. */
+  const listTail = 32;
+  function revealSlot(list: HTMLElement, slot: number) {
+    const top = slot * rowPitch, bottom = top + rowPitch + listTail;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    scrollTop = list.scrollTop;
+  }
   const currentQueueIndex = $derived(playback.queue.currentIndex == null ? -1
     : playback.queue.items[playback.queue.currentIndex]?.queueIndex ?? playback.queue.currentIndex);
   const totalQueueCount = $derived(playback.queue.totalCount ?? Math.max(playback.queue.items.length,
@@ -120,10 +131,7 @@
     if (!entryId || !playback.queue.items.some(item => item.entryId === entryId) || !queueList) return;
     const slot = queueSlotForEntry(sections, entryId);
     if (slot === null) return;
-    const rowTop = slot * rowPitch;
-    if (rowTop < queueList.scrollTop) queueList.scrollTop = rowTop;
-    else if (rowTop + rowPitch > queueList.scrollTop + queueList.clientHeight) queueList.scrollTop = rowTop + rowPitch - queueList.clientHeight;
-    scrollTop = queueList.scrollTop;
+    revealSlot(queueList, slot);
     void tick().then(() => {
       const row = Array.from(queueList?.querySelectorAll<HTMLElement>('[data-entry-id]') ?? []).find(node => node.dataset.entryId === entryId);
       row?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
@@ -168,10 +176,7 @@
     if (!nextRow || nextRow.kind !== 'track') return;
     const nextEntryId = nextRow.entry.entryId;
     event.preventDefault();
-    const rowTop = nextSlot * rowPitch;
-    if (rowTop < queueList.scrollTop) queueList.scrollTop = rowTop;
-    else if (rowTop + rowPitch > queueList.scrollTop + queueList.clientHeight) queueList.scrollTop = rowTop + rowPitch - queueList.clientHeight;
-    scrollTop = queueList.scrollTop;
+    revealSlot(queueList, nextSlot);
     await tick();
     const targetTrack = Array.from(queueList.querySelectorAll<HTMLElement>('[data-entry-id]')).find(node => node.dataset.entryId === nextEntryId);
     const nextControls = Array.from(targetTrack?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
@@ -218,10 +223,7 @@
       if (!result || !addedId || !queueList) return;
       const slot = queueSlotForEntry(queueSections(result.queue), addedId);
       if (slot === null) return;
-      const rowTop = slot * rowPitch;
-      if (rowTop < queueList.scrollTop) queueList.scrollTop = rowTop;
-      else if (rowTop + rowPitch > queueList.scrollTop + queueList.clientHeight) queueList.scrollTop = rowTop + rowPitch - queueList.clientHeight;
-      scrollTop = queueList.scrollTop;
+      revealSlot(queueList, slot);
       await tick();
       const promotedRow = Array.from(queueList.querySelectorAll<HTMLElement>('[data-entry-id]')).find(node => node.dataset.entryId === addedId);
       promotedRow?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
@@ -236,7 +238,10 @@
     const title = entry.artistRuns?.find(run => run.id === id)?.text || entry.artists;
     onOpenArtist?.(id, title);
   }
-  const queueTitle = $derived(playback.queue.source?.kind === 'radio'
+  // Presentation only: the native queue keeps its origin. This panel is drawn only without a live Jam, so an origin left
+  // behind by one (finished, abandoned or restored with the session) is just the queue (FUL-05).
+  const queueTitle = $derived(playback.queue.source?.kind === JAM_QUEUE_SOURCE_KIND ? $t('queue.title')
+    : playback.queue.source?.kind === 'radio'
     ? $t('windows.queue.radio', [playback.queue.source.title || playback.currentTrack?.title || $t('windows.queue.thisSong')])
     : playback.queue.source?.title
       ? playback.queue.source.kind === 'album' ? $t('queue.albumContext', [playback.queue.source.title])
@@ -322,10 +327,7 @@
       if (result && queueList) {
         const slot = queueSlotForEntry(queueSections(result.queue), placedId);
         if (slot !== null) {
-          const top = slot * rowPitch;
-          if (top < queueList.scrollTop) queueList.scrollTop = top;
-          else if (top + rowPitch > queueList.scrollTop + queueList.clientHeight) queueList.scrollTop = top + rowPitch - queueList.clientHeight;
-          scrollTop = queueList.scrollTop;
+          revealSlot(queueList, slot);
           await tick();
           const row = Array.from(queueList.querySelectorAll<HTMLElement>('[data-entry-id]')).find(node => node.dataset.entryId === placedId);
           row?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
@@ -442,8 +444,8 @@
   <span class="sr-only" aria-live="polite">{resolveMessage(announcement, $language)}</span>
   <span id="queue-reorder-help" class="sr-only">{$t('windows.ui.dragToMoveTheSongOrUseTheUpAndDownArrowsWithThisButtonFocused')}</span>
   {#if projectedRowCount}
-    <div class="queue-list" class:drop-end={draggingId && dropId === null && dropAfter} bind:this={queueList} use:observeViewport onfocusin={(event) => { stopFollowing(); focusedEntryId = entryIdOf(event.target); }} onfocusout={(event) => focusedEntryId = entryIdOf(event.relatedTarget)} role="group" aria-label={$t('windows.ui.queuedTracks')} ondragover={overList} ondrop={dropAtEnd} ondragleave={(event) => { if (!queueList?.contains(event.relatedTarget as Node | null)) { dropId = null; dropAfter = false; } }}>
-      <div class="queue-canvas" style={`height:${projectedRowCount * rowPitch}px`}>
+    <div class="queue-list" class:drop-end={draggingId && dropId === null && dropAfter} bind:this={queueList} use:observeViewport use:overlayScrollbar onfocusin={(event) => { stopFollowing(); focusedEntryId = entryIdOf(event.target); }} onfocusout={(event) => focusedEntryId = entryIdOf(event.relatedTarget)} role="group" aria-label={$t('windows.ui.queuedTracks')} ondragover={overList} ondrop={dropAtEnd} ondragleave={(event) => { if (!queueList?.contains(event.relatedTarget as Node | null)) { dropId = null; dropAfter = false; } }}>
+      <div class="queue-canvas" style={`height:${projectedRowCount * rowPitch + listTail}px`}>
       {#each visibleRows as row (row?.slot)}
         {#if row?.kind === 'header'}
           <div class="queue-section-heading" data-queue-section={row.section} style={`top:${row.slot * rowPitch}px`} role="heading" aria-level="2">
@@ -454,26 +456,18 @@
         {@const index = row.queueLocalIndex}
         {@const proposal = row.section === 'recommendations'}
         {@const current = index !== null && index === playback.queue.currentIndex}
-        <div class="queue-row track-row" data-entry-id={entry.entryId} style={`top:${row.slot * rowPitch}px`} role="group" aria-label={$t('common.moreOptionsFor', [entry.title])} class:current class:proposal class:previous={row.section === 'previous'} class:dragging={draggingId === entry.entryId} class:drop-before={draggingId && dropId === entry.entryId && !dropAfter} class:drop-after={draggingId && dropId === entry.entryId && dropAfter} draggable={!movePending} ondragstart={(event) => { if (event.target === event.currentTarget) startDrag(event, entry); }} ondragend={resetDrag} oncontextmenu={(event) => handleContextMenu(event, entry)} ondragover={(event) => overRow(event, entry)} ondrop={(event) => dropOnRow(event, entry)}>
+        <div class="queue-row track-row" data-entry-id={entry.entryId} style={`top:${row.slot * rowPitch}px`} role="group" aria-label={$t('common.moreOptionsFor', [entry.title])} class:current class:proposal class:votes={!!onDislike} class:previous={row.section === 'previous'} class:dragging={draggingId === entry.entryId} class:drop-before={draggingId && dropId === entry.entryId && !dropAfter} class:drop-after={draggingId && dropId === entry.entryId && dropAfter} draggable={!movePending} ondragstart={(event) => { if (event.target === event.currentTarget) startDrag(event, entry); }} ondragend={resetDrag} oncontextmenu={(event) => handleContextMenu(event, entry)} ondragover={(event) => overRow(event, entry)} ondrop={(event) => dropOnRow(event, entry)}>
           <button type="button" class="queue-select" aria-current={current ? 'true' : undefined} aria-label={`${current && playback.isPlaying ? $t('player.pause') : $t('player.play')} ${entry.title}`} disabled={current && playback.isLoading} onkeydown={(event) => contextMenuFromKeyboard(event, entry)} onclick={() => activateEntry(entry)}></button>
           <span class="queue-index" aria-hidden="true">{#if index !== null}<TrackActivity active={current} playing={playback.isPlaying} number={index + 1} {awake} presentation="queue" />{:else}<span>•</span>{/if}</span>
           <span class="queue-art"><TrackArtwork title={entry.title} thumbnail={entry.thumbnail} active={current} playing={playback.isPlaying} pending={current && playback.isLoading} size={36} showPlayOverlay={false} onPlay={() => activateEntry(entry)} /></span>
           <span class="queue-meta"><span class="queue-title"><FeaturedTrackTitle track={entry} onOpenArtist={onOpenArtist ? (id) => openArtist(entry,id) : undefined} onPlay={()=>activateEntry(entry)} /></span><ArtistCredits track={entry} artistRuns={entry.artistRuns} artists={entry.artists} artistId={entry.artistId} album={entry.album} albumId={entry.albumId} onOpenArtist={onOpenArtist ? (id) => openArtist(entry, id) : undefined} {onOpenAlbum} /></span>
-          <span class="queue-actions">
+          <span class="queue-timing" class:has-trailing-action={proposal && !!onRecommendationAction || index !== null}>
           {#if onDislike}
             <button type="button" class="queue-action dislike-action" aria-label={$t('windows.queue.dislike', [entry.title])} title={$t('windows.ui.dislikeAndRemoveFromQueue')} disabled={movePending || playback.isLoading} onclick={(event) => { event.stopPropagation(); onDislike?.(entry); }} onpointerdown={(event) => event.stopPropagation()}>
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4H3v10h4M7 13l4 7a2 2 0 0 0 3-2l-1-4h5a3 3 0 0 0 3-3l-2-5a3 3 0 0 0-3-2H7Z" /></svg>
             </button>
           {/if}
-          {#if loggedIn && onToggleLike}
-            {@const liked = likedIds.has(entry.videoId)}
-            {@const likePending = pendingIds.has(entry.videoId)}
-            <button type="button" class="queue-action like-action" class:liked aria-pressed={liked} aria-label={liked ? $t('windows.queue.unlike', [entry.title]) : $t('windows.queue.like', [entry.title])} title={likePending ? $t('windows.ui.updatingLike') : liked ? $t('windows.ui.removeLike') : $t('detail.track.like')} disabled={likePending} onclick={(event) => { event.stopPropagation(); onToggleLike?.(entry); }} onpointerdown={(event) => event.stopPropagation()}>
-              <svg viewBox="2 1.68 20 20" aria-hidden="true" fill={liked ? "currentColor" : "none"} stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.7c0 4.2-6.4 9.1-8.8 11-2.4-1.9-8.8-6.8-8.8-11a4.9 4.9 0 0 1 8.8-3.1 4.9 4.9 0 0 1 8.8 3.1Z" /></svg>
-            </button>
-          {/if}
-          </span>
-          <span class="queue-timing" class:has-trailing-action={proposal && !!onRecommendationAction || index !== null}><span class="queue-duration">{formatDuration(entry.duration)}</span>
+            <span class="queue-duration">{formatDuration(entry.duration)}</span>
           {#if proposal && onRecommendationAction}
             <button type="button" class="proposal-action" aria-label={$t('windows.queue.addEnd', [entry.title])} title={$t('windows.queue.addEnd', [entry.title])} onclick={(event) => { event.stopPropagation(); void applyRecommendationAction(entry.entryId, 'end'); }}>＋</button>
           {/if}
@@ -481,6 +475,15 @@
           {#if !proposal && index !== null}<button type="button" class="reorder-handle" aria-label={$t('windows.queue.move', [entry.title])} aria-describedby="queue-reorder-help" title={$t('windows.ui.dragToReorderOnKeyboard')} disabled={movePending} draggable={!movePending} ondragstart={(event) => startDrag(event, entry)} ondragend={resetDrag} onkeydown={(event) => reorderWithKeyboard(event, entry)} onclick={(event) => event.stopPropagation()}>
             <svg viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M1 3h14M1 7h14M1 11h14" /></svg>
           </button>{/if}
+          </span>
+          <span class="queue-actions">
+          {#if loggedIn && onToggleLike}
+            {@const liked = likedIds.has(entry.videoId)}
+            {@const likePending = pendingIds.has(entry.videoId)}
+            <button type="button" class="queue-action like-action" class:liked aria-pressed={liked} aria-label={liked ? $t('windows.queue.unlike', [entry.title]) : $t('windows.queue.like', [entry.title])} title={likePending ? $t('windows.ui.updatingLike') : liked ? $t('windows.ui.removeLike') : $t('detail.track.like')} disabled={likePending} onclick={(event) => { event.stopPropagation(); onToggleLike?.(entry); }} onpointerdown={(event) => event.stopPropagation()}>
+              <LikeIcon filled={liked} size={15} />
+            </button>
+          {/if}
           </span>
         </div>
         {/if}
@@ -494,7 +497,7 @@
 
 <style>
   .queue-content { display: flex; width: 100%; min-width: 0; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
-  .queue-heading { display: flex; flex: none; min-width: 0; flex-direction: column; gap: 8px; padding: 2px 8px 8px; }
+  .queue-heading { display: flex; flex: none; min-width: 0; flex-direction: column; gap: 8px; padding: 2px var(--panel-inset, 12px) 8px; }
   .queue-context { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: rgb(255 255 255 / 90%); font-size: 12px; font-weight: 600; }
   .queue-context > svg { flex: 0 0 11px; width: 11px; height: 11px; }
   .context-title { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -507,39 +510,42 @@
   .radio-error button { flex: none; padding: 3px 8px; border: 1px solid rgb(255 255 255 / 15%); border-radius: 999px; color: #fff; background: rgb(255 255 255 / 8%); font: inherit; cursor: pointer; }
   .spinner { width: 12px; height: 12px; border: 2px solid rgb(255 255 255 / 24%); border-top-color: #d06c70; border-radius: 50%; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .queue-list { min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: rgb(255 255 255 / 28%) transparent; scrollbar-width: thin; }
+  .queue-list { min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
+  @media (forced-colors: active) { .queue-list { mask-image: none; } }
   .queue-canvas { position: relative; min-height: 100%; }
-  .queue-section-heading { position: absolute; left: 0; right: 0; display: flex; align-items: center; box-sizing: border-box; height: 46px; padding: 0 18px; color: rgb(255 255 255 / 58%); font-size: 12px; font-weight: 600; }
-  .queue-row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 24px 46px minmax(0, 1fr) 86px 36px; box-sizing: border-box; min-width: 0; height: 46px; align-items: center; margin: 0; padding: 0 18px 0 16px; border-radius: 6px; }
-  .queue-select::before { position: absolute; inset: 1px 10px; border: .5px solid transparent; border-radius: 6px; content: ''; pointer-events: none; }
+  .queue-section-heading { position: absolute; left: 0; right: 0; display: flex; align-items: center; box-sizing: border-box; height: 46px; padding: 0 var(--panel-inset, 12px); color: rgb(255 255 255 / 58%); font-size: 12px; font-weight: 600; }
+  .queue-row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 22px 46px minmax(0, 1fr) auto auto; box-sizing: border-box; min-width: 0; height: 46px; align-items: center; margin: 0; padding: 0 var(--panel-inset, 12px); border-radius: 6px; }
+  .queue-select::before { position: absolute; inset: 1px calc(var(--panel-inset, 12px) - 8px); border: .5px solid transparent; border-radius: 6px; content: ''; pointer-events: none; }
   .queue-row:hover .queue-select::before { background: rgb(255 255 255 / 4.5%); }
   .queue-row.current .queue-select::before { border-color: rgb(255 255 255 / 9%); background: rgb(255 255 255 / 6.5%); }
   .queue-row.dragging { opacity: .5; }
   .queue-row.drop-before::before, .queue-row.drop-after::after { position: absolute; z-index: 3; left: 4px; right: 4px; height: 2px; background: #d06c70; content: ''; pointer-events: none; }
   .queue-row.drop-before::before { top: 0; }
   .queue-row.drop-after::after { bottom: 0; }
-  .queue-list.drop-end { box-shadow: inset 0 -2px #d06c70; }
+  .queue-list.drop-end .queue-canvas::after { position: absolute; right: 4px; bottom: 32px; left: 4px; height: 2px; background: #d06c70; content: ''; }
   /* The activation target is a sibling below controls, never a parent of credit buttons. */
   .queue-select { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; color: inherit; background: transparent; cursor: pointer; }
   .queue-select:disabled { cursor: wait; }
   .queue-index { display: grid; place-items: center; pointer-events: none; }
   .queue-art { position: relative; z-index: 1; display: block; width: 36px; height: 36px; margin-left: 10px; }
-  .queue-meta { position: relative; z-index: 1; display: flex; min-width: 0; margin: 0 12px; flex-direction: column; gap: 3px; pointer-events: none; }
+  .queue-meta { position: relative; z-index: 1; display: flex; min-width: 0; margin: 0 6px 0 12px; flex-direction: column; gap: 3px; pointer-events: none; }
+  /* Same order as every song table: time, then heart (CON-08). Only those two hold space. «No me gusta» shows over the end of the text, which fades out under it (FUL-02). */
+  .votes:is(:hover, :focus-within) .queue-meta { mask-image: linear-gradient(to left, transparent 28px, #000 60px); }
   .queue-title { display: block; min-width: 0; overflow: hidden; color: rgb(255 255 255 / 92%); font-size: 13px; font-weight: 500; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
   .previous .queue-title { color: rgb(255 255 255 / 60%); }
   .previous .queue-art { opacity: .6; }
   .current .queue-title { font-weight: 650; }
   .queue-meta :global(.artist-credits) { color: rgb(255 255 255 / 60%); font-size: 11.5px; line-height: 14px; }
   .queue-meta :global(.credit-link),.queue-meta :global(.featured-link),.queue-meta :global(.title-text) { pointer-events: auto; }
-  .queue-duration { width: max-content; min-width: 28px; color: rgb(255 255 255 / 45%); font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; pointer-events: none; }
-  .queue-timing { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 28px; height: 30px; margin-left: 8px; pointer-events: none; }
-  .queue-actions { position: relative; z-index: 1; display: flex; justify-content: flex-end; gap: 2px; align-items: center; }
-  .proposal-action { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 65%); background: transparent; font-size: 16px; cursor: pointer; opacity: 0; pointer-events: none; }
+  .queue-duration { width: max-content; min-width: 28px; color: rgb(255 255 255 / 45%); font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; pointer-events: none; }
+  .queue-timing { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; justify-items: end; min-width: 32px; height: 30px; margin-left: 6px; pointer-events: none; }
+  .queue-actions { position: relative; z-index: 1; display: flex; justify-content: flex-end; align-items: center; margin: 0 -6px 0 4px; }
+  .queue-actions:empty { display: none; }
+  .proposal-action { position: absolute; inset: 0 -6px 0 auto; z-index: 1; display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 65%); background: transparent; font-size: 16px; cursor: pointer; opacity: 0; pointer-events: none; }
   .queue-row:hover .proposal-action, .queue-row:focus-within .proposal-action { opacity: 1; pointer-events: auto; }
   .proposal-action:hover { color: #fff; background: rgb(255 255 255 / 10%); }
-  .dislike-action { grid-column: 1; }
-  .like-action { grid-column: 2; }
-  .reorder-handle { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 45%); background: transparent; cursor: grab; opacity: 0; pointer-events: none; }
+  .queue-action.dislike-action { position: absolute; right: calc(100% + 6px); }
+  .reorder-handle { position: absolute; inset: 0 -6px 0 auto; z-index: 1; display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 45%); background: transparent; cursor: grab; opacity: 0; pointer-events: none; }
   .queue-row:hover .has-trailing-action .queue-duration, .queue-row:focus-within .has-trailing-action .queue-duration { visibility: hidden; }
   .queue-row:hover .reorder-handle, .queue-row:focus-within .reorder-handle { opacity: 1; pointer-events: auto; }
   .reorder-handle svg { width: 16px; height: 14px; }
@@ -547,10 +553,10 @@
   .reorder-handle:active { cursor: grabbing; }
   .reorder-handle:disabled { cursor: wait; }
   .queue-action { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; border: 0; border-radius: 6px; color: rgb(255 255 255 / 65%); background: transparent; cursor: pointer; opacity: 0; pointer-events: none; }
-  .queue-action svg { width: 12px; height: 12px; }
+  .queue-action svg { width: 14px; height: 14px; }
   .queue-row:hover .queue-action, .queue-row:focus-within .queue-action { opacity: 1; pointer-events: auto; }
   .queue-action:hover { color: #fff; background: rgb(255 255 255 / 10%); }
-  .queue-action.liked { color: #fff; opacity: 1; pointer-events: auto; }
+  .queue-action.liked { opacity: 1; pointer-events: auto; }
   .queue-action:disabled { cursor: wait; opacity: .45; }
   .empty-panel { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; color: rgb(255 255 255 / 55%); text-align: center; }
   .empty-panel p { max-width: 32ch; margin: 0; font-size: 14px; font-weight: 500; }

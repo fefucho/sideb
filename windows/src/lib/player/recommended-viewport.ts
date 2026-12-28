@@ -26,3 +26,23 @@ export function recommendedRange(offsets:number[],position:number,extent:number,
  while(low<high){const middle=(low+high)>>>1;if(offsets[middle]<edge)low=middle+1;else high=middle;}
  return {start,end:Math.max(start+1,low)};
 }
+/** Song rows: 52 px each, 6 px apart, three per column. */
+export const REC_ROW=52, REC_ROW_GAP=6, REC_COLUMN_GAP=22, REC_HEADING=36, REC_SECTION_GAP=26;
+/** Whole columns only, by the real width of the panel: one stacked list, two or three from what a maximized window leaves (FUL-03). */
+export function recommendedLayout(width:number):{columns:number;columnWidth:number}{
+ const columns=width<510?1:width<740?2:3;
+ return {columns,columnWidth:Math.max(0,Math.floor((width-REC_COLUMN_GAP*(columns-1))/columns))};
+}
+/** One vertical item: a whole shelf, or a slice of three songs when the panel only fits one column. */
+export interface RecommendedBlock { key:string; shelf:RecommendedShelf; heading:boolean; last:boolean; column:RecommendedColumn|null }
+/** Stacked lists stay virtual: each group of three songs recycles on its own instead of mounting a 5000-song shelf. */
+export function recommendedBlocks(shelves:RecommendedShelf[],stacked:boolean):RecommendedBlock[]{
+ return shelves.flatMap<RecommendedBlock>(shelf=>stacked&&shelf.kind!=='relatedArtists'
+  ?shelf.columns.map((column,index)=>({key:`${shelf.kind}:${column.key}`,shelf,heading:index===0,last:index===shelf.columns.length-1,column}))
+  :[{key:shelf.kind,shelf,heading:true,last:true,column:null}]);
+}
+export function recommendedBlockHeight(block:RecommendedBlock):number{
+ const songs=block.column?.songs.length??3;
+ const content=block.shelf.kind==='relatedArtists'?118:songs*REC_ROW+(songs-1)*REC_ROW_GAP;
+ return (block.heading?REC_HEADING:0)+content+(block.last?REC_SECTION_GAP:REC_ROW_GAP);
+}

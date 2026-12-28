@@ -1,6 +1,7 @@
 import { derived, writable, get } from 'svelte/store';
 import catalog from './catalog.json';
 import windows from './windows.json';
+import overrides from './windows-overrides.json';
 import { lookup, normalizeLanguage, preferenceKey, type AppLanguage, type Arguments, type AppMessage } from './format';
 export { message, preferenceKey } from './format';
 export type { AppLanguage, AppMessage } from './format';
@@ -12,9 +13,10 @@ export function setLanguage(value: AppLanguage): void {
   try { globalThis.localStorage?.setItem(preferenceKey, normalized); } catch { /* Private/disabled storage still permits a session preference. */ }
   current.set(normalized);
 }
-const resources = { ...catalog, ...windows };
-const ownTextKeys = new Map(Object.entries(resources).flatMap(([key, value]) => typeof value.es === 'string' && typeof value.en === 'string' ? [[value.es, key] as const, [value.en, key] as const] : []));
-const ownPatterns = Object.entries(resources).flatMap(([key, value]) => [value.es, value.en].flatMap(template => {
+/** `windows-overrides.json` replaces shared wording only on Windows; `catalog.json` stays generated from Apple. */
+const resources = { ...catalog, ...overrides, ...windows };
+const ownTextKeys = new Map([...Object.entries(catalog), ...Object.entries(resources)].flatMap(([key, value]) => typeof value.es === 'string' && typeof value.en === 'string' ? [[value.es, key] as const, [value.en, key] as const] : []));
+const ownPatterns = [...Object.entries(resources), ...Object.entries(catalog)].flatMap(([key, value]) => [value.es, value.en].flatMap(template => {
   if (typeof template !== 'string' || !template.includes('%@') || template.startsWith('%@') || template.replaceAll('%@', '').length < 12) return [];
   const segments = template.split('%@').map(segment => segment.replaceAll('%%', '%').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return [{ key, pattern: new RegExp('^' + segments.join('(.*?)') + '$'), specificity: template.replaceAll('%@', '').length }];
