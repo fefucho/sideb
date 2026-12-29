@@ -16,6 +16,12 @@ private func labels(in view: NSView) -> [NSTextField] {
     view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? labels(in: $0) }
 }
 
+/// The pictures below have two pixels per point, so the views are laid out for that too: on a machine without a Retina
+/// display (the CI) texts would land on whole points and look moved or blurred in a picture that is twice as fine.
+final class RetinaWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { 2 }
+}
+
 /// A picture of the view. Labels are drawn apart: AppKit keeps their text in a layer of its own and draws
 /// it again when asked for a picture, which shows it twice as solid as the screen does.
 @MainActor
@@ -97,7 +103,7 @@ func difference(_ expected: NSBitmapImageRep, _ actual: NSBitmapImageRep, ignori
 
     @Test(arguments: cases) func looksLikeTheInteractiveRow(_ test: Case) throws {
         let frame = NSRect(x: 0, y: 0, width: test.width, height: test.rowHeight)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = RetinaWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
         let full: any NSView & NativeTrackCellPresenting = test.presentation == .standard

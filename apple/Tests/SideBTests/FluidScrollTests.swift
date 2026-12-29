@@ -105,6 +105,20 @@ private func overrides(_ type: AnyClass, _ selector: Selector, below base: AnyCl
         #expect(scroll.contentView.bounds.minY == 0)
     }
 
+    /// FIX-450: con un mouse común macOS usa la barra clásica, que ocupa 17 puntos.
+    @Test func aMouseDoesNotNarrowThePage() {
+        for scroll in [HomeFeedScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300)),
+                       RailScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))] {
+            scroll.hasVerticalScroller = !scroll.needsHorizontalScroller
+            scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 2_000, height: 2_000))
+            // Es lo que hace el sistema al enchufar un mouse con la app abierta.
+            scroll.scrollerStyle = .legacy
+            scroll.tile()
+            #expect(scroll.scrollerStyle == .overlay)
+            #expect(scroll.contentView.frame.size == CGSize(width: 400, height: 300))
+        }
+    }
+
     @Test func remembersWhereItStoppedAndWhereItWasLeft() async throws {
         var rests: [CGFloat] = []
         let host = NSHostingView(rootView: AnyView(Page(onRest: { rests.append($0) })))
@@ -400,7 +414,9 @@ private func overrides(_ type: AnyClass, _ selector: Selector, below base: AnyCl
         host.layoutSubtreeIfNeeded()
         #expect(!view.isHidden && view.hitTest(NSPoint(x: 10, y: 10)) != nil)
         let moving = view.layer?.animationKeys() ?? []
-        #expect(moving.contains("opacity") && moving.contains("transform.translation.x"))
+        // Con «Reducir movimiento» (así está el CI) aparece en su lugar, sin recorrido.
+        #expect(moving.contains("opacity"))
+        #expect(moving.contains("transform.translation.x") != NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         #expect(view.subviews.first?.frame == view.bounds)
         try await Task.sleep(for: .milliseconds(450))
         #expect(view.layer?.animationKeys()?.isEmpty != false)

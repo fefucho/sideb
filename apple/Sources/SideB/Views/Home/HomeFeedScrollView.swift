@@ -8,6 +8,21 @@ class HomeFeedScrollView: NSScrollView {
     var onViewportLayout: (() -> Void)?
     /// Sólo las filas: sin barra horizontal AppKit ignora `scrollToItems` y les quita las acciones de VoiceOver.
     var needsHorizontalScroller: Bool { false }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        scrollerStyle = .overlay
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+
+    /// Con un mouse común, o con «Mostrar siempre» en Ajustes del Sistema, macOS usa la barra clásica: ocupa 17 puntos y
+    /// achicaba la página y las tarjetas, incluso donde la barra no se muestra (FIX-450). También se aplica si el ajuste
+    /// cambia con la app abierta.
+    override var scrollerStyle: NSScroller.Style {
+        get { .overlay }
+        set { super.scrollerStyle = .overlay }
+    }
+
     override func layout() {
         super.layout()
         onViewportLayout?()
@@ -49,19 +64,12 @@ class RailScrollView: HomeFeedScrollView, HorizontalNavigationGestureOwner {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        scrollerStyle = .overlay
         verticalScrollElasticity = .none
         horizontalScrollElasticity = .allowed
         if !showsScroller { horizontalScroller = InvisibleScroller() }
         hasHorizontalScroller = true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
-
-    /// Con «Mostrar siempre» en Ajustes del Sistema la barra ocuparía lugar y achicaría las tarjetas.
-    override var scrollerStyle: NSScroller.Style {
-        get { .overlay }
-        set { super.scrollerStyle = .overlay }
-    }
 
     /// Se decide evento por evento y sin recordar nada. Los que no se mueven (apoyar los dedos, soltar) son siempre de la
     /// fila: si recibe el comienzo y no el final queda esperando y se traga los gestos siguientes. Recordar el eje de todo

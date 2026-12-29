@@ -43,7 +43,7 @@ private func record(_ kind: String, title: String = "Afterlife", subtitle: Strin
     @Test(arguments: cases) func looksLikeTheRealCard(_ test: Case) throws {
         let style: HomeSectionStyle = test.isCompact ? .compactSong : .largeCard
         let frame = NSRect(x: 0, y: 0, width: test.width, height: test.isCompact ? 56 : test.width + 94)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = RetinaWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
         let card = HomeItemView(frame: frame), drawing = CardSketchView(frame: frame)
@@ -70,7 +70,7 @@ private func record(_ kind: String, title: String = "Afterlife", subtitle: Strin
     /// Las dos vistas en una ventana del mismo tamaño, la segunda sin nada: la dibuja cada prueba.
     private func compare(_ name: String, _ size: CGSize, card: NSView, sketch: CardSketch, ignoring: CGRect = .null) throws -> Double {
         let frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = RetinaWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
         let container = NSView(frame: frame), drawing = CardSketchView(frame: frame)
@@ -289,7 +289,7 @@ private func record(_ kind: String, title: String = "Afterlife", subtitle: Strin
         let host = NSHostingView(rootView: AnyView(view.environment(\.isCardSketch, sketch).preferredColorScheme(.dark)
             .frame(width: size.width, height: size.height, alignment: .topLeading)))
         host.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = RetinaWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentView = host

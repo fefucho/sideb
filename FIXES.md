@@ -4,9 +4,25 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-450** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-451** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-450"></a>
+
+### [FIX-450] [Apple] - Con un mouse común las páginas ya no pierden 17 puntos de ancho
+
+- Fecha: 2026-12-29 (America/Montevideo).
+- Componente: `HomeFeedScrollView` (Inicio, Biblioteca, Buscar, Explorar, Artista, Recomendados y «Tu colección»).
+- Tipo / estado: corrección encontrada por el CI de macOS al preparar 1.7.0. Implementado y con pruebas; sin ver con un mouse conectado.
+- Problema y causa: sin trackpad, o con «Mostrar siempre» en Ajustes del Sistema, macOS usa la barra de desplazamiento clásica, que ocupa lugar. La página y las tarjetas quedaban 17 puntos más angostas, también en la barra lateral, que ni siquiera muestra una barra (regresión de [FIX-446](#fix-446)). En el resto de las páginas venía de antes.
+- Solución y motivo: la clase común usa siempre la barra superpuesta, como ya hacían las tablas de canciones, la cola y las filas horizontales. Vale también si el ajuste cambia con la app abierta.
+- Archivos: `apple/Sources/SideB/Views/Home/HomeFeedScrollView.swift`.
+- Pruebas: `aMouseDoesNotNarrowThePage`. Las 18 fallas del CI se reprodujeron en la Mac local simulando sus tres diferencias: barra clásica (3), pantalla sin Retina (14) y «Reducir movimiento» (1). Las dos últimas eran de las pruebas: comparaban fotos a 2x de vistas acomodadas para 1x, y esperaban un recorrido que con ese ajuste no corresponde. Suite: 1.275 aprobadas y 0 fallos, normal y con las tres condiciones juntas.
+- Límites: las páginas cortas que siguen con `ScrollView` de SwiftUI (diálogos, Configuración) usan la barra que elija el sistema. No se comparó en un monitor real sin Retina.
+- Antecedentes: [FIX-444](#fix-444), [FIX-445](#fix-445), [FIX-446](#fix-446).
+- Paridad: No aplica; Windows ya quitó las barras clásicas en [FIX-377](#fix-377).
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); sin build local.
 
 <a id="fix-448"></a>
 
