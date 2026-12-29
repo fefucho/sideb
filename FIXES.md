@@ -19,6 +19,7 @@ Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-451** (FI
 - Solución y motivo: la clase común usa siempre la barra superpuesta, como ya hacían las tablas de canciones, la cola y las filas horizontales. Vale también si el ajuste cambia con la app abierta.
 - Archivos: `apple/Sources/SideB/Views/Home/HomeFeedScrollView.swift`.
 - Pruebas: `aMouseDoesNotNarrowThePage`. Las 18 fallas del CI se reprodujeron en la Mac local simulando sus tres diferencias: barra clásica (3), pantalla sin Retina (14) y «Reducir movimiento» (1). Las dos últimas eran de las pruebas: comparaban fotos a 2x de vistas acomodadas para 1x, y esperaban un recorrido que con ese ajuste no corresponde. Suite: 1.275 aprobadas y 0 fallos, normal y con las tres condiciones juntas.
+- CI: la corrida 52445320213 de `cb856e4` dio verde sin terminar: Swift Testing se cortó en silencio con 718 pruebas aprobadas y ninguna falla. Una prueba de gestos dejaba pendiente un `CFRunLoopStop` de AppKit, que termina ese proceso con código 0. Pasó a XCTest (`UserScrollNotificationTests`). Al leer un CI de Mac, comprobar que aparezca «Test run with N tests».
 - Límites: las páginas cortas que siguen con `ScrollView` de SwiftUI (diálogos, Configuración) usan la barra que elija el sistema. No se comparó en un monitor real sin Retina.
 - Antecedentes: [FIX-444](#fix-444), [FIX-445](#fix-445), [FIX-446](#fix-446).
 - Paridad: No aplica; Windows ya quitó las barras clásicas en [FIX-377](#fix-377).

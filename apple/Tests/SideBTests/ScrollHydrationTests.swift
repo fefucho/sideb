@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import XCTest
 @testable import SideB
 
 // MARK: - Detector único
@@ -25,30 +26,39 @@ import Testing
 }
 
 /// Todo el diseño depende de esto: el desplazamiento de una persona avisa solo, en AppKit y en SwiftUI, en los dos ejes.
-@Test(.serialized, arguments: [false, true]) @MainActor func everyScrollAreaReportsUserScrolling(horizontal: Bool) throws {
-    let native = NSScrollView()
-    native.hasVerticalScroller = !horizontal
-    native.hasHorizontalScroller = horizontal
-    native.documentView = FlippedView(frame: NSRect(x: 0, y: 0, width: horizontal ? 40_000 : 300, height: horizontal ? 200 : 40_000))
-    let hosted = NSHostingView(rootView: ScrollView(horizontal ? .horizontal : .vertical) {
-        Color.red.frame(width: horizontal ? 40_000 : 300, height: horizontal ? 200 : 40_000)
-    })
-    for (name, content) in [("AppKit", native as NSView), ("SwiftUI", hosted)] {
-        let window = window(content)
-        defer { window.orderOut(nil) }
-        let scroll = try #require(views(NSScrollView.self, in: content).first, "\(name) no usa NSScrollView")
-        var count = 0
-        let token = NotificationCenter.default.addObserver(forName: NSScrollView.didLiveScrollNotification, object: scroll, queue: nil) { _ in count += 1 }
-        defer { NotificationCenter.default.removeObserver(token) }
-        for _ in 0..<6 {
-            scroll.scrollWheel(with: try wheel(60, horizontal: horizontal))
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-        let bounds = scroll.contentView.bounds
-        #expect((horizontal ? bounds.minX : bounds.minY) > 0, "\(name) no se movió")
-        #expect(count > 0, "\(name) no avisa el desplazamiento")
+///
+/// Es de XCTest a propósito. Al recibir un gesto AppKit deja pendiente un `CFRunLoopStop` del hilo principal; si cae
+/// después de la prueba, Swift Testing termina el proceso con código 0 y las que faltan no corren sin que nadie avise.
+final class UserScrollNotificationTests: XCTestCase {
+    @MainActor func testEveryScrollAreaReportsUserScrolling() throws {
+        for horizontal in [false, true] { try check(horizontal: horizontal) }
     }
-    ScrollHydration.shared.finishForTesting()
+
+    @MainActor private func check(horizontal: Bool) throws {
+        let native = NSScrollView()
+        native.hasVerticalScroller = !horizontal
+        native.hasHorizontalScroller = horizontal
+        native.documentView = FlippedView(frame: NSRect(x: 0, y: 0, width: horizontal ? 40_000 : 300, height: horizontal ? 200 : 40_000))
+        let hosted = NSHostingView(rootView: ScrollView(horizontal ? .horizontal : .vertical) {
+            Color.red.frame(width: horizontal ? 40_000 : 300, height: horizontal ? 200 : 40_000)
+        })
+        for (name, content) in [("AppKit", native as NSView), ("SwiftUI", hosted)] {
+            let window = window(content)
+            defer { window.orderOut(nil) }
+            let scroll = try XCTUnwrap(views(NSScrollView.self, in: content).first, "\(name) no usa NSScrollView")
+            var count = 0
+            let token = NotificationCenter.default.addObserver(forName: NSScrollView.didLiveScrollNotification, object: scroll, queue: nil) { _ in count += 1 }
+            defer { NotificationCenter.default.removeObserver(token) }
+            for _ in 0..<6 {
+                scroll.scrollWheel(with: try wheel(60, horizontal: horizontal))
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            let bounds = scroll.contentView.bounds
+            XCTAssertGreaterThan(horizontal ? bounds.minX : bounds.minY, 0, "\(name) no se movió")
+            XCTAssertGreaterThan(count, 0, "\(name) no avisa el desplazamiento")
+        }
+        ScrollHydration.shared.finishForTesting()
+    }
 }
 
 @Test @MainActor func aShelfInsideAPageIsMeasuredOnItsOwn() {
