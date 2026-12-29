@@ -4,7 +4,19 @@ import SwiftUI
 /// Borderless native input inside the shared glass capsule, with window-scoped dismissal.
 struct CollectionSearchField: NSViewRepresentable {
     @Binding var query: String
+    /// Plegado a una lupa: el editor sigue montado pero no se ve ni recibe foco.
+    var isCollapsed = false
+    /// Cada incremento lleva el foco al editor.
+    var focusRequest = 0
+    var onFocusChange: ((Bool) -> Void)? = nil
     private var localizationRevision = L10n.revision
+
+    init(query: Binding<String>, isCollapsed: Bool = false, focusRequest: Int = 0, onFocusChange: ((Bool) -> Void)? = nil) {
+        _query = query
+        self.isCollapsed = isCollapsed
+        self.focusRequest = focusRequest
+        self.onFocusChange = onFocusChange
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(query: $query) }
 
@@ -17,6 +29,9 @@ struct CollectionSearchField: NSViewRepresentable {
         control.clearButton.action = #selector(Coordinator.clearSearch(_:))
         control.field.stringValue = query
         control.updateClearVisibility(query: query)
+        control.setCollapsed(isCollapsed)
+        context.coordinator.focusRequest = focusRequest
+        context.coordinator.onFocusChange = onFocusChange
         return control
     }
 
@@ -28,6 +43,16 @@ struct CollectionSearchField: NSViewRepresentable {
             control.updateLocalization()
         }
         control.updateClearVisibility(query: query)
+        control.setCollapsed(isCollapsed)
+        context.coordinator.onFocusChange = onFocusChange
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            // Fuera de la actualización de SwiftUI, con el campo ya desplegado.
+            DispatchQueue.main.async { [weak field = control.field] in
+                guard let field, let window = field.window, !field.isHidden else { return }
+                window.makeFirstResponder(field)
+            }
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: CollectionSearchControl, context: Context) -> CGSize? {
@@ -46,6 +71,8 @@ struct CollectionSearchField: NSViewRepresentable {
         var query: Binding<String>
         weak var field: CollectionSearchTextField?
         var localizationRevision = L10n.revision
+        var focusRequest = 0
+        var onFocusChange: ((Bool) -> Void)?
 
         init(query: Binding<String>) { self.query = query }
 
@@ -65,6 +92,9 @@ struct CollectionSearchField: NSViewRepresentable {
             }
             if field.stringValue != query { field.stringValue = query }
         }
+
+        func controlTextDidBeginEditing(_ notification: Notification) { onFocusChange?(true) }
+        func controlTextDidEndEditing(_ notification: Notification) { onFocusChange?(false) }
 
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
@@ -111,6 +141,12 @@ final class CollectionSearchControl: NSView {
         super.layout()
         field.frame = NSRect(x: 0, y: 0, width: max(0, bounds.width - 24), height: bounds.height)
         clearButton.frame = NSRect(x: max(0, bounds.width - 16), y: (bounds.height - 16) / 2, width: 16, height: 16)
+    }
+
+    func setCollapsed(_ collapsed: Bool) {
+        guard field.isHidden != collapsed else { return }
+        field.isHidden = collapsed
+        clearButton.isHidden = collapsed
     }
 
     func updateClearVisibility(query: String) {

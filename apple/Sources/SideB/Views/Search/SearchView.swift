@@ -16,6 +16,7 @@ struct SearchView: View {
     @State private var lastPagePreviewQuery: String?
     @State private var previewOwner = UUID()
     @State private var scrollingHeaderHeight: CGFloat = 220
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
     /// Alto de la barra de navegación flotante: forma parte de la cabecera desplazable (FIX-361).
     let topContentInset: CGFloat
     
@@ -53,6 +54,7 @@ struct SearchView: View {
             if trackErrorBlock != nil {
                 nativeTrackTableView(tracks: searchViewModel.selectedFilter == .songs
                     ? searchViewModel.filteredSongs : searchViewModel.committedVideos)
+                    .clearsTrailingOverlap()
             } else if usesProviderViewport {
                 ProviderSearchPageView(page: searchViewModel.providerPage, model: searchViewModel,
                     player: playerViewModel, router: router, core: rustCore,
@@ -67,6 +69,7 @@ struct SearchView: View {
                         } else if let page = searchViewModel.providerPage {
                             ProviderSearchPageView(page: page, model: searchViewModel, player: playerViewModel,
                                 router: router, core: rustCore)
+                                .environment(\.sideBTrailingOverlap, 0)
                         } else if searchViewModel.selectedFilter == .all {
                             allResultsContent
                         } else {
@@ -78,6 +81,7 @@ struct SearchView: View {
                         }
                     }
                     .padding(.bottom, 120)
+                    .padding(.trailing, trailingOverlap)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

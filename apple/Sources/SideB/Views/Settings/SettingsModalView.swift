@@ -206,20 +206,13 @@ struct SettingsModalView: View {
             sidebarView
                 .frame(width: 248)
 
-            Divider().opacity(0.25)
+            Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1)
 
             detailView
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 780, maxWidth: 1240, minHeight: 520, maxHeight: 860)
-        .compatGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .background(Color.black.opacity(0.35))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
-        )
-        .shadow(color: .black.opacity(0.40), radius: 24, x: 0, y: 12)
+        .background(SettingsPresentation.detailSurface)
+        .frame(minWidth: SettingsPresentation.minimumSize.width, minHeight: SettingsPresentation.minimumSize.height)
         .background {
             Button("") {
                 isSearchFocused = true
@@ -227,15 +220,23 @@ struct SettingsModalView: View {
             .keyboardShortcut("f", modifiers: .command)
             .opacity(0)
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
-        .onExitCommand {
-            if isSearchFocused && !searchQuery.isEmpty {
-                searchQuery = ""
-            } else {
-                onClose()
-            }
+        .background {
+            // Esc cierra aunque ningún control tenga el foco: `onExitCommand` sólo llega por la cadena de foco.
+            Button("", action: handleEscape)
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
+        .onExitCommand(perform: handleEscape)
+        .sheet(isPresented: updateService.sheetBinding(inSettings: true)) {
+            UpdateModalSheet()
+        }
+        .onAppear { updateService.isSettingsOpen = true }
         .onDisappear {
+            updateService.isSettingsOpen = false
             highlightClearTask?.cancel()
             highlightClearTask = nil
         }
@@ -243,6 +244,14 @@ struct SettingsModalView: View {
             if selectedCategory == .storage {
                 await refreshStorageUsage()
             }
+        }
+    }
+
+    private func handleEscape() {
+        if isSearchFocused && !searchQuery.isEmpty {
+            searchQuery = ""
+        } else {
+            onClose()
         }
     }
 
@@ -290,18 +299,23 @@ struct SettingsModalView: View {
 
     private var sidebarView: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 10) {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(Color.primary.opacity(0.10)))
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Color.primary.opacity(0.12)))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help(L10n.text("settings.close"))
                 .accessibilityLabel(L10n.text("settings.close"))
-                Spacer()
+                Text(L10n.text("settings.title"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -368,7 +382,7 @@ struct SettingsModalView: View {
             }
         }
         .frame(maxHeight: .infinity)
-        .background(Color.black.opacity(0.12))
+        .background(SettingsPresentation.sidebarSurface)
     }
 
     private var searchField: some View {
@@ -420,7 +434,7 @@ struct SettingsModalView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isSearchFocused ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: 1)
+                .strokeBorder(isSearchFocused ? Color.sidebAccentHighlight.opacity(0.7) : Color.clear, lineWidth: 1)
         )
     }
 
@@ -1462,7 +1476,7 @@ private struct SettingsSidebarItem: View {
                 Image(systemName: category.icon)
                     .symbolRenderingMode(.hierarchical)
                     .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(Color.sidebAccentHighlight) : AnyShapeStyle(.secondary))
                     .frame(width: 20)
 
                 Text(category.title)
@@ -1541,10 +1555,10 @@ private struct SettingsSearchHighlightModifier: ViewModifier {
             content
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.accentColor.opacity(isHighlighted ? 0.16 : 0))
+                        .fill(Color.sidebAccentHighlight.opacity(isHighlighted ? 0.18 : 0))
                         .overlay(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(Color.accentColor.opacity(isHighlighted ? 0.55 : 0), lineWidth: 1)
+                                .strokeBorder(Color.sidebAccentHighlight.opacity(isHighlighted ? 0.6 : 0), lineWidth: 1)
                         )
                         .padding(.horizontal, -6)
                         .padding(.vertical, -4)
@@ -1652,6 +1666,8 @@ struct SettingsSwitch: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.small)
+            // Con el tinte blanco de la ventana encendido y apagado se veían iguales.
+            .tint(.sidebAccent)
     }
 }
 

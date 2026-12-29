@@ -103,7 +103,7 @@ final class NativeQueueTrackCellView: NSTableCellView, NativeTrackCellPresenting
         wantsLayer = true
 
         // 1. Índice / Icono
-        indexLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        indexLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         indexLabel.textColor = .secondaryLabelColor
         indexLabel.alignment = .right
         indexLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -293,11 +293,11 @@ final class NativeQueueTrackCellView: NSTableCellView, NativeTrackCellPresenting
 
         NSLayoutConstraint.activate([
             // Índice
-            indexLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            indexLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: NativeTrackIndexMetrics.leading),
             indexLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            indexLabel.widthAnchor.constraint(equalToConstant: 24),
+            indexLabel.widthAnchor.constraint(equalToConstant: NativeTrackIndexMetrics.width),
 
-            playingIconView.centerXAnchor.constraint(equalTo: indexLabel.centerXAnchor),
+            playingIconView.centerXAnchor.constraint(equalTo: indexLabel.trailingAnchor, constant: -12),
             playingIconView.centerYAnchor.constraint(equalTo: indexLabel.centerYAnchor),
             playW,
             playH,
@@ -558,7 +558,7 @@ final class NativeQueueTrackCellView: NSTableCellView, NativeTrackCellPresenting
             indexLabel.isHidden = false
             playingIconView.isHidden = true
             indexLabel.stringValue = "\(index + 1)"
-            indexLabel.font = .systemFont(ofSize: subtitleFontSize, weight: .regular)
+            indexLabel.font = .monospacedDigitSystemFont(ofSize: subtitleFontSize, weight: .regular)
             titleLabel.textColor = .labelColor
             titleLabel.font = .systemFont(ofSize: titleFontSize, weight: .medium)
         }

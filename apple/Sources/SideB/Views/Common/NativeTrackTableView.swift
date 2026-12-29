@@ -417,7 +417,8 @@ struct NativeTrackTableView: NSViewRepresentable {
 
             // Sincronizar columna para bloqueo total de scroll horizontal
             if let column = tableView.tableColumns.first {
-                let targetWidth = nsView.contentView.bounds.width
+                // Sin los márgenes laterales las filas volvían a estirarse hasta debajo del reproductor (FIX-433).
+                let targetWidth = nsView.contentView.bounds.width - contentInsets.left - contentInsets.right
                 if targetWidth > 0 && abs(column.width - targetWidth) > 1 {
                     column.width = targetWidth
                 }
@@ -699,7 +700,13 @@ struct NativeTrackTableView: NSViewRepresentable {
                 }
                 return rowView
 
-            case .footer, .scrollingHeader, .columnLabels:
+            case .footer:
+                // Los carriles del pie siguen por debajo del reproductor lateral, más allá del ancho de la fila (FIX-433).
+                let rowView = NativeTrackGroupRowView()
+                rowView.clipsToBounds = false
+                return rowView
+
+            case .scrollingHeader, .columnLabels:
                 return NativeTrackGroupRowView()
 
             case .track(let track, let overallIndex, _, _):
@@ -1318,7 +1325,7 @@ final class NativeTrackCellView: NSTableCellView, NativeTrackCellPresenting {
         wantsLayer = true
 
         // 1. Índice / Icono
-        indexLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        indexLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         indexLabel.textColor = .secondaryLabelColor
         indexLabel.alignment = .right
         indexLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -1480,11 +1487,11 @@ final class NativeTrackCellView: NSTableCellView, NativeTrackCellPresenting {
 
         NSLayoutConstraint.activate([
             // Índice
-            indexLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            indexLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: NativeTrackIndexMetrics.leading),
             indexLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            indexLabel.widthAnchor.constraint(equalToConstant: 24),
+            indexLabel.widthAnchor.constraint(equalToConstant: NativeTrackIndexMetrics.width),
 
-            playingIconView.centerXAnchor.constraint(equalTo: indexLabel.centerXAnchor),
+            playingIconView.centerXAnchor.constraint(equalTo: indexLabel.trailingAnchor, constant: -12),
             playingIconView.centerYAnchor.constraint(equalTo: indexLabel.centerYAnchor),
             playingW,
             playingH,
@@ -1660,7 +1667,7 @@ final class NativeTrackCellView: NSTableCellView, NativeTrackCellPresenting {
             indexLabel.isHidden = false
             playingIconView.isHidden = true
             indexLabel.stringValue = "\(index + 1)"
-            indexLabel.font = .systemFont(ofSize: subtitleFontSize, weight: .regular)
+            indexLabel.font = .monospacedDigitSystemFont(ofSize: subtitleFontSize, weight: .regular)
             titleLabel.textColor = .labelColor
             titleLabel.font = .systemFont(ofSize: titleFontSize, weight: .medium)
         }

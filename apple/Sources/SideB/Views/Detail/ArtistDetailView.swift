@@ -14,6 +14,7 @@ struct ArtistDetailView: View {
     @State private var showDescriptionModal = false
     @State private var isHoveringDesc = false
     @State private var hoveredTopSongId: String? = nil
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
 
     var body: some View {
         ZStack {
@@ -29,11 +30,13 @@ struct ArtistDetailView: View {
                         .padding(.horizontal, 32)
                         .padding(.top, 36 + topContentInset)
                     }
+                    .clearsTrailingOverlap()
                 } else if let artist = viewModel.artist {
                     ArtistProfileViewport(
                         artist: ArtistProfileViewport.resolvedArtist(artist),
                         isObscured: playerViewModel.isFullscreenPresented,
                         headerTopInset: topContentInset,
+                        trailingOverlap: trailingOverlap,
                         header: AnyView(ArtistProfileHostedContent {
                             AnyView(VStack(alignment: .leading, spacing: 32) {
                                 headerView(artist: artist)
@@ -43,7 +46,7 @@ struct ArtistDetailView: View {
                                 if !artist.topSongs.isEmpty {
                                     topSongsSection(artist: artist).padding(.horizontal, 32)
                                 }
-                            }.padding(.bottom, 32))
+                            }.padding(.bottom, 32).padding(.trailing, trailingOverlap))
                         }),
                         makeCard: { card in AnyView(artistCardItem(card: card)) },
                         onMore: { section in
@@ -71,6 +74,7 @@ struct ArtistDetailView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 60 + topContentInset)
+                    .clearsTrailingOverlap()
                 }
             }
             .task(id: browseId) {

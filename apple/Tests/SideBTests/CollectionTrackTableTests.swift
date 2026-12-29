@@ -178,3 +178,22 @@ func collectionDetailFixtureTrack(_ id: String = "song") -> SongItemRecord {
     #expect(PlayCountFormatter.display(nil, language: .es) == nil)
     #expect(PlayCountFormatter.display("The Album", language: .es) == nil)
 }
+
+/// FIX-434: `NSTextField` recorta con «…» si el texto más su margen interno no entra en la columna.
+@Test @MainActor func trackNumbersUpToFourDigitsFitEveryIndexColumn() {
+    func needed(_ text: String, _ font: NSFont) -> CGFloat {
+        let label = NSTextField(labelWithString: text)
+        label.font = font
+        return label.intrinsicContentSize.width
+    }
+    for text in ["1", "9", "10", "88", "100", "888", "1000", "8888"] {
+        #expect(needed(text, CollectionTrackMetrics.indexFont) <= CollectionTrackMetrics.indexWidth, "\(text)")
+        for size: CGFloat in [11, 11.5, 12, 12.5] {
+            #expect(needed(text, .monospacedDigitSystemFont(ofSize: size, weight: .regular)) <= NativeTrackIndexMetrics.width, "\(text) a \(size)")
+        }
+    }
+    for width: CGFloat in [500, 900, 1400] {
+        let layout = CollectionTrackColumnLayout.make(width: width, height: CollectionTrackMetrics.rowHeight, showsAlbum: true)
+        #expect(layout.index.minX >= 0 && layout.index.maxX < layout.artwork.minX)
+    }
+}

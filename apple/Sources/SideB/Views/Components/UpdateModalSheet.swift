@@ -314,3 +314,11 @@ public struct UpdateModalSheet: View {
         }
     }
 }
+
+extension UpdateService {
+    /// La presenta la ventana o Configuración, nunca las dos: cada una lee sólo su propio lado.
+    func sheetBinding(inSettings: Bool) -> Binding<Bool> {
+        Binding(get: { self.isSheetPresented && self.isSettingsOpen == inSettings },
+                set: { if self.isSettingsOpen == inSettings { self.isSheetPresented = $0 } })
+    }
+}

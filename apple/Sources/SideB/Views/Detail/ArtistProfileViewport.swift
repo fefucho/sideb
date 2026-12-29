@@ -21,6 +21,8 @@ struct ArtistProfileViewport: NSViewRepresentable {
     var isObscured = false
     /// Margen de la barra flotante que la cabecera ya incluye; si cambia, la cabecera se vuelve a medir (FIX-361).
     var headerTopInset: CGFloat = 0
+    /// Tramo de la página que queda debajo del reproductor lateral: los estantes lo cruzan, lo fijo termina antes (FIX-433).
+    var trailingOverlap: CGFloat = 0
     let header: AnyView
     let makeCard: (BrowseCardRecord) -> AnyView
     let onMore: (ArtistCarouselRecord) -> Void
@@ -112,6 +114,7 @@ struct ArtistProfileViewport: NSViewRepresentable {
         coordinator.table = table
         scroll.onViewportLayout = { [weak coordinator] in coordinator?.updateWidth() }
         table.reloadData()
+        scroll.scrollerInsets.right = trailingOverlap
         scroll.isHidden = isObscured
         return scroll
     }
@@ -121,9 +124,10 @@ struct ArtistProfileViewport: NSViewRepresentable {
         coordinator.parent = self
         scroll.isHidden = isObscured
         scroll.setAccessibilityHidden(isObscured)
+        scroll.scrollerInsets.right = trailingOverlap
         let reset = old.artist.channelId != artist.channelId
         let changed = old.artist != artist || old.localizationRevision != localizationRevision
-            || old.headerTopInset != headerTopInset
+            || old.headerTopInset != headerTopInset || old.trailingOverlap != trailingOverlap
         let newSections = ArtistProfileViewport.resolvedSections(for: artist).filter { !$0.items.isEmpty }
         if reset || coordinator.sections.map({ [$0.title, $0.moreBrowseId ?? "", $0.moreParams ?? ""] }) !=
             newSections.map({ [$0.title, $0.moreBrowseId ?? "", $0.moreParams ?? ""] }) {
@@ -193,6 +197,7 @@ struct ArtistProfileViewport: NSViewRepresentable {
             let index = row - 1
             guard sections.indices.contains(index) else { return }
             configuredShelves += 1
+            shelf.trailingOverlap = parent.trailingOverlap
             shelf.configure(section: sections[index], offset: offsets[index] ?? 0,
                 active: !parent.isObscured, makeCard: parent.makeCard,
                 onMore: { [weak self] in
@@ -259,6 +264,14 @@ private final class ArtistProfileHorizontalScroll: NSScrollView, HorizontalNavig
     private var offsetChanged: ((CGFloat) -> Void)?
     private var pendingOffset: CGFloat?
     private var active = false
+    var trailingOverlap: CGFloat = 0 {
+        didSet {
+            guard oldValue != trailingOverlap else { return }
+            flow.sectionInset.right = 32 + trailingOverlap
+            flow.invalidateLayout()
+            needsLayout = true
+        }
+    }
     private(set) var configuredCards = 0
     override var isFlipped: Bool { true }
     static func cardSize(_ card: BrowseCardRecord) -> NSSize {
@@ -305,8 +318,9 @@ private final class ArtistProfileHorizontalScroll: NSScrollView, HorizontalNavig
     override func layout() {
         super.layout()
         more.sizeToFit()
-        more.frame = NSRect(x: max(32, bounds.width - 32 - more.frame.width), y: 0, width: more.frame.width, height: 24)
-        title.frame = NSRect(x: 32, y: 0, width: max(0, bounds.width - 64 - (more.isHidden ? 0 : more.frame.width + 16)), height: 24)
+        let visibleWidth = bounds.width - trailingOverlap
+        more.frame = NSRect(x: max(32, visibleWidth - 32 - more.frame.width), y: 0, width: more.frame.width, height: 24)
+        title.frame = NSRect(x: 32, y: 0, width: max(0, visibleWidth - 64 - (more.isHidden ? 0 : more.frame.width + 16)), height: 24)
         scroll.frame = NSRect(x: 0, y: 38, width: bounds.width, height: max(0, bounds.height - 70))
         if let offset = pendingOffset {
             collection.layoutSubtreeIfNeeded()

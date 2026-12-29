@@ -32,6 +32,8 @@ struct ProviderSearchViewport: NSViewRepresentable {
     let snapshotRevision: AnyHashable
     var renderRevision: AnyHashable = 0
     var scrollingHeader: AnyView? = nil
+    /// Tramo de la página que queda debajo del reproductor lateral: los carruseles lo cruzan, las filas terminan antes (FIX-433).
+    var trailingOverlap: CGFloat = 0
     let rowContent: (ProviderSearchViewportEntry, CGFloat) -> AnyView
     var onActivate: ((ProviderSearchViewportEntry) -> Void)? = nil
 
@@ -55,6 +57,7 @@ struct ProviderSearchViewport: NSViewRepresentable {
         private var headerView: LibraryCollectionHeaderView?
         private var headerHeight: CGFloat = 0
         private var viewportWidth: CGFloat = 0
+        private var appliedOverlap: CGFloat = 0
         private var rowKeys: [ProviderSearchRowKey] = []
         private var measuredHeights: [ProviderSearchHeightKey: CGFloat] = [:]
         private var rowsHeight: CGFloat = 0
@@ -124,8 +127,8 @@ struct ProviderSearchViewport: NSViewRepresentable {
             self.parent = parent
             guard let table else { return }
             let identityChanged = old.resetIdentity != parent.resetIdentity
-            let expectedWidth = max(1, (scroll?.contentView.bounds.width ?? 0) - 2 * ProviderSearchViewport.sideMargin)
-            let widthChanged = abs(expectedWidth - viewportWidth) > 0.5
+            let expectedWidth = max(1, (scroll?.contentView.bounds.width ?? 0) - 2 * ProviderSearchViewport.sideMargin - parent.trailingOverlap)
+            let widthChanged = abs(expectedWidth - viewportWidth) > 0.5 || appliedOverlap != parent.trailingOverlap
             let entriesChanged = old.entries != parent.entries
             let snapshotChanged = old.snapshotRevision != parent.snapshotRevision
             if identityChanged { measuredHeights.removeAll(keepingCapacity: true) }
@@ -206,6 +209,7 @@ struct ProviderSearchViewport: NSViewRepresentable {
             let measurementRevision = entry.measurementRevision
             let width = viewportWidth
             view.configure(key: key, width: max(1, width), margin: ProviderSearchViewport.sideMargin,
+                           trailingOverlap: parent.trailingOverlap,
                            content: parent.rowContent(entry, width)) { [weak self] measured in
                 Task { @MainActor [weak self] in
                     guard let self, self.parent.resetIdentity == requestIdentity,
@@ -269,7 +273,9 @@ struct ProviderSearchViewport: NSViewRepresentable {
                 headerView = header
                 document.addSubview(header)
             }
-            header.configure(content: content) { [weak self] height in
+            let overlap = parent.trailingOverlap
+            let hosted = AnyView(content.environment(\.sideBTrailingOverlap, overlap).padding(.trailing, overlap))
+            header.configure(content: hosted) { [weak self] height in
                 guard let self, abs(self.headerHeight - height) > 0.5 else { return }
                 self.headerHeight = ceil(height)
                 self.updateGeometry()
@@ -294,9 +300,11 @@ struct ProviderSearchViewport: NSViewRepresentable {
             updatingGeometry = true
             defer { updatingGeometry = false }
             // `width` es el ancho útil del contenido (sin los márgenes); tabla y cabecera ocupan todo el ancho.
-            let width = max(1, fullWidth - 2 * ProviderSearchViewport.sideMargin)
-            let widthChanged = abs(width - viewportWidth) > 0.5
+            let width = max(1, fullWidth - 2 * ProviderSearchViewport.sideMargin - parent.trailingOverlap)
+            let widthChanged = abs(width - viewportWidth) > 0.5 || appliedOverlap != parent.trailingOverlap
             if widthChanged {
+                appliedOverlap = parent.trailingOverlap
+                scroll.scrollerInsets.right = parent.trailingOverlap
                 viewportWidth = width
                 measuredHeights = measuredHeights.filter { $0.key.width == Int(width.rounded()) }
                 recomputeRowsHeight(width: width)
@@ -386,7 +394,7 @@ private struct ProviderSearchMeasurementIdentity: Hashable {
     required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
     override func layout() { super.layout(); host.frame = bounds }
 
-    func configure(key: ProviderSearchRowKey, width: CGFloat, margin: CGFloat = 0, content: AnyView,
+    func configure(key: ProviderSearchRowKey, width: CGFloat, margin: CGFloat = 0, trailingOverlap: CGFloat = 0, content: AnyView,
                    onMeasured: @escaping (CGFloat) -> Void) {
         self.key = key
         var transaction = Transaction(); transaction.disablesAnimations = true
@@ -395,6 +403,8 @@ private struct ProviderSearchMeasurementIdentity: Hashable {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: width, alignment: .topLeading)
                 .padding(.horizontal, margin)
+                .padding(.trailing, trailingOverlap)
+                .environment(\.sideBTrailingOverlap, trailingOverlap)
                 .background(GeometryReader { geometry in
                     Color.clear.preference(key: ProviderSearchRowHeightPreference.self, value: geometry.size.height)
                 })

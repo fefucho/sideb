@@ -145,6 +145,13 @@ private final class SidebarStyleCore: SideBCore, @unchecked Sendable {
             XCTAssertEqual(scroll.bounds.height, originalScrollHeight, accuracy: 1)
             XCTAssertGreaterThan(scroll.documentView?.bounds.height ?? 0, scroll.contentView.bounds.height)
             try fixture.capture("sidebar-\(style.rawValue)")
+            let origin = scroll.contentView.bounds.origin
+            scroll.contentView.scroll(to: NSPoint(x: origin.x, y: origin.y + 30))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            await fixture.settle()
+            try fixture.capture("sidebar-\(style.rawValue)-scrolled")
+            scroll.contentView.scroll(to: origin)
+            scroll.reflectScrolledClipView(scroll.contentView)
             scroll.contentView.scroll(to: NSPoint(x: 0, y: 120))
             scroll.reflectScrolledClipView(scroll.contentView)
             await fixture.settle()

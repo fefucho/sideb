@@ -10,7 +10,13 @@ struct PlaybackPageReserve: ViewModifier {
 
     func body(content: Content) -> some View {
         let width = PlaybackSidebarLayout.effectiveWidth(stored: model.pageWidth ?? storedWidth, windowWidth: windowWidth, leftReserve: 0)
-        content.padding(.trailing, PlaybackSidebarLayout.contentReserve(windowWidth: windowWidth, leftReserve: 0,
-                                                                         presented: presented, panelWidth: width))
+        let reserve = PlaybackSidebarLayout.contentReserve(windowWidth: windowWidth, leftReserve: 0,
+                                                           presented: presented, panelWidth: width)
+        // La página entra por debajo del panel en vez de cortarse antes de él: los carriles se ven pasar por detrás de
+        // sus esquinas redondeadas y no queda una franja vacía entre ambos (FIX-433).
+        let overlap = PlaybackSidebarLayout.contentOverlap(reserve: reserve)
+        content
+            .environment(\.sideBTrailingOverlap, overlap)
+            .padding(.trailing, reserve - overlap)
     }
 }

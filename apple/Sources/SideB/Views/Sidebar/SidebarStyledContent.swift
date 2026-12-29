@@ -13,9 +13,13 @@ extension SidebarView {
 
             ScrollView(.vertical, showsIndicators: false) {
                 styledLibrary
-                    .padding(.top, 8)
+                    .padding(.top, SidebarListTopFade.height)
                     .padding(.bottom, 10)
             }
+            // La lista se desvanece al llegar a las pestañas en vez de cortarse contra ellas; en reposo el margen
+            // superior deja la primera fila fuera del desvanecimiento.
+            .mask(SidebarListTopFade())
+            .padding(.top, 6)
             .accessibilityIdentifier("sidebar-collection-scroll")
         }
         .padding(.horizontal, 12)
@@ -344,5 +348,17 @@ private struct SidebarHoverSurface<Content: View>: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(selected ? Color.white.opacity(0.10) : Color.clear, lineWidth: 0.5))
             .onHover { hovering = $0 }
+    }
+}
+
+/// Máscara del borde superior de la lista: opaca salvo los primeros puntos.
+struct SidebarListTopFade: View {
+    static let height: CGFloat = 12
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.height)
+            Rectangle().fill(.black)
+        }
     }
 }

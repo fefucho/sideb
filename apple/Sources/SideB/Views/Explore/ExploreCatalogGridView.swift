@@ -26,6 +26,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
     /// Fila horizontal: margen de la página que el viewport anula para llegar a los bordes (FIX-362); se repone
     /// dentro del contenido, así la primera tarjeta queda alineada con la página en reposo.
     var edgeInset: CGFloat = 0
+    /// Tramo del carril que queda debajo del reproductor lateral: se suma al final del recorrido (FIX-433).
+    var trailingOverlap: CGFloat = 0
     var header: AnyView? = nil
     var headerIdentity: ExploreCatalogHeaderIdentity? = nil
     var isObscured = false
@@ -174,6 +176,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
         weak var headerView: ExploreCatalogHeaderView?
         private weak var hoveredItem: HomeCollectionItem?
         private var lastWidth: CGFloat = -1
+        private var lastTrailingOverlap: CGFloat = 0
         private var headerHeight: CGFloat = 280
         private var hoverUpdateScheduled = false
         private(set) var configuredItems = 0
@@ -202,6 +205,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
         func collectionView(_ collectionView: NSCollectionView, willDisplay item: NSCollectionViewItem,
                             forRepresentedObjectAt indexPath: IndexPath) {
             guard let item = item as? HomeCollectionItem else { return }
+            item.view.isHidden = false
             configure(item, at: indexPath)
             item.content.setFeedVisible(!isSuspended && !parent.isObscured)
         }
@@ -213,6 +217,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
             // Cancel this consumer and animations immediately, including prepared offscreen cells.
             item.content.setFeedVisible(false)
             item.content.prepareForReuse()
+            // AppKit deja montada la vista de una celda reciclada: al achicarse la cuadrícula quedaba encimada (FIX-437).
+            item.view.isHidden = true
         }
 
         private func card(at indexPath: IndexPath) -> BrowseCardRecord? {
@@ -301,8 +307,9 @@ struct ExploreCatalogGridView: NSViewRepresentable {
             guard !isSuspended else { return }
             guard let scroll, let collection, let layout else { return }
             let width = max(1, scroll.contentView.bounds.width)
-            guard abs(lastWidth - width) > 0.5 else { return }
+            guard abs(lastWidth - width) > 0.5 || lastTrailingOverlap != parent.trailingOverlap else { return }
             lastWidth = width
+            lastTrailingOverlap = parent.trailingOverlap
             if parent.axis == .vertical {
                 let available = max(1, width - 56)
                 let columns = max(1, Int((available + 20) / 180))
@@ -314,7 +321,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
                 collection.frame.size.width = width
             } else {
                 let side = 3 + parent.edgeInset
-                layout.sectionInset = NSEdgeInsets(top: 3, left: side, bottom: 3, right: side)
+                layout.sectionInset = NSEdgeInsets(top: 3, left: side, bottom: 3, right: side + parent.trailingOverlap)
                 layout.itemSize = NSSize(width: 164, height: 164 + HomeItemView.largeCardTextHeight)
                 collection.frame.size.height = 164 + HomeItemView.largeCardTextHeight + 6
             }

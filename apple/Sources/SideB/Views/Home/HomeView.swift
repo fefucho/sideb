@@ -20,6 +20,7 @@ struct HomeView: View {
     @State private var greetingHour = HomeGreeting.localHour()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.sideBPageIsActive) private var pageIsActive
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
 
     private var isObscured: Bool { !pageIsActive || playerViewModel.isFullscreenPresented }
     private var greetingClockIsActive: Bool { !isObscured && scenePhase == .active }
@@ -67,10 +68,12 @@ struct HomeView: View {
                         if let error = homeViewModel.errorMessage {
                             errorView(error)
                                 .frame(minHeight: 240)
+                                .padding(.trailing, trailingOverlap)
                         } else {
                             ProgressView(L10n.text("home.loading_recommendations"))
                                 .frame(maxWidth: .infinity, minHeight: 240)
                                 .accessibilityLabel(L10n.text("home.loading"))
+                                .padding(.trailing, trailingOverlap)
                         }
                     }
                 }
@@ -82,6 +85,7 @@ struct HomeView: View {
                     hostedContentIdentity: hostedContentIdentity,
                     featuredHeight: hasFeatured ? featuredHeight : nil,
                     topContentInset: topContentInset,
+                    trailingOverlap: trailingOverlap,
                     sections: homeViewModel.featured.remainingSections,
                     isObscured: isObscured,
                     revision: homeViewModel.contentRevision,
@@ -101,7 +105,7 @@ struct HomeView: View {
                 )
                 // Apply the resumed viewport before the enclosing page fades back in.
                 .animation(nil, value: isObscured)
-                .overlay(alignment: .top) { statusBanner }
+                .overlay(alignment: .top) { statusBanner.padding(.trailing, trailingOverlap) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -133,14 +137,14 @@ struct HomeView: View {
                 ? playerViewModel.loadingRecommendedAlbumID : playerViewModel.loadingRecommendedPlaylistID,
             coreIdentity: playerViewModel.rustCore.map(ObjectIdentifier.init),
             homeIdentity: ObjectIdentifier(homeViewModel),
-            playbackSidebarPresented: playerViewModel.isPlaybackSidebarPresented)
+            trailingOverlap: trailingOverlap)
     }
 
     private var featuredHeight: (CGFloat) -> CGFloat {
         let introHeight = scrollHeaderHeight
         let songCount = homeViewModel.featured.songs.count
         let collectionCount = homeViewModel.featured.collections.count
-        let trailingInset: CGFloat = playerViewModel.isPlaybackSidebarPresented ? 0 : HomeFeaturedLayout.horizontalInset
+        let trailingInset = HomeFeaturedLayout.trailingInset(overlap: trailingOverlap)
         return { width in
             introHeight + HomeFeaturedLayout.height(width: width, hasSongs: songCount > 0,
                 hasAlbums: collectionCount > 0, songCount: songCount, albumCount: collectionCount,
@@ -157,7 +161,8 @@ struct HomeView: View {
         let core = playerViewModel.rustCore
         let playbackContext = playerViewModel.queueManager.context
         let isPlaying = playerViewModel.isPlaying
-        let trailingInset: CGFloat = playerViewModel.isPlaybackSidebarPresented ? 0 : HomeFeaturedLayout.horizontalInset
+        let trailingInset = HomeFeaturedLayout.trailingInset(overlap: trailingOverlap)
+        let overlap = trailingOverlap
         let intro = AnyView(scrollHeader)
         let introHeight = scrollHeaderHeight
         return { width, actions in
@@ -165,7 +170,7 @@ struct HomeView: View {
                 intro
                 HomeFeaturedView(
                     songs: featured.songs, collections: featured.collections, collectionKind: featured.collectionKind, width: width,
-                    trailingInset: trailingInset,
+                    trailingInset: trailingInset, trailingOverlap: overlap,
                     resetKey: key, metadataSessionKey: String(sessionRevision), loadingCollectionID: loading, core: core,
                     onSong: { playerViewModel.activateMediaRadio(SongItemRecord(fromHomeItem: $0)) },
                     onCollection: { item in
@@ -208,6 +213,7 @@ struct HomeView: View {
         }
         .frame(height: 52)
         .padding(.horizontal, 28)
+        .padding(.trailing, trailingOverlap)
         .padding(.top, 24)
         .padding(.bottom, 12)
     }
@@ -243,6 +249,7 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 28)
+            .padding(.trailing, trailingOverlap)
         }
         .frame(height: SideBControlMetrics.categoryHeight + 8)
         .windowGestureRegion(.horizontalContent, active: !isObscured)

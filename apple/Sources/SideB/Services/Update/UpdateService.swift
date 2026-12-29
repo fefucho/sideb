@@ -43,6 +43,9 @@ public final class UpdateService: NSObject, @unchecked Sendable {
 
     public var state: UpdateState = .idle
     public var isSheetPresented: Bool = false
+    /// Configuración es una hoja y una ventana presenta de a una: mientras está abierta, el diálogo de actualizaciones
+    /// se cuelga de ella en vez de quedar en cola hasta que se cierre (FIX-435).
+    var isSettingsOpen = false
     private(set) var failureMessage: AppMessage?
 
     public var currentVersion: String {

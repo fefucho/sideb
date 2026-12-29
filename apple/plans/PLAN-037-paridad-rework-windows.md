@@ -22,6 +22,17 @@
 - [x] L. Explorar sin las dos tarjetas que repiten pestañas (FIX-383).
 - [x] M. Título que no entra: se mueve una sola vez por canción (FIX-399).
 
+## Correcciones después de probar `build-0246`
+
+El usuario abrió la primera build en Mac y mandó seis capturas. Todas las correcciones tienen pruebas y se vieron en `build-0247`; lo que falta mirar está en los límites de cada FIX.
+
+- [x] N. Categorías de Biblioteca alineadas con la página ([FIX-431](../../FIXES.md#fix-431)).
+- [x] O. Botones de lista y álbum al lado de la carátula ([FIX-432](../../FIXES.md#fix-432)). Completa F, que sólo había llevado los datos.
+- [x] P. El contenido pasa por detrás del reproductor lateral ([FIX-433](../../FIXES.md#fix-433)).
+- [x] Q. Números de canción sin «…» ([FIX-434](../../FIXES.md#fix-434)).
+- [x] R. Configuración sólida sobre toda la ventana ([FIX-435](../../FIXES.md#fix-435)).
+- [x] S. La lista lateral se desvanece contra sus pestañas ([FIX-436](../../FIXES.md#fix-436)).
+
 ## No entra
 
 - **Ya estaba en Mac:** ancho ajustable del panel lateral, próximas canciones, agregar a la cola al final de la fila en Relacionado, fin de un Jam (devuelve la cola propia), menús nativos, buscador de Configuración con las filas que coinciden.
@@ -34,3 +45,7 @@
 - Escritas y aprobadas en el CI de macOS: `ProviderTextTests`, `SearchRelevanceTests`, `CollectionDetailTests`, y casos en `QuickSearchPresentationTests`, `SettingsModalTests`, `LyricSeekPlaybackTests`, `LyricsScrollCoordinatorTests` y `PlayerBarTitleMotionTests`.
 - **CI de macOS:** `build_xcframework.sh` y `swift test --package-path apple --no-parallel` aprobados en [macOS CI 52282349425](https://github.com/fefucho/sideb/actions/runs/52282349425).
 - **Pendiente en Mac:** build numerada y revisión visual y de audio. Nada de esto se da por hecho.
+- **`build-0246` (`eacab98`, 2026-12-28):** compiló y abrió; el usuario encontró los puntos N a S.
+- **`build-0247`:** N a S revisados en pantalla. Aparecieron dos detalles, corregidos para `build-0248`: la cabecera de Biblioteca corrida durante la primera carga (FIX-431) y las filas de un álbum entrando debajo del panel (FIX-433).
+- **`build-0248`:** cabecera de Biblioteca comprobada. Apareció un error anterior, tarjetas viejas encimadas al abrir el panel, corregido para `build-0249` ([FIX-437](../../FIXES.md#fix-437)).
+- **`build-0249`:** `compiled`, fuentes estables, firma verificada, 382 pruebas XCTest y 822 de Swift Testing sin fallos. Falta ver en pantalla FIX-437 y el margen de las filas de un álbum.

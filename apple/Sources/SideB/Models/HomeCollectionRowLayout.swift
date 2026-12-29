@@ -33,7 +33,7 @@ struct HomeCollectionRowLayout: Equatable {
     var gap: CGFloat { Self.gap }
     var stride: CGFloat { cardWidth + Self.gap }
 
-    /// Los márgenes se restan del ancho; el derecho es 0 con el reproductor lateral abierto.
+    /// Los márgenes se restan del ancho; con el reproductor lateral abierto el derecho incluye el tramo que tapa el panel.
     init(width: CGFloat, leadingInset: CGFloat = 28, trailingInset: CGFloat = 28) {
         let useful = max(0, width - leadingInset - max(0, trailingInset))
         let cardWidth = Self.fixedCardWidth

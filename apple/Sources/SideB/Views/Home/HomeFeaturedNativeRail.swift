@@ -12,6 +12,8 @@ struct HomeFeaturedNativeRail: NSViewRepresentable {
     /// Márgenes dentro del contenido desplazable (el carril llega a sangre).
     var leadingInset: CGFloat = 0
     var trailingInset: CGFloat = 0
+    /// Tramo del carril que queda debajo del reproductor lateral (ya sumado en `trailingInset`): corre la flecha derecha.
+    var trailingOverlap: CGFloat = 0
     /// Acabado del panel de las tarjetas de colección.
     var albumCardStyle: HomeAlbumCardStyle = .tinted
     var session: String
@@ -228,7 +230,7 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
     private func layoutArrows(centerY: CGFloat? = nil) {
         let y = (centerY ?? bounds.height / 2) - 16
         previous.frame = NSRect(x: 4, y: y, width: 32, height: 32)
-        next.frame = NSRect(x: max(0, bounds.width - 36), y: y, width: 32, height: 32)
+        next.frame = NSRect(x: max(0, bounds.width - (model?.trailingOverlap ?? 0) - 36), y: y, width: 32, height: 32)
     }
 
     private var cardStride: CGFloat { flow.itemSize.width + HomeCollectionRowLayout.gap }
@@ -340,9 +342,12 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
     func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
         suspended.remove(ObjectIdentifier(item))
         (item as? HomeCollectionItem)?.content.prepareForReuse()
+        // AppKit deja montada la vista de una celda reciclada (FIX-437).
+        item.view.isHidden = true
     }
     func collectionView(_ collectionView: NSCollectionView, willDisplay item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
         guard let cell = item as? HomeCollectionItem else { return }
+        cell.view.isHidden = false
         suspended.remove(ObjectIdentifier(cell))
         if pageIsActive { configure(cell, index: indexPath.item) }
         else { cell.content.prepareForReuse(); suspended.insert(ObjectIdentifier(cell)) }
@@ -483,6 +488,7 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         (flow.itemSize, flow.sectionInset, flow.collectionViewContentSize.width)
     }
     var scrollFrameForTesting: NSRect { scroll.frame }
+    var nextArrowFrameForTesting: NSRect { next.frame }
     /// Simula el fin de un gesto de desplazamiento.
     func beginLiveScrollForTesting() {
         NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)

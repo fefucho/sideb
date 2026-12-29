@@ -17,6 +17,7 @@ struct LibraryView: View {
     @State private var needsRefresh = false
     @State private var songsHeaderHeight: CGFloat = 220
     @Environment(\.sideBPageIsActive) private var pageIsActive
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
     private let columns = [GridItem(.adaptive(minimum: 160, maximum: 220), spacing: 18)]
 
     var body: some View {
@@ -34,13 +35,14 @@ struct LibraryView: View {
                         .frame(maxWidth: .infinity).frame(minHeight: 280).padding(.bottom, 130)
                     }
                 }
+                .clearsTrailingOverlap()
             } else {
                 switch libraryViewModel.selectedPageTab {
                 case .all: overviewContent
-                case .songs: songsContent
-                case .playlists: cardsContent(libraryViewModel.playlists, icon: "music.note.list", title: L10n.text("library.empty.playlists"))
-                case .albums: cardsContent(libraryViewModel.providerAlbums, icon: "opticaldisc", title: L10n.text("library.empty.albums"))
-                case .artists: cardsContent(libraryViewModel.artists, icon: "person.crop.circle", title: L10n.text("library.empty.artists"))
+                case .songs: songsContent.clearsTrailingOverlap()
+                case .playlists: cardsContent(libraryViewModel.playlists, icon: "music.note.list", title: L10n.text("library.empty.playlists")).clearsTrailingOverlap()
+                case .albums: cardsContent(libraryViewModel.providerAlbums, icon: "opticaldisc", title: L10n.text("library.empty.albums")).clearsTrailingOverlap()
+                case .artists: cardsContent(libraryViewModel.artists, icon: "person.crop.circle", title: L10n.text("library.empty.artists")).clearsTrailingOverlap()
                 }
             }
         }
@@ -435,7 +437,6 @@ private extension LibraryView {
                 // Sin acciones a la derecha (sin sesión) las pestañas también llegan al borde derecho (FIX-362).
                 .padding(.trailing, accountViewModel.isLoggedIn ? 0 : 38.4)
             }
-            .leadingBleed(38.4)
             .padding(.trailing, accountViewModel.isLoggedIn ? 0 : -38.4)
             .scrollIndicators(.hidden)
             .windowGestureRegion(.horizontalContent, active: pageIsActive && !playerViewModel.isFullscreenPresented)
@@ -610,7 +611,9 @@ private extension LibraryView {
                     }
                 }.padding(.horizontal, 38.4).padding(.top, 20).padding(.bottom, 130)
             }
+            .padding(.trailing, trailingOverlap)
         }
+        .contentMargins(.trailing, trailingOverlap, for: .scrollIndicators)
         .scrollPosition($collectionPosition)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in libraryViewModel.collectionScrollOffsets["Todo"] = offset }
         .onAppear { collectionPosition.scrollTo(y: libraryViewModel.collectionScrollOffsets["Todo"] ?? 0) }

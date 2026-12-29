@@ -11,6 +11,7 @@ struct AlbumDetailView: View {
     @State private var viewModel = AlbumDetailViewModel()
     @State private var showDescriptionModal = false
     @State private var headerHeight: CGFloat = 360
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
 
     var body: some View {
         ZStack {
@@ -26,6 +27,7 @@ struct AlbumDetailView: View {
                         .padding(.horizontal, 32)
                         .padding(.top, 36 + topContentInset)
                     }
+                    .clearsTrailingOverlap()
                 } else if let album = viewModel.album {
                     NativeTrackTableView(
                         tracks: viewModel.displayedTracks,
@@ -44,9 +46,9 @@ struct AlbumDetailView: View {
                         },
                         onLikeTrack: { playerViewModel.toggleTrackLike($0) },
                         onDislikeTrack: { playerViewModel.dislikeTrack($0) },
-                        contentInsets: album.sections.isEmpty
-                            ? NSEdgeInsets(top: 0, left: 0, bottom: 120, right: 0)
-                            : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
+                        // Las filas terminan antes del reproductor lateral; los carriles del pie lo cruzan por debajo.
+                        contentInsets: NSEdgeInsets(top: 0, left: 0, bottom: album.sections.isEmpty ? 120 : 0,
+                                                    right: trailingOverlap),
                         scrollingHeader: AnyView(headerView(album: album)),
                         scrollingHeaderHeight: headerHeight,
                         scrollingBackground: { visible in
@@ -62,6 +64,7 @@ struct AlbumDetailView: View {
                                 }
                                 if !album.sections.isEmpty { albumSectionsFooter(album) }
                             }
+                            .environment(\.sideBTrailingOverlap, trailingOverlap)
                         ),
                         footerHeight: (viewModel.displayedTracks.isEmpty ? 72 : 0) +
                             (album.sections.isEmpty ? 0 : CGFloat(album.sections.count) * 276 + 120)
@@ -77,6 +80,7 @@ struct AlbumDetailView: View {
                             }
                         }
                     )
+                    .clearsTrailingOverlap()
                 }
             }
             .task(id: browseId + ":" + playerViewModel.mediaSessionIdentity.uuidString) {
@@ -127,6 +131,7 @@ struct AlbumDetailView: View {
                         }
                         .padding(.horizontal, 32)
                     }
+                    .horizontalBleed(0)
                     .windowGestureRegion(.horizontalContent, active: !playerViewModel.isFullscreenPresented)
                 }
             }

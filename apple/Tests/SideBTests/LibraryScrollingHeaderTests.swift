@@ -87,6 +87,15 @@ private final class LibraryScrollingCore: SideBCore, @unchecked Sendable {
         }
         return owners
     }
+    /// Primer punto dibujado desde la izquierda a esa altura.
+    func leadingEdge(at y: CGFloat) throws -> CGFloat {
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        let row = min(bitmap.pixelsHigh - 1, max(0, Int((host.isFlipped ? y : host.bounds.height - y) * scale)))
+        let column = try XCTUnwrap((0..<bitmap.pixelsWide).first { (bitmap.colorAt(x: $0, y: row)?.alphaComponent ?? 0) > 0.2 })
+        return CGFloat(column) / scale
+    }
     func capture(_ name: String) throws {
         guard let directory = ProcessInfo.processInfo.environment["SIDEB_LAYOUT_REVIEW_DIR"] else { return }
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
@@ -117,6 +126,12 @@ private final class LibraryScrollingCore: SideBCore, @unchecked Sendable {
                 XCTAssertEqual(table.numberOfRows, 181) // One header and 180 virtual rows.
                 XCTAssertLessThan(fixture.descendants(table).compactMap { $0 as? NativeTrackCellView }.count, 30)
             }
+            // FIX-431: las categorías arrancan en el mismo margen que la búsqueda, no pegadas a la barra lateral.
+            let field = try XCTUnwrap(fixture.descendants().compactMap { $0 as? NSTextField }.first { $0.isEditable })
+            let chipsEdge = try fixture.leadingEdge(at: marker.convert(marker.bounds, to: fixture.host).midY)
+            let searchEdge = try fixture.leadingEdge(at: field.convert(field.bounds, to: fixture.host).midY)
+            XCTAssertGreaterThan(chipsEdge, 24, "\(tab), list=\(list)")
+            XCTAssertEqual(chipsEdge, searchEdge, accuracy: 1.5, "\(tab), list=\(list)")
             try fixture.capture("library-\(tab.rawValue)-\(list)-top")
             let before = marker.convert(marker.bounds, to: fixture.host)
             let originalOffset = scroll.contentView.bounds.minY
@@ -130,6 +145,47 @@ private final class LibraryScrollingCore: SideBCore, @unchecked Sendable {
             try fixture.capture("library-\(tab.rawValue)-\(list)-scrolled")
             XCTAssertFalse(fixture.window.isVisible)
         }
+    }
+
+    /// Al abrir el reproductor lateral el ancho baja en pasos animados: ninguna tarjeta puede quedar en su lugar anterior.
+    func testNarrowingTheGridLeavesNoCardsAtTheirPreviousPosition() async throws {
+        for list in [false, true] {
+            let fixture = await LibraryScrollingFixture(tab: .artists, list: list, width: 1248)
+            defer { fixture.close() }
+            let collection = try XCTUnwrap(fixture.descendants().compactMap { $0 as? HomeNativeCollectionView }.first)
+            for path in [stride(from: CGFloat(1240), through: 822, by: -38), stride(from: CGFloat(830), through: 1248, by: 38)] {
+                for width in path {
+                    fixture.host.setFrameSize(NSSize(width: width, height: 760))
+                    fixture.host.layoutSubtreeIfNeeded()
+                    fixture.window.displayIfNeeded()
+                    try await Task.sleep(for: .milliseconds(16))
+                }
+                await fixture.settle()
+                let layout = try XCTUnwrap(collection.collectionViewLayout)
+                let expected = layout.layoutAttributesForElements(in: collection.bounds).map(\.frame)
+                let visible = collection.visibleRect
+                for cell in collection.subviews.compactMap({ $0 as? LibraryCollectionCell }) where !cell.isHidden && cell.frame.intersects(visible) {
+                    XCTAssertTrue(expected.contains { abs($0.minX - cell.frame.minX) < 1 && abs($0.minY - cell.frame.minY) < 1 && abs($0.width - cell.frame.width) < 1 },
+                                  "list=\(list): tarjeta fuera de lugar \(cell.frame)")
+                }
+            }
+        }
+    }
+
+    /// FIX-431: si la página se volvía a evaluar antes de que llegara la medida, la cabecera quedaba en su alto inicial,
+    /// centrada y corrida hacia arriba, hasta que terminaba de cargar.
+    func testHeaderHeightArrivesWhenThePageIsReconfiguredBeforeItIsMeasured() async throws {
+        let header = LibraryCollectionHeaderView(frame: NSRect(x: 0, y: 0, width: 600, height: 220))
+        let window = NSWindow(contentRect: header.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = header
+        defer { window.contentView = nil; window.close() }
+        var measured: CGFloat = 0
+        for _ in 0..<3 {
+            header.configure(content: AnyView(Color.clear.frame(height: 548))) { measured = $0 }
+            header.layoutSubtreeIfNeeded()
+        }
+        for _ in 0..<10 { header.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(measured, 548, accuracy: 0.5)
     }
 
     func testCatalogSearchFieldStaysAttachedAndFocusedThroughEmptyFilterAndGridListChange() async throws {

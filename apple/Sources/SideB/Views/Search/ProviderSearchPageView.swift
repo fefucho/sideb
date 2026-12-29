@@ -124,6 +124,7 @@ struct ProviderSearchPageView: View {
     var router: NavigationRouter
     let core: SideBCore
     var scrollingHeader: AnyView? = nil
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
     @State private var expandedRelatedSections: Set<String> = []
     @State private var snapshot = ProviderSearchPageSnapshot()
 
@@ -143,6 +144,7 @@ struct ProviderSearchPageView: View {
             snapshotRevision: AnyHashable(snapshot.revision),
             renderRevision: AnyHashable([player.currentTrack?.videoId ?? "", String(player.isPlaying), String(describing: player.queueManager.context)]),
             scrollingHeader: scrollingHeader,
+            trailingOverlap: trailingOverlap,
             rowContent: { entry, width in AnyView(content(entry, width: width)) },
             onActivate: { entry in
                 switch snapshot.content[entry.id] {

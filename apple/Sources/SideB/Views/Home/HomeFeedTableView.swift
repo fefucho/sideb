@@ -23,7 +23,8 @@ struct HomeFeedHostedContentIdentity: Equatable {
     let loadingCollectionID: String?
     let coreIdentity: ObjectIdentifier?
     let homeIdentity: ObjectIdentifier?
-    var playbackSidebarPresented: Bool = false
+    /// Tramo tapado por el reproductor lateral: cambia los márgenes del contenido hospedado.
+    var trailingOverlap: CGFloat = 0
 }
 
 /// Controls already mounted in SwiftUI dispatch through the current native
@@ -77,6 +78,8 @@ struct HomeFeedTableView: NSViewRepresentable {
     let featuredHeight: ((CGFloat) -> CGFloat)?
     var hasFeatured: Bool { (featuredContent != nil || featuredNavigationContent != nil) && featuredHeight != nil }
     let topContentInset: CGFloat
+    /// Tramo del feed que queda debajo del reproductor lateral: los estantes lo cruzan, lo fijo termina antes (FIX-433).
+    let trailingOverlap: CGFloat
     let sections: [HomeSectionPresentation]
     let isObscured: Bool
     let revision: UInt64
@@ -103,6 +106,7 @@ struct HomeFeedTableView: NSViewRepresentable {
         hostedContentIdentity: HomeFeedHostedContentIdentity? = nil,
         featuredHeight: ((CGFloat) -> CGFloat)? = nil,
         topContentInset: CGFloat = 0,
+        trailingOverlap: CGFloat = 0,
         sections: [HomeSectionPresentation],
         isObscured: Bool,
         revision: UInt64,
@@ -127,6 +131,7 @@ struct HomeFeedTableView: NSViewRepresentable {
         self.hostedContentIdentity = hostedContentIdentity
         self.featuredHeight = featuredHeight
         self.topContentInset = topContentInset
+        self.trailingOverlap = trailingOverlap
         self.sections = sections
         self.isObscured = isObscured
         self.revision = revision
@@ -190,6 +195,7 @@ struct HomeFeedTableView: NSViewRepresentable {
         table.delegate = coordinator
         table.dataSource = coordinator
         table.setAccessibilityLabel(L10n.text("home.accessibility.recommendations"))
+        scroll.scrollerInsets.right = trailingOverlap
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("HomeShelfColumn"))
         column.minWidth = 260
         column.resizingMask = .autoresizingMask
@@ -277,9 +283,13 @@ struct HomeFeedTableView: NSViewRepresentable {
         if headerContent != nil, old.headerHeight != headerHeight {
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: 0))
         }
+        if old.trailingOverlap != trailingOverlap {
+            scroll.scrollerInsets.right = trailingOverlap
+            coordinator.applyTrailingOverlap()
+        }
         let contextChanged = coordinator.lastQueueContext != queueContext
         coordinator.lastQueueContext = queueContext
-        let compact = scroll.contentView.bounds.width < 760
+        let compact = scroll.contentView.bounds.width - trailingOverlap < 760
         if old.hasPaginationFooter != hasPaginationFooter || old.selectedChip != selectedChip ||
             coordinator.wasCompact != compact || (old.headerContent == nil) != (headerContent == nil) || old.hasFeatured != hasFeatured {
             coordinator.wasCompact = compact
@@ -468,7 +478,8 @@ struct HomeFeedTableView: NSViewRepresentable {
             if parent.sections[index].style == .compactSong {
                 return headerHeight + 230 + bottomSpacing
             }
-            let availableWidth = tableView.enclosingScrollView?.contentView.bounds.width ?? tableView.bounds.width
+            let availableWidth = (tableView.enclosingScrollView?.contentView.bounds.width ?? tableView.bounds.width)
+                - parent.trailingOverlap
             let artworkWidth: CGFloat = availableWidth < 760 ? 120 : 140
             return headerHeight + artworkWidth + HomeItemView.largeCardTextHeight + bottomSpacing
         }
@@ -493,6 +504,7 @@ struct HomeFeedTableView: NSViewRepresentable {
             if row == rows.loadMoreRow {
                 let view = (tableView.makeView(withIdentifier: HomeLoadMoreRowView.identifier, owner: nil) as? HomeLoadMoreRowView)
                     ?? HomeLoadMoreRowView()
+                view.trailingOverlap = parent.trailingOverlap
                 view.configure(loading: parent.isLoadingMore, hasMore: parent.hasMore,
                                message: parent.loadMoreMessage) { [weak self] in self?.requestLoadMore() }
                 return view
@@ -502,6 +514,7 @@ struct HomeFeedTableView: NSViewRepresentable {
             let section = parent.sections[index]
             let view = (tableView.makeView(withIdentifier: HomeShelfRowView.identifier, owner: nil) as? HomeShelfRowView)
                 ?? HomeShelfRowView()
+            view.trailingOverlap = parent.trailingOverlap
             view.configure(
                 section: section,
                 horizontalOffset: horizontalOffsets[section.id] ?? 0,
@@ -528,6 +541,16 @@ struct HomeFeedTableView: NSViewRepresentable {
                         isPlaying: parent.isPlaying,
                         queueContext: parent.queueContext
                     )
+            }
+        }
+
+        /// Al abrir o cerrar el reproductor lateral sólo cambian los márgenes: los estantes montados conservan sus celdas.
+        func applyTrailingOverlap() {
+            table?.enumerateAvailableRowViews { rowView, _ in
+                for view in rowView.subviews {
+                    (view as? HomeShelfRowView)?.trailingOverlap = self.parent.trailingOverlap
+                    (view as? HomeLoadMoreRowView)?.trailingOverlap = self.parent.trailingOverlap
+                }
             }
         }
 
@@ -567,7 +590,7 @@ struct HomeFeedTableView: NSViewRepresentable {
         private func updateRowHeightsIfCompactModeChanged() {
             guard let table,
                   let width = table.enclosingScrollView?.contentView.bounds.width else { return }
-            let compact = width < 760
+            let compact = width - parent.trailingOverlap < 760
             guard compact != wasCompact else { return }
             wasCompact = compact
             let rowCount = numberOfRows(in: table)
@@ -753,6 +776,14 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
     private var onConfigure: ((HomeCollectionItem, HomeItemPresentation) -> Void)?
     private weak var hoveredItem: HomeCollectionItem?
     private var feedVisible = true
+    var trailingOverlap: CGFloat = 0 {
+        didSet {
+            guard oldValue != trailingOverlap else { return }
+            flow.sectionInset.right = 28 + trailingOverlap
+            flow.invalidateLayout()
+            needsLayout = true
+        }
+    }
     override var isFlipped: Bool { true }
 
     override init(frame frameRect: NSRect) {
@@ -792,13 +823,14 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
 
     override func layout() {
         super.layout()
-        header.frame = NSRect(x: 28, y: 0, width: max(0, bounds.width - 56), height: 38)
+        let visibleWidth = bounds.width - trailingOverlap
+        header.frame = NSRect(x: 28, y: 0, width: max(0, visibleWidth - 56), height: 38)
         let shelfHeight: CGFloat = section?.style == .compactSong ? 230 :
-            (bounds.width < 760 ? 120 : 140) + HomeItemView.largeCardTextHeight
+            (visibleWidth < 760 ? 120 : 140) + HomeItemView.largeCardTextHeight
         scroll.frame = NSRect(x: 0, y: 38, width: bounds.width, height: shelfHeight)
         let itemSize = section?.style == .compactSong
-            ? NSSize(width: bounds.width < 760 ? 286 : 330, height: 56)
-            : NSSize(width: bounds.width < 760 ? 120 : 140, height: shelfHeight)
+            ? NSSize(width: visibleWidth < 760 ? 286 : 330, height: 56)
+            : NSSize(width: visibleWidth < 760 ? 120 : 140, height: shelfHeight)
         if flow.itemSize != itemSize {
             flow.itemSize = itemSize
             flow.invalidateLayout()
@@ -952,6 +984,7 @@ private final class HomeLoadMoreRowView: NSView {
     private let button = NSButton(title: L10n.text("home.load_more"), target: nil, action: nil)
     private let messageLabel = NSTextField(labelWithString: "")
     private var action: (() -> Void)?
+    var trailingOverlap: CGFloat = 0 { didSet { if oldValue != trailingOverlap { needsLayout = true } } }
     override var isFlipped: Bool { true }
 
     override init(frame frameRect: NSRect) {
@@ -971,9 +1004,10 @@ private final class HomeLoadMoreRowView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) no se usa") }
     override func layout() {
         super.layout()
-        button.frame = NSRect(x: max(0, (bounds.width - 220) / 2), y: messageLabel.isHidden ? 14 : 30, width: 220, height: 32)
+        let visibleWidth = bounds.width - trailingOverlap
+        button.frame = NSRect(x: max(0, (visibleWidth - 220) / 2), y: messageLabel.isHidden ? 14 : 30, width: 220, height: 32)
         messageLabel.frame = NSRect(x: 16, y: button.isHidden ? 24 : 6,
-                                    width: max(0, bounds.width - 32), height: 20)
+                                    width: max(0, visibleWidth - 32), height: 20)
     }
     func configure(loading: Bool, hasMore: Bool, message: String?, action: @escaping () -> Void) {
         self.action = action

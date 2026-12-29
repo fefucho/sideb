@@ -4,9 +4,121 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-431** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-438** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-437"></a>
+
+### [FIX-437] [Apple] - Cuadrículas: sin tarjetas viejas encimadas al abrir el reproductor lateral
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: cuadrículas de Biblioteca y Explorar y carriles destacados de Inicio.
+- Tipo / estado: corrección de un error anterior, encontrado al revisar `build-0248` en pantalla. Implementado y con pruebas; **falta verlo en la app abierta** (`build-0249`).
+- Problema y causa: al abrir el reproductor lateral sobre una cuadrícula quedaban tarjetas vacías encima de las nuevas, por ejemplo «Lil Uzi Vert» sobre «YSY A». El ancho baja en pasos animados y en cada uno cambian las columnas. AppKit recicla las celdas que salen de la vista, pero deja su vista montada y visible donde estaba. Pasa igual con el código anterior a esta rama de cambios.
+- Solución y motivo: la celda se oculta al reciclarse y se muestra al volver a usarse, en los mismos dos avisos donde ya se vaciaba y se cargaba.
+- Archivos: `apple/Sources/SideB/Views/Library/LibraryCollectionViewport.swift`, `apple/Sources/SideB/Views/Explore/ExploreCatalogGridView.swift`, `apple/Sources/SideB/Views/Home/HomeFeaturedNativeRail.swift`.
+- Pruebas: `testNarrowingTheGridLeavesNoCardsAtTheirPreviousPosition` en `LibraryScrollingHeaderTests` y `ExploreCatalogGridTests`: achican la cuadrícula en pasos y buscan tarjetas sin dueño. Las dos fallaban antes del arreglo.
+- Límites: en los carriles de Inicio el error no se había visto; el cambio es preventivo.
+- Antecedentes: [FIX-433](#fix-433).
+- Paridad: No aplica; es propio de AppKit.
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0249`.
+
+<a id="fix-436"></a>
+
+### [FIX-436] [Apple] - Barra lateral: la lista se desvanece al llegar a las pestañas
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: lista de la colección en la barra lateral izquierda.
+- Tipo / estado: corrección, pedido por el usuario con capturas de `build-0246`. Implementado, con pruebas y **visto en la app abierta** (`build-0247`).
+- Problema y causa: al desplazar la lista, las filas se cortaban en seco contra «Listas / Álbumes». El scroll empezaba justo debajo de las pestañas, sin aire ni transición. Se vio en una captura que el usuario mandó sin comentario.
+- Solución y motivo: 6 pt de separación y una máscara de 12 pt que desvanece el borde superior. El margen interno de la lista mide lo mismo, así que en reposo la primera fila se ve entera. Vale para lista y portadas.
+- Archivos: `apple/Sources/SideB/Views/Sidebar/SidebarStyledContent.swift`.
+- Pruebas: `SidebarStyleTests` aprobadas; capturas en reposo y desplazadas revisadas.
+- Límites: El desvanecimiento al desplazar se vio en imágenes de las pruebas; en la app abierta sólo se vio la lista en reposo.
+- Antecedentes: [FIX-354](#fix-354).
+- Paridad: No aplica; Windows tiene su propia lista lateral.
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
+
+<a id="fix-435"></a>
+
+### [FIX-435] [Apple] - Configuración: hoja sólida por encima de toda la ventana
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: Configuración y diálogo de actualizaciones.
+- Tipo / estado: corrección, pedido por el usuario con capturas de `build-0246`. Implementado, con pruebas y **visto en la app abierta** (`build-0247`).
+- Problema y causa: el panel vivía dentro de la columna de páginas. La barra superior, la barra lateral y el botón nativo quedaban por encima, el velo oscurecía sólo esa columna y el vidrio dejaba leer lo de atrás. Los globos de ayuda de AppKit («Woman») aparecían encima, porque AppKit no sabe que una vista de SwiftUI tapa a otra. Con el tinte blanco, un interruptor encendido y uno apagado se parecían.
+- Solución y motivo: se presenta como hoja nativa (`.sheet`). Queda sobre todo lo demás y AppKit deja de entregarle hover, cursores y globos a la ventana de atrás. Un velo oscurece la ventana entera. Fondos opacos, título junto al botón de cerrar, íconos en gris con el elegido en el color de la app e interruptores con ese color. Mide según la ventana, de 780×520 a 1120×820. Cierra con Esc, la X o un clic afuera; la barra de título sigue siendo del sistema. Como una ventana presenta una hoja por vez, el diálogo de actualizaciones se cuelga de Configuración mientras está abierta, e Iniciar sesión espera a que se cierre.
+- Archivos: `apple/Sources/SideB/Views/Settings/{SettingsPresentation,SettingsModalView,LyricsSourcesSettings}.swift`, `apple/Sources/SideB/SideBApp.swift`, `apple/Sources/SideB/Services/Update/UpdateService.swift`, `apple/Sources/SideB/Views/Components/UpdateModalSheet.swift`.
+- Pruebas: `SettingsPresentationTests` nuevo: medida, fondo opaco píxel por píxel, qué clics cierran y un solo dueño del diálogo de actualizaciones. La prueba de fondo encontró que la línea divisoria quedaba transparente y se corrigió.
+- Límites: Vistos en la app: panel, velo sobre toda la ventana y diálogo de actualizaciones encima. El clic afuera, Esc e Iniciar sesión desde Configuración no se probaron a mano; los dos primeros tienen pruebas de su lógica.
+- Antecedentes: [FIX-373](#fix-373), [FIX-406](#fix-406), [FIX-415](#fix-415), [FIX-429](#fix-429).
+- Paridad: [PAR-078](PARIDAD.md).
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
+
+<a id="fix-434"></a>
+
+### [FIX-434] [Apple] - Números de canción sin «…»
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: número de fila en listas, álbumes, Me gusta, cola y Jam.
+- Tipo / estado: corrección, pedido por el usuario con capturas de `build-0246`. Implementado, con pruebas y **visto en la app abierta** (`build-0247`).
+- Problema y causa: algunas filas mostraban «…» en vez del número. No era una carga fallida: la columna medía 20 pt y `NSTextField` recorta en cuanto el texto más su margen interno no entra. Según las cifras, unas filas entraban y otras no.
+- Solución y motivo: la columna deja lugar para cuatro cifras de ancho fijo y crece hacia la izquierda, dentro del margen de la fila. La carátula no se mueve.
+- Archivos: `apple/Sources/SideB/Views/Common/{NativeCollectionTrackCellView,NativeTrackTableView,NativeQueueTrackCellView,JamQueueRows}.swift`.
+- Pruebas: `trackNumbersUpToFourDigitsFitEveryIndexColumn` nuevo, de 1 a 8888 en cada tamaño de letra usado.
+- Límites: Cinco cifras no entran; una lista de YouTube Music no llega a 10.000 canciones. En la app se vieron números de una y dos cifras.
+- Antecedentes: [FIX-413](#fix-413).
+- Paridad: No aplica; en Windows la columna ya es fija (FIX-413).
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
+
+<a id="fix-433"></a>
+
+### [FIX-433] [Apple] - Reproductor lateral: el contenido pasa por detrás y se puede desplazar hasta el final
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: páginas junto al panel Ahora suena.
+- Tipo / estado: corrección, pedido por el usuario con capturas de `build-0246`. Implementado, con pruebas y **visto en la app abierta** (`build-0247`).
+- Problema y causa: la página terminaba 6 pt antes del panel y sus carriles se cortaban ahí. Entre las esquinas redondeadas quedaba una franja oscura, y la última tarjeta no llegaba a verse entera.
+- Solución y motivo: la página sigue 24 pt por debajo del panel, lo justo para cubrir el margen y el radio de sus esquinas; más allá el panel es opaco. Un valor de entorno (`sideBTrailingOverlap`) dice cuánto está tapado. Los carriles horizontales lo cruzan y suman ese tramo al final del recorrido, así la última tarjeta termina a la vista. Títulos, filas, flechas, barras de scroll y páginas sin carriles terminan antes del panel. La tabla de canciones descuenta sus márgenes laterales al actualizarse; antes volvía a estirarse al ancho completo y las filas de un álbum entraban debajo del panel. Con el panel cerrado no cambia nada.
+- Archivos: `apple/Sources/SideB/UI/ContentEdgeFrame.swift`, `apple/Sources/SideB/Models/{PlaybackPresentation,HomeCollectionRowLayout}.swift`, `apple/Sources/SideB/Views/PlaybackSidebar/PlaybackPageReserve.swift`, `apple/Sources/SideB/Views/Components/RetainedMainPages.swift`, `apple/Sources/SideB/Views/Home/{HomeView,HomeFeedTableView,HomeFeaturedView,HomeFeaturedNativeRail}.swift`, `apple/Sources/SideB/Views/Explore/{ExploreView,ExploreCatalogGridView}.swift`, `apple/Sources/SideB/Views/Search/{SearchView,ProviderSearchPageView,ProviderSearchViewport}.swift`, `apple/Sources/SideB/Views/Detail/{ArtistDetailView,ArtistProfileViewport,AlbumDetailView}.swift`, `apple/Sources/SideB/Views/Library/LibraryView.swift`, `apple/Sources/SideB/Views/Common/NativeTrackTableView.swift`, `apple/Sources/SideB/SideBApp.swift`.
+- Pruebas: `PlaybackOverlapTests` nuevo: ancho real de la página, recorrido de un carril, flecha de destacados, estante de artista, filas de búsqueda y tabla de álbum con el carril del pie dibujado debajo del panel.
+- Límites: Vistas en la app con el panel abierto: Inicio, Explorar, Biblioteca (Artistas), lista, álbum y artista. Sin ver: Buscar, y el margen de las filas y el carril al pie de un álbum, corregidos después de `build-0247`.
+- Antecedentes: [FIX-354](#fix-354), [FIX-361](#fix-361), [FIX-362](#fix-362), [FIX-397](#fix-397).
+- Paridad: No aplica; en Windows el panel no tapa la página (FIX-397).
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
+
+<a id="fix-432"></a>
+
+### [FIX-432] [Apple] - Lista y álbum: botones al lado de la carátula
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: cabecera de lista y álbum.
+- Tipo / estado: corrección, pedido por el usuario con capturas de `build-0246`. Implementado, con pruebas y **visto en la app abierta** (`build-0247`).
+- Problema y causa: Reproducir y Aleatorio bajaban a una fila propia, debajo de la carátula. FIX-428 llevó a Mac los datos de la cabecera, pero la disposición de FIX-386 había quedado anotada como propia de Windows.
+- Solución y motivo: los botones cierran la columna de texto, al pie de la carátula, con cualquier ancho y con el panel lateral abierto. Carátula y título se achican de a poco. Si falta lugar cede primero la búsqueda, que queda como lupa, después el rótulo de Aleatorio y por último el de Reproducir. Guardar es sólo un ícono. Los anchos salen de medir los rótulos reales, así que no dependen del idioma.
+- Archivos: `apple/Sources/SideB/Views/Detail/{CollectionDetailHeaderView,CollectionSearchField}.swift`.
+- Pruebas: `CollectionDetailHeaderTests` rehecho con cuatro anchos, orden en que ceden los controles y búsqueda plegada; capturas revisadas de 480 a 1100 pt.
+- Límites: Vista en la app con y sin panel lateral en una ventana de 1512 pt; los anchos menores, en imágenes de las pruebas.
+- Antecedentes: [FIX-386](#fix-386), [FIX-428](#fix-428).
+- Paridad: [PAR-078](PARIDAD.md).
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
+
+<a id="fix-431"></a>
+
+### [FIX-431] [Apple] - Biblioteca: categorías alineadas con la página y cabecera en su lugar mientras carga
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: fila de categorías de Biblioteca.
+- Tipo / estado: corrección, pedido por el usuario con capturas de `build-0246`. Implementado, con pruebas y **visto en la app abierta** (`build-0247`).
+- Problema y causa: «Todo, Canciones, Listas…» arrancaba pegada a la barra lateral. La fila restaba el margen de la página dos veces: la página ya no lo ponía y la fila seguía descontándolo. Al revisar `build-0247` apareció otro corrimiento, que ya venía de antes: en la primera carga, título y categorías subían unos 165 pt. La medida de la cabecera se descartaba si la página se volvía a evaluar antes de recibirla, y SwiftUI no la repite.
+- Solución y motivo: se quita ese descuento y la función que sólo se usaba ahí. Las categorías arrancan en el mismo margen que la búsqueda. La última medida de la cabecera se guarda y se aplica siempre, también al volver a una página suspendida.
+- Archivos: `apple/Sources/SideB/Views/Library/{LibraryView,LibraryCollectionViewport}.swift`, `apple/Sources/SideB/UI/ContentEdgeFrame.swift`.
+- Pruebas: `LibraryScrollingHeaderTests` compara el borde dibujado de las categorías con el de la búsqueda en las ocho combinaciones de pestaña y vista, y un caso nuevo que fallaba antes del arreglo comprueba que la medida llega.
+- Límites: La cabecera durante la primera carga se vio corregida en `build-0248`.
+- Antecedentes: [FIX-362](#fix-362).
+- Paridad: No aplica; en Windows la fila ya respeta el margen.
+- Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
 
 <a id="fix-430"></a>
 
@@ -671,7 +783,7 @@ Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-431** (FI
 - Pruebas: `collection-header-dom`, `detail-redesign`, `detail-projection`, `collection-credit`; capturas en S, M, L y XL, y con panel derecho en S y M.
 - Límites: Visto en el banco con datos de prueba, no en la app instalada. El buscador es una cápsula porque plegado tiene que ser un círculo de 40 px; no es un trabajo sobre PLA-12.
 - Antecedentes: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), puntos y entradas: PLA-01, PLA-02, PLA-03, PLA-05, PLA-07, PLA-09, PLA-13, PLA-15, PLA-16, GEN-02, GEN-05, GEN-06, GEN-07, GEN-16.
-- Paridad: No aplica; es la cabecera propia de Windows.
+- Paridad: portado a Mac en [FIX-432](#fix-432).
 
 <a id="fix-385"></a>
 

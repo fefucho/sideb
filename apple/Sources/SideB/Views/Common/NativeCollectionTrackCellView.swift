@@ -6,6 +6,17 @@ enum CollectionTrackMetrics {
     static let artworkSize: CGFloat = 44
     static let playButtonSize: CGFloat = 32
     static let actionButtonSize: CGFloat = 28
+    /// Ancho que necesita la etiqueta del número de fila para cuatro cifras. `NSTextField` recorta con «…» en cuanto el
+    /// texto más su margen interno no entra, así que la columna se mide con cifras de ancho fijo y no por la primera fila.
+    static let indexWidth: CGFloat = 40
+    static let indexFont = NSFont.monospacedDigitSystemFont(ofSize: 13.5, weight: .regular)
+}
+
+/// Columna del número en las filas compactas (me gusta, listas, cola y Jam). Termina en x = 40, donde siempre empezó el
+/// hueco de la carátula, y deja lugar para cuatro cifras.
+enum NativeTrackIndexMetrics {
+    static let leading: CGFloat = 2
+    static let width: CGFloat = 38
 }
 
 /// A single geometry contract for detail rows and playlist column labels.
@@ -27,7 +38,10 @@ struct CollectionTrackColumnLayout: Equatable {
                           width: actionSize, height: actionSize)
         let like = CGRect(x: menu.minX - 8 - actionSize, y: menu.minY, width: actionSize, height: actionSize)
         let duration = CGRect(x: like.minX - 16 - 72, y: (height - 20) / 2, width: 72, height: 20)
-        let index = CGRect(x: inset, y: (height - 20) / 2, width: 20, height: 20)
+        // El número se alinea a la derecha contra la carátula y crece hacia la izquierda dentro del margen de la fila.
+        let indexTrailing = inset + 20
+        let index = CGRect(x: indexTrailing - CollectionTrackMetrics.indexWidth, y: (height - 20) / 2,
+                           width: CollectionTrackMetrics.indexWidth, height: 20)
         let artworkSize = CollectionTrackMetrics.artworkSize
         let artwork = CGRect(x: index.maxX + 12, y: (height - artworkSize) / 2,
                              width: artworkSize, height: artworkSize)
@@ -139,6 +153,7 @@ final class NativeCollectionTrackCellView: NSTableCellView, NativeTrackCellPrese
         plays.font = .monospacedDigitSystemFont(ofSize: 13.5, weight: .regular)
         plays.textColor = .secondaryLabelColor
         indexLabel.alignment = .right
+        indexLabel.font = CollectionTrackMetrics.indexFont
         artwork.wantsLayer = true
         artwork.layer?.cornerRadius = AppTheme.artworkThumbnailRadius
         artwork.layer?.masksToBounds = true
@@ -194,7 +209,7 @@ final class NativeCollectionTrackCellView: NSTableCellView, NativeTrackCellPrese
         super.layout()
         let g = CollectionTrackColumnLayout.make(width: bounds.width, height: bounds.height, showsAlbum: showsAlbum)
         indexLabel.frame = g.index
-        playingIcon.frame = CGRect(x: g.index.midX - 8, y: g.index.midY - 8, width: 16, height: 16)
+        playingIcon.frame = CGRect(x: g.index.maxX - 18, y: g.index.midY - 8, width: 16, height: 16)
         artwork.frame = g.artwork; title.frame = g.song; ratedMetadata.frame = g.artist; album.frame = g.album
         duration.frame = g.duration; plays.frame = g.plays; likeButton.frame = g.like; menuButton.frame = g.menu
         let playSize = CollectionTrackMetrics.playButtonSize

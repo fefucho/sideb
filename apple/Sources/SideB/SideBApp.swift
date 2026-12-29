@@ -128,7 +128,7 @@ struct SideBApp: App {
                         }
                     }
                 }
-                .sheet(isPresented: Bindable(UpdateService.shared).isSheetPresented) {
+                .sheet(isPresented: UpdateService.shared.sheetBinding(inSettings: false)) {
                     UpdateModalSheet()
                 }
             }
@@ -185,6 +185,9 @@ struct WindowRootView: View {
     @State private var navigationSearchCommands = QuickSearchCommandChannel()
     @State private var navigationSearchSelectionLabel: String?
     @State private var isHomeSettingsPresented: Bool = false
+    @State private var settingsGeometry = SettingsWindowGeometry()
+    /// Iniciar sesión desde Configuración espera a que su hoja termine de cerrarse.
+    @State private var opensLoginAfterSettings = false
     @State private var homeToolbarBottom: CGFloat = 0
     @State private var searchViewModel = SearchViewModel()
     @State private var exploreViewModel = ExploreViewModel()
@@ -371,6 +374,10 @@ struct WindowRootView: View {
         }
     }
 
+    private var homeSettingsBinding: Binding<Bool> {
+        Binding(get: { isHomeSettingsPresented && canPresentHomeSettings }, set: { setHomeSettingsPresented($0) })
+    }
+
     private func openHomeSettingsFromMenu() {
         playerViewModel.dismissFullscreen()
         isNavigationSearchExpanded = false
@@ -541,6 +548,7 @@ struct WindowRootView: View {
                                     router: router,
                                     topContentInset: navigationContentTopInset
                                 )
+                                .clearsTrailingOverlap()
                                 .id(id)
                             case .album(let id):
                                 AlbumDetailView(
@@ -570,6 +578,7 @@ struct WindowRootView: View {
                                     router: router,
                                     topContentInset: navigationContentTopInset
                                 )
+                                .clearsTrailingOverlap()
                                 .id("\(id)|\(params ?? "")")
                             case .history:
                                 HistoryView(
@@ -579,6 +588,7 @@ struct WindowRootView: View {
                                     router: router,
                                     topContentInset: navigationContentTopInset
                                 )
+                                .clearsTrailingOverlap()
                             case .search(let query):
                                 SearchView(
                                     initialQuery: query ?? "",
@@ -610,36 +620,6 @@ struct WindowRootView: View {
             .modifier(PlaybackPageReserve(model: panelResize, storedWidth: storedPlaybackPanelWidth,
                 windowWidth: playbackAvailableWindowWidth, presented: playerViewModel.isPlaybackSidebarPresented))
             .zIndex(0)
-
-            // Centered macOS Settings popup modal with backdrop scrim
-            if isHomeSettingsPresented && canPresentHomeSettings {
-                ZStack {
-                    Color.black.opacity(0.40)
-                        .ignoresSafeArea()
-                        .onTapGesture {
-                            setHomeSettingsPresented(false)
-                        }
-
-                    SettingsModalView(
-                        homeViewModel: homeViewModel,
-                        accountViewModel: accountViewModel,
-                        playerViewModel: playerViewModel,
-                        cookieStorage: cookieStorage,
-                        rustCore: rustCore,
-                        onLoginRequested: {
-                            setHomeSettingsPresented(false)
-                            showLoginSheet = true
-                        },
-                        onClose: { setHomeSettingsPresented(false) }
-                    )
-                    .padding(24)
-                }
-                .transition(reduceMotion ? .opacity : .asymmetric(
-                    insertion: .opacity.combined(with: .scale(scale: 0.96)),
-                    removal: .opacity.combined(with: .scale(scale: 0.96))
-                ))
-                .zIndex(20)
-            }
 
             FullscreenBackdrop(thumbnail: playerViewModel.currentTrack?.thumbnail,
                                trackID: playerViewModel.currentTrack?.videoId)
@@ -694,6 +674,14 @@ struct WindowRootView: View {
         .overlay(alignment: .top) {
             windowNavigationToolbar
         }
+        // Configuración se abre como hoja nativa: queda por encima de la sidebar, la barra superior y el reproductor, y
+        // AppKit deja de entregarles hover, cursores y globos de ayuda. El velo oscurece la ventana entera (FIX-435).
+        .overlay {
+            if isHomeSettingsPresented && canPresentHomeSettings {
+                SettingsBackdrop().transition(.opacity)
+            }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { settingsGeometry.window = $0 }
         // Once, at the window root: covers the bar, the lateral panel and fullscreen alike.
         .jamToasts()
         .jamInviteBanner(player: playerViewModel)
@@ -814,6 +802,29 @@ struct WindowRootView: View {
         .compatScrollEdgesHidden()
         .toolbarBackground(.hidden, for: .windowToolbar)
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(isPresented: homeSettingsBinding, onDismiss: {
+            guard opensLoginAfterSettings else { return }
+            opensLoginAfterSettings = false
+            showLoginSheet = true
+        }) {
+            SettingsModalView(
+                homeViewModel: homeViewModel,
+                accountViewModel: accountViewModel,
+                playerViewModel: playerViewModel,
+                cookieStorage: cookieStorage,
+                rustCore: rustCore,
+                onLoginRequested: {
+                    opensLoginAfterSettings = true
+                    setHomeSettingsPresented(false)
+                },
+                onClose: { setHomeSettingsPresented(false) }
+            )
+            .modifier(SettingsPanelFrame(geometry: settingsGeometry))
+            .background(SettingsOutsideClick { setHomeSettingsPresented(false) })
+            .presentationBackground(SettingsPresentation.detailSurface)
+            .preferredColorScheme(.dark)
+            .tint(.white)
+        }
         .sheet(isPresented: $isCreatePlaylistPresented, onDismiss: { pendingPlaylistSong = nil }) { [pendingPlaylistSong] in
             PlaylistCreatorSheet(core: rustCore, player: playerViewModel, song: pendingPlaylistSong) { id in
                 router.navigate(to: .playlist(browseId: id))

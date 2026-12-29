@@ -77,7 +77,7 @@ struct LyricsSourcesSettings: View {
                         .padding(.vertical, 1)
                         .background(
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(entry.kind == .words ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.09))
+                                .fill(entry.kind == .words ? Color.sidebAccentHighlight.opacity(0.45) : Color.primary.opacity(0.09))
                         )
                 }
                 Text(entry.about)

@@ -175,4 +175,9 @@ struct PlaybackSidebarLayout {
         let reserve = reserve(forWidth: panelWidth)
         return presented && windowWidth - leftReserve - reserve >= minimumContentWidth ? reserve : 0
     }
+
+    /// Tramo de la página que sigue por debajo del panel: el margen (6 pt) más el radio de sus esquinas (16 pt), con
+    /// 2 pt de sobra. Más allá el panel es opaco: extenderla entera se vería igual y dejaría tarjetas vivas debajo.
+    static let pageOverlap: CGFloat = 24
+    static func contentOverlap(reserve: CGFloat) -> CGFloat { reserve > 0 ? min(reserve, pageOverlap) : 0 }
 }

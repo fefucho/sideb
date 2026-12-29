@@ -103,6 +103,29 @@ import XCTest
         XCTAssertEqual(scroll.contentView.bounds.minY, 900, accuracy: 1)
     }
 
+    /// Al abrir el reproductor lateral el ancho baja en pasos animados: ninguna tarjeta puede quedar en su lugar anterior (FIX-437).
+    func testNarrowingTheGridLeavesNoCardsAtTheirPreviousPosition() async throws {
+        let view = grid(cards(101))
+        let coordinator = view.makeCoordinator()
+        let scroll = view.makeScrollView(coordinator: coordinator)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1248, height: 760), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = scroll
+        defer { ExploreCatalogGridView.dismantleNSView(scroll, coordinator: coordinator); window.contentView = nil; window.close() }
+        layout(scroll, coordinator, size: NSSize(width: 1248, height: 760))
+        let collection = try XCTUnwrap(scroll.documentView as? NSCollectionView)
+        for width in stride(from: CGFloat(1240), through: 822, by: -38) {
+            scroll.setFrameSize(NSSize(width: width, height: 760))
+            scroll.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(16))
+        }
+        for _ in 0..<6 { scroll.layoutSubtreeIfNeeded(); window.displayIfNeeded(); try await Task.sleep(for: .milliseconds(16)) }
+        let owned = collection.visibleItems().map(\.view)
+        XCTAssertFalse(owned.isEmpty)
+        let cells = collection.subviews.filter { $0 is HomeItemView && !$0.isHidden && $0.frame.intersects(collection.visibleRect) }
+        XCTAssertFalse(cells.isEmpty)
+        for cell in cells { XCTAssertTrue(owned.contains { $0 === cell }, "Tarjeta reciclada a la vista en \(cell.frame)") }
+    }
+
     func testResizePreservesFlatItemIdentityAndSessionResetReturnsToTop() throws {
         let view = grid(cards(101))
         let coordinator = view.makeCoordinator()

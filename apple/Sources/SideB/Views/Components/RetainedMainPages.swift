@@ -100,6 +100,7 @@ private struct RetainedPageContent<Content: View>: NSViewRepresentable {
     @Environment(\.sideBPageIsActive) private var pageIsActive
     @Environment(\.sideBPageRetainsInactiveVisuals) private var retainInactiveVisuals
     @Environment(\.sideBGesturePreviewVisible) private var gesturePreviewVisible
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
@@ -115,6 +116,7 @@ private struct RetainedPageContent<Content: View>: NSViewRepresentable {
             .environment(\.sideBPageIsActive, pageIsActive)
             .environment(\.sideBPageRetainsInactiveVisuals, retainInactiveVisuals)
             .environment(\.sideBGesturePreviewVisible, gesturePreviewVisible)
+            .environment(\.sideBTrailingOverlap, trailingOverlap)
             .environment(\.scenePhase, scenePhase)
             .environment(\.colorScheme, colorScheme)
             .environment(\.locale, locale)

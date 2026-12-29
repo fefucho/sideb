@@ -12,6 +12,7 @@ struct ExploreView: View {
     /// Alto de la barra de navegación flotante: va dentro del scroll para que el contenido pase por detrás (FIX-361).
     var topContentInset: CGFloat = 0
     @Environment(\.sideBPageIsActive) private var pageIsActive
+    @Environment(\.sideBTrailingOverlap) private var trailingOverlap
     @State private var refreshRevision = 0
     @State private var previousRequest: RequestIdentity?
 
@@ -31,6 +32,8 @@ struct ExploreView: View {
                     headerIdentity: .init(route: route, session: sessionRevision, loading: model.isLoading,
                                           error: model.errorMessage, empty: model.cards.isEmpty,
                                           topInset: topContentInset))
+                    // La rejilla no tiene carriles: termina antes del reproductor lateral.
+                    .clearsTrailingOverlap()
             } else {
                 scrollContent
             }
@@ -72,6 +75,7 @@ struct ExploreView: View {
                 // El ancla cubre el margen superior: volver arriba deja la cabecera debajo de la barra, no detrás.
                 .id("explore-top")
             }
+            .contentMargins(.trailing, trailingOverlap, for: .scrollIndicators)
             .onChange(of: route) { _, _ in scroll.scrollTo("explore-top", anchor: .top) }
         }
     }
@@ -218,7 +222,8 @@ struct ExploreView: View {
             musicHeader(title: title, preview: preview)
             musicStatus
             if !model.cards.isEmpty {
-                nativeCatalog(cards: Array(model.cards.prefix(12)), axis: .horizontal, edgeInset: 28)
+                nativeCatalog(cards: Array(model.cards.prefix(12)), axis: .horizontal, edgeInset: 28,
+                              trailingOverlap: trailingOverlap)
                     .frame(height: 164 + HomeItemView.largeCardTextHeight + 6)
                     .horizontalBleed(28)
             }
@@ -252,10 +257,10 @@ struct ExploreView: View {
     }
 
     private func nativeCatalog(cards: [BrowseCardRecord], axis: ExploreCatalogGridView.Axis = .vertical,
-                               edgeInset: CGFloat = 0,
+                               edgeInset: CGFloat = 0, trailingOverlap: CGFloat = 0,
                                header: AnyView? = nil, headerIdentity: ExploreCatalogHeaderIdentity? = nil) -> some View {
         ExploreCatalogGridView(cards: cards, route: route, sessionRevision: sessionRevision, axis: axis,
-            edgeInset: edgeInset, header: header, headerIdentity: headerIdentity, isObscured: isObscured || !pageIsActive,
+            edgeInset: edgeInset, trailingOverlap: trailingOverlap, header: header, headerIdentity: headerIdentity, isObscured: isObscured || !pageIsActive,
             queueContext: playerViewModel.queueManager.context, isPlaying: playerViewModel.isPlaying,
             loadingAlbumID: playerViewModel.loadingRecommendedAlbumID,
             loadingPlaylistID: playerViewModel.loadingRecommendedPlaylistID,
@@ -329,6 +334,7 @@ struct ExplorePageContent<Content: View>: View {
     var body: some View {
         content
             .padding(.horizontal, 28)
+            .trailingOverlapPadding()
             .padding(.top, 24 + topInset)
             .padding(.bottom, bottomPadding)
             .frame(maxWidth: .infinity, alignment: .topLeading)

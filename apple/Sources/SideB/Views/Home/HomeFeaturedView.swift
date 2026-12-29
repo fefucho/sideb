@@ -4,6 +4,12 @@ import SideBCore
 
 struct HomeFeaturedLayout {
     static let horizontalInset: CGFloat = 28
+    /// Aire entre el final del recorrido y el reproductor lateral: con sus 6 pt de margen quedan 16 pt a la vista.
+    static let sidebarTrailingGap: CGFloat = 10
+    /// Margen derecho dentro del contenido; con el reproductor lateral suma el tramo que el panel tapa (FIX-433).
+    static func trailingInset(overlap: CGFloat) -> CGFloat {
+        overlap > 0 ? overlap + sidebarTrailingGap : horizontalInset
+    }
     static let sectionGap: CGFloat = 30
     static let headerHeight: CGFloat = 38
     static let contentGap: CGFloat = 8
@@ -56,6 +62,7 @@ struct HomeFeaturedView: View {
     let collectionKind: HomeFeaturedCollectionKind
     let width: CGFloat
     var trailingInset: CGFloat = HomeFeaturedLayout.horizontalInset
+    var trailingOverlap: CGFloat = 0
     let resetKey: String
     var metadataSessionKey: String? = nil
     let loadingCollectionID: String?
@@ -95,7 +102,7 @@ struct HomeFeaturedView: View {
                         .padding(.trailing, max(0, trailingInset))
                     HomeFeaturedNativeRail(records: Array(songs.prefix(27)), usesMosaic: true,
                         leadingInset: HomeFeaturedLayout.horizontalInset, trailingInset: max(0, trailingInset),
-                        session: resetKey, playback: playbackContext, playing: isPlaying, onOpen: onSong, onPlay: onSong,
+                        trailingOverlap: trailingOverlap, session: resetKey, playback: playbackContext, playing: isPlaying, onOpen: onSong, onPlay: onSong,
                         onArtist: onArtist, menu: menuProvider)
                         .frame(width: width, height: layout.songGridHeight)
                 }
@@ -157,7 +164,7 @@ struct HomeFeaturedView: View {
             .padding(.leading, HomeFeaturedLayout.horizontalInset)
             .padding(.trailing, max(0, trailingInset))
             HomeFeaturedNativeRail(records: collections, leadingInset: HomeFeaturedLayout.horizontalInset,
-                trailingInset: max(0, trailingInset), albumCardStyle: albumCardStyle,
+                trailingInset: max(0, trailingInset), trailingOverlap: trailingOverlap, albumCardStyle: albumCardStyle,
                 session: resetKey + collectionKind.rawValue, playback: playbackContext, playing: isPlaying, loadingID: loadingCollectionID,
                 revision: metadataRevision(metadata),
                 display: { record in

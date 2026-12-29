@@ -218,10 +218,13 @@ struct LibraryCollectionViewport: NSViewRepresentable {
             let header = headerView ?? LibraryCollectionHeaderView()
             if headerView == nil { headerView = header; invalidateGeometry() }
             if header.superview !== collection { collection.addSubview(header) }
-            header.configure(content: content) { [weak self] height in
-                guard let self, !self.isSuspended, height > 0, abs(self.headerHeight - height) > 0.5 else { return }
-                self.headerHeight = ceil(height); self.invalidateGeometry(); self.updateGeometry()
-            }
+            header.configure(content: content) { [weak self] height in self?.applyHeaderHeight(height) }
+            // Una medida que llegó con la página suspendida no se vuelve a publicar: se toma al retomarla.
+            applyHeaderHeight(header.measuredHeight)
+        }
+        private func applyHeaderHeight(_ height: CGFloat) {
+            guard !isSuspended, height > 0, abs(headerHeight - ceil(height)) > 0.5 else { return }
+            headerHeight = ceil(height); invalidateGeometry(); updateGeometry()
         }
         func updateGeometry() {
             guard !isSuspended else { return }
@@ -285,7 +288,8 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
 /// a single persistent host, independent of the number of catalog items.
 @MainActor final class LibraryCollectionHeaderView: NSView {
     private let host = NSHostingView<AnyView>(rootView: AnyView(EmptyView()))
-    private var contentGeneration: UInt64 = 0
+    private var onHeightChanged: (@MainActor (CGFloat) -> Void)?
+    private(set) var measuredHeight: CGFloat = 0
     override var isFlipped: Bool { true }
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -295,8 +299,7 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
     required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
     override func layout() { super.layout(); host.frame = bounds }
     func configure(content: AnyView, onHeightChanged: @escaping @MainActor (CGFloat) -> Void) {
-        contentGeneration &+= 1
-        let generation = contentGeneration
+        self.onHeightChanged = onHeightChanged
         var transaction = Transaction(); transaction.disablesAnimations = true
         withTransaction(transaction) {
             host.rootView = AnyView(content.fixedSize(horizontal: false, vertical: true)
@@ -305,9 +308,12 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
                     Color.clear.preference(key: LibraryHeaderHeightKey.self, value: geometry.size.height)
                 })
                 .onPreferenceChange(LibraryHeaderHeightKey.self) { [weak self] height in
+                    // La altura es de la cabecera, no de una configuración: SwiftUI no la repite si el contenido nuevo
+                    // mide lo mismo, así que descartarla por vieja la perdía para siempre (FIX-431).
                     Task { @MainActor [weak self] in
-                        guard self?.contentGeneration == generation else { return }
-                        onHeightChanged(height)
+                        guard let self, height > 0 else { return }
+                        self.measuredHeight = height
+                        self.onHeightChanged?(height)
                     }
                 })
         }
@@ -339,6 +345,7 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
     required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
     func configure(card: BrowseCardRecord, list: Bool, pinned: Bool, onOpen: @escaping () -> Void,
                    onPlay: @escaping () -> Void, onPin: @escaping () -> Void, menuProvider: @escaping () -> NSMenu?) {
+        isHidden = false
         self.card = card; self.list = list; self.onPin = onPin
         if list {
             cardView.prepareForReuse(); cardView.removeFromSuperview()
@@ -376,7 +383,11 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
         if list { row?.frame = NSRect(x: 0, y: 0, width: max(0, bounds.width - 34), height: bounds.height); pin.frame = NSRect(x: bounds.width - 30, y: 22, width: 24, height: 24) }
         else { cardView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - 24)); pin.frame = NSRect(x: 0, y: bounds.height - 24, width: 24, height: 24) }
     }
-    override func prepareForReuse() { super.prepareForReuse(); cardView.prepareForReuse(); row?.prepareForReuse(); card = nil; onPin = nil }
+    override func prepareForReuse() {
+        super.prepareForReuse(); cardView.prepareForReuse(); row?.prepareForReuse(); card = nil; onPin = nil
+        // AppKit deja montada la vista de una celda reciclada: al achicarse la cuadrícula quedaba encimada (FIX-437).
+        isHidden = true
+    }
     @objc private func pinPressed() { onPin?() }
 }
 

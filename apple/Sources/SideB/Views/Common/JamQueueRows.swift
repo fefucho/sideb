@@ -201,7 +201,7 @@ final class JamPlaceholderCellView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func setup() {
-        indexLabel.font = .systemFont(ofSize: 11.5)
+        indexLabel.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .regular)
         indexLabel.textColor = .tertiaryLabelColor
         indexLabel.alignment = .right
         artwork.wantsLayer = true
@@ -232,9 +232,9 @@ final class JamPlaceholderCellView: NSTableCellView {
             artwork.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            indexLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            indexLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: NativeTrackIndexMetrics.leading),
             indexLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            indexLabel.widthAnchor.constraint(equalToConstant: 24),
+            indexLabel.widthAnchor.constraint(equalToConstant: NativeTrackIndexMetrics.width),
             artwork.leadingAnchor.constraint(equalTo: indexLabel.trailingAnchor, constant: 10),
             artwork.centerYAnchor.constraint(equalTo: centerYAnchor),
             artwork.widthAnchor.constraint(equalToConstant: 36),
