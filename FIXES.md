@@ -292,6 +292,22 @@ Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-450** (FI
 - Paridad: No aplica; en Windows la fila ya respeta el margen.
 - Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
 
+<a id="fix-431"></a>
+
+### [FIX-431] [Windows] - La barra lateral ya no se achica sola en ningún caso
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: barra lateral izquierda, reproductor lateral y páginas en ventanas angostas.
+- Tipo / estado: cambio pedido por el usuario sobre el caso que quedaba después de FIX-426: «sacalo y pushealo a github». Implementado y probado en Edge sin ventana; sin ver en la app instalada.
+- Problema y causa: al abrir el reproductor lateral con menos de 480 px para la página, la barra izquierda pasaba a íconos por su cuenta (FIX-397, LAT-01). El usuario no quiere que la barra cambie sola.
+- Solución y motivo: se quitó esa regla. La barra queda como la dejó el usuario y su botón siempre la abre o la cierra. Con poco lugar cede primero el ancho del reproductor lateral, hasta 340 px, y después la página, que en la ventana mínima queda en 355 px. El panel sigue sin tapar la página. Para que todo entre en ese ancho: en listas, álbumes y artistas los botones ocupan dos renglones al lado de la portada; en Biblioteca el buscador pasa a su propio renglón; en la tabla de canciones se ocultan duración y reproducciones con menos de 400 px, para que se lea el título. Desde 480 px sólo cambian los botones de Artista, que se pasaban 12 px del margen y ahora se juntan un poco para entrar en una línea.
+- Archivos: `windows/src/lib/player/playbackPresentation.ts`, `windows/src/lib/navigation/presentation.ts`, `windows/src/routes/+page.svelte`, `windows/src/lib/components/detail/{CollectionHeader,TrackFilter,ArtistDetailView}.svelte`, `windows/src/lib/components/library/LibraryView.svelte`, `windows/src/lib/components/common/TrackList.svelte`.
+- Pruebas: suite de Node 804/804 y `svelte-check` sin errores ni avisos. Casos cambiados en `playback-presentation`, `playback-sidebar-wiring` y `top-navigation`; caso nuevo en `track-list-dom`, que falla si se rompe la regla. Capturas en el banco de Edge con las dos columnas abiertas a 960×640 (barra flotante y fija) y 1100×720: Inicio, Explorar, Biblioteca, lista, Buscar, Artista, Historial y Álbum, sin nada fuera de la página.
+- Límites: sin build ni WebView2. En la ventana mínima algunos títulos de sección siguen cortados con puntos suspensivos («Canciones princip…», «Álbumes y…»). No se probó con escala de interfaz mayor a 100 %, que achica más la página.
+- Antecedentes: [FIX-397](#fix-397), cuyo plegado automático se quita del todo; [FIX-426](#fix-426), [FIX-386](#fix-386), [FIX-413](#fix-413).
+- Paridad: no aplica a Mac: su barra lateral no se pliega sola ([PAR-074](PARIDAD.md)).
+- Plan / build: [PLAN-029](windows/plans/PLAN-029-windows-ui-rework.md), LAT-01; sin build todavía.
+
 <a id="fix-430"></a>
 
 ### [FIX-430] [Apple] - Reproductor: duración y salto antes de cargar, letra que se adapta y título que se mueve una vez

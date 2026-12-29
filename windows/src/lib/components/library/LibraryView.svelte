@@ -209,6 +209,8 @@
   @container library (width < 710px) { .toolbar { gap:10px; } .tabs { --control-category-padding:11px; gap:6px; } }
   @container library (width < 640px) { .create-label { display:none; } .library :global(.library-create) { width:40px; padding:0; } }
   @container library (width < 540px) { .tabs { --control-category-padding:8px; --control-category-font:13px; gap:4px; } }
+  /* Under this the field no longer fits beside the title: it takes its own line, like in Buscar (FIX-431). */
+  @container library (width < 460px) { .library :global(.page-title) { flex-wrap:wrap; } .search { order:1; flex:1 0 100%; } }
   .divider { height:1px; margin:0 var(--page-gutter) 8px; background:rgb(255 255 255 / 9%); }
   .state { display:flex; min-height:320px; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; color:#b9b9c0; text-align:center; }
   .state h2 { margin:0; max-width:32ch; color:#f3f3f5; font-size:17px; overflow-wrap:anywhere; } .state p { max-width:50ch; margin:0; font-size:13px; }

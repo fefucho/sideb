@@ -228,5 +228,9 @@
   @container artist-column (max-width:350px) { .actions { --control-action-padding:12px; gap:6px; --control-action-font:13px; }
     /* Too narrow for icon and words: the words stay. */
     .actions > :global(.worded svg), .stats [aria-hidden] { display:none; } }
+  @container artist-column (max-width:290px) { .actions { --control-action-padding:10px; gap:4px; } }
+  /* Small windows with both side columns open: two and two, still beside the photo (FIX-431). */
+  @container artist-column (max-width:271px) { .actions { --control-action-padding:12px; flex-wrap:wrap; max-width:200px; gap:8px; } }
+  @container artist-page (max-width:360px) { .artist-header { --photo:100px; align-items:flex-start; gap:14px; } }
   @media (prefers-reduced-motion:reduce) { .spinner { animation:none; } }
 </style>

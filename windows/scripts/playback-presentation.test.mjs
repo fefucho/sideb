@@ -78,24 +78,24 @@ test('section mapping between fullscreen and lateral panels', () => {
   assert.equal(P.selectSidebarPanel(same, 'artwork'), same);
 });
 
-test('the panel never covers the page: it always reserves its width and folds the navigation when the page would drop under 480 px', () => {
+test('the panel never covers the page: it always reserves its width and gives some of it in a narrow window', () => {
   assert.equal(P.contentReserve({ presented: false, width: 380 }), 0);
   assert.equal(P.contentReserve({ presented: true, width: 380 }), 380);
-  const folds = (windowWidth, expandedReserve = 253, width = 380, mode = 'sidebar') => P.needsCompactNavigation({ mode, windowWidth, expandedReserve, width });
-  assert.equal(folds(253 + 380 + 480), false);
-  assert.equal(folds(253 + 380 + 479), true);
-  assert.equal(folds(960, 253, 380, 'bar'), false, 'closing the panel undoes it');
-  for (const windowWidth of [960, 1199, 1200]) assert.equal(folds(windowWidth, 253, 380, 'fullscreen'), false, 'fullscreen keeps the column as the user left it');
   // Minimum window (tauri minWidth 960) with the navigation in icons, docked or floating: 480 px or more stay for the page.
-  for (const iconsReserve of [60, 72]) for (const preferred of [null, 340, 520]) {
-    const width = P.effectiveSidebarWidth({ windowWidth: 960, iconsReserve, preferred });
-    assert.ok(960 - iconsReserve - P.contentReserve({ presented: true, width }) >= 480, `${iconsReserve}/${preferred}: ${width}`);
+  for (const navReserve of [60, 72]) for (const preferred of [null, 340, 520]) {
+    const width = P.effectiveSidebarWidth({ windowWidth: 960, navReserve, preferred });
+    assert.ok(960 - navReserve - P.contentReserve({ presented: true, width }) >= 480, `${navReserve}/${preferred}: ${width}`);
   }
+  // The expanded navigation stays: the panel gives width first, and at its minimum the page takes the rest.
+  const open = (windowWidth, navReserve = 253) => P.effectiveSidebarWidth({ windowWidth, navReserve, preferred: null });
+  assert.equal(open(253 + 380 + 480), 380);
+  assert.equal(open(253 + 360 + 480), 360);
+  for (const navReserve of [253, 265]) { assert.equal(open(960, navReserve), 340); assert.ok(960 - navReserve - 340 >= 355); }
 });
 
 test('width: 380 by default, 420 in wide windows, 340-520 chosen; a narrow window only lowers what is shown', () => {
   assert.deepEqual([300, 340, 380, 520, 600, NaN].map(value => P.sidebarWidth(value)), [340, 340, 380, 520, 520, 380]);
-  const shown = (windowWidth, preferred = null) => P.effectiveSidebarWidth({ windowWidth, iconsReserve: 60, preferred });
+  const shown = (windowWidth, preferred = null) => P.effectiveSidebarWidth({ windowWidth, navReserve: 60, preferred });
   assert.deepEqual([shown(1440), shown(1599), shown(1600), shown(2048)], [380, 380, 420, 420]);
   assert.equal(shown(1440, 500), 500);
   assert.equal(shown(1000, 500), 460, 'gives width before the page loses its 480 px');

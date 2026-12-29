@@ -39,9 +39,6 @@ if (!process.execArgv.includes('--conditions=browser')) {
     for (const collapseMode of ['icons', 'hidden']) for (const fullscreen of [false, true]) {
       assert.deepEqual(deriveNavigationPresentation({collapseMode, collapsed: false, fullscreen}), expected('expanded', false, false, 32), `${collapseMode} open fullscreen=${fullscreen}`);
     }
-    // Folded for room (LAT-01): icons in both modes, without a top navigation; an already collapsed column does not change.
-    for (const collapseMode of ['icons', 'hidden']) assert.deepEqual(deriveNavigationPresentation({collapseMode, collapsed: false, fullscreen: false, compact: true}), expected('icons', false, false, 32));
-    assert.deepEqual(deriveNavigationPresentation({collapseMode: 'hidden', collapsed: true, fullscreen: false, compact: true}), expected('hidden', true, true, 78));
     for (const fullscreen of [false, true]) assert.deepEqual(deriveNavigationPresentation({collapseMode: 'icons', collapsed: true, fullscreen}), expected('icons', false, false, 32));
     assert.deepEqual(deriveNavigationPresentation({collapseMode: 'hidden', collapsed: true, fullscreen: false}), expected('hidden', true, true, 78));
     // Player fullscreen hides destinations/search but keeps the reopen control and the native 32 px strip.

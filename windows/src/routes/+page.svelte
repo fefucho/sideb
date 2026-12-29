@@ -84,7 +84,7 @@
   import PlaybackSidebar from '$lib/components/playback-sidebar/PlaybackSidebar.svelte';
   import { Tween } from 'svelte/motion';
   import { initialPresentation, setFullscreen, toggleSidebar as toggleSidebarState, closeSidebar, selectSidebarPanel, fullscreenPanelFor,
-    contentReserve, effectiveSidebarWidth, needsCompactNavigation, dampedEase, syncProgress, type SidebarPanel } from '$lib/player/playbackPresentation';
+    contentReserve, effectiveSidebarWidth, dampedEase, syncProgress, type SidebarPanel } from '$lib/player/playbackPresentation';
 import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   import { invoke } from "@tauri-apps/api/core";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -139,9 +139,8 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   const navInset = $derived($appearance.sidebarStyle === 'floating' ? 12 : 0);
   /** Playback panel width while its edge is being dragged; the preference is written on release. */
   let draggedPlaybackWidth = $state<number | null>(null);
-  const playbackWidth = $derived(effectiveSidebarWidth({ windowWidth, iconsReserve: 60 + navInset, preferred: draggedPlaybackWidth ?? $appearance.playbackSidebarWidth }));
-  const navCompact = $derived(needsCompactNavigation({ mode: presentation.mode, windowWidth, expandedReserve: 253 + navInset, width: playbackWidth }));
-  const navPresentation = $derived(deriveNavigationPresentation({ collapseMode: $appearance.sidebarCollapseMode, collapsed: sidebarCollapsed, fullscreen: isFullscreenOpen, compact: navCompact }));
+  const navPresentation = $derived(deriveNavigationPresentation({ collapseMode: $appearance.sidebarCollapseMode, collapsed: sidebarCollapsed, fullscreen: isFullscreenOpen }));
+  const playbackWidth = $derived(effectiveSidebarWidth({ windowWidth, navReserve: (navPresentation.sidebar === 'expanded' ? 253 : 60) + navInset, preferred: draggedPlaybackWidth ?? $appearance.playbackSidebarWidth }));
   const playbackReserve = $derived(contentReserve({ presented: sidebarOpen, width: playbackWidth }));
   /** Fluid motion: the page gives its room once the panel growing over it covers it, so no empty strip shows. */
   const pageReserve = $derived(sidebarOpen && $fluidMotionActive && presentationProgress.current < .95 ? 0 : playbackReserve);
@@ -196,8 +195,6 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   $effect(() => { if (spotlightOpen && navPresentation.showTopNav !== spotlightAnchored) dismissSearchPreview(); });
   /** Focus moves to the reopen control before the column leaves the tab order, and back to the sidebar toggle on reopen. */
   async function toggleNavSidebar() {
-    // Folded only to make room for the panel (LAT-01): expanding gives that room back and never rewrites the preference.
-    if (navCompact && !sidebarCollapsed) { presentation = closeSidebar(presentation); return; }
     const collapsing = !sidebarCollapsed;
     appearance.setSidebarCollapsed(collapsing);
     await tick();
@@ -1267,7 +1264,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
     hidden={navPresentation.sidebar==='hidden'}
     onHome={() => handleSwitchNav("home")}
     onSearch={() => handleSwitchNav("search")} onExplore={()=>handleSwitchNav("explore")} onRetryLibrary={()=>void account.initialize()}
-    collapsed={sidebarCollapsed || navCompact}
+    collapsed={sidebarCollapsed}
     onToggleSidebar={toggleNavSidebar}
     onCreatePlaylist={() => openNewPlaylist()}
     auth={authStatus}

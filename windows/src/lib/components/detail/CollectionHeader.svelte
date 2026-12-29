@@ -39,11 +39,14 @@
   .actions { display:flex; flex:none; align-items:center; gap:8px; }
   .tools { display:flex; flex:1; justify-content:flex-end; min-width:0; }
   /* What gives way, in this order: the search field, then the words of Aleatorio, then those of Reproducir. */
-  @container collection-column (max-width:559px) { .tools { flex:none; }
+  @container collection-column (min-width:264px) and (max-width:559px) { .tools { flex:none; }
     .toolbar:has(:global([data-search-open])) .tools { position:absolute; inset-inline:140px 0; bottom:0; }
     .toolbar:has(:global([data-search-open])) .actions > :global(:not(:first-child)) { visibility:hidden; } }
   @container collection-column (max-width:441px) { .actions { --control-action-padding:14px; } .actions > :global(.collapsible-late) { width:40px; padding:0; } .actions > :global(.collapsible-late .label) { display:none; } }
   @container collection-column (max-width:371px) { .toolbar { gap:8px; } .actions > :global(.collapsible-last) { width:40px; padding:0; } .actions > :global(.collapsible-last .label) { display:none; }
     .toolbar:has(:global([data-search-open])) .tools { inset-inline-start:48px; } }
   @container collection-column (max-width:290px) { .actions { gap:4px; } .toolbar { gap:4px; } }
+  /* Smallest window with both side columns open: two lines, still beside the cover, and the search field is whole again (FIX-431). */
+  @container collection-column (max-width:263px) { .toolbar { flex-wrap:wrap; gap:8px; } .tools { flex:1 0 100%; } }
+  @container collection-header (max-width:360px) { .identity { --cover:100px; align-items:flex-start; gap:14px; } h1 { font-size:22px; } }
 </style>
