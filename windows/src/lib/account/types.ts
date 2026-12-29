@@ -16,6 +16,8 @@ export interface AccountSongDto extends SongDto {
 export interface PlaylistContinuationDto {
   items: AccountSongDto[];
   continuation: string | null;
+  /** Row of the list that follows, when the provider can be asked for any row. */
+  nextRow?: number | null;
 }
 
 export interface HistoryGroupDto {

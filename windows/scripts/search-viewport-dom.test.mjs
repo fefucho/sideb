@@ -27,7 +27,8 @@ if(!process.execArgv.includes('--conditions=browser')){
   const top=isViewport?-(this.closest('.results-scroll')?.scrollTop??0):0;
   return {x:0,y:top,top,left:0,bottom:top+height,right:1000,width:1000,height,toJSON(){}};
  };
- async function settle(){flushSync();await tick();await new Promise(resolve=>setTimeout(resolve,25));flushSync();await tick();}
+ // Longer than the 80 ms after which a list counts as stopped: until then the places reached stay empty on purpose.
+ async function settle(){flushSync();await tick();await new Promise(resolve=>setTimeout(resolve,110));flushSync();await tick();}
  function resize(node){for(const observer of [...observers])if(observer.nodes.has(node))observer.callback([{target:node,borderBoxSize:[{blockSize:node.getBoundingClientRect().height}]}]);}
  test('5000 results mount a bounded range; row4500 dispatches its exact duplicate occurrence',async()=>{
   const host=document.createElement('div');document.body.append(host);const calls=[];

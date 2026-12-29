@@ -131,7 +131,7 @@ final class VolumeScrollIntegrationTests: XCTestCase {
         player.isFullscreenPresented = true
         let host = NSHostingView(rootView: ZStack {
             Color.clear.windowGestureRegion(.volumeFullscreen) // A retained volume surface must not capture through the scene.
-            FullscreenCanvas(viewModel: player, isSidebarExpanded: .constant(false), router: nil)
+            FullscreenCanvas(viewModel: player, router: nil)
         })
         host.sizingOptions = []
         host.frame = NSRect(x: 0, y: 0, width: 1100, height: 800)
@@ -146,7 +146,7 @@ final class VolumeScrollIntegrationTests: XCTestCase {
         XCTAssertNil(WindowGestureRegions.volumeZone(at: center(panel), in: host))
         XCTAssertNil(WindowGestureRegions.volumeZone(at: center(metadata), in: host))
         // Placeholder is a volume surface too, with no artwork/network prerequisite.
-        let layout = FullscreenSidebarGeometry(canvasSize: host.bounds.size, progress: 0).metrics
+        let layout = FullscreenSidebarGeometry(canvasSize: host.bounds.size, reserve: 0).metrics
         let artworkPoint = NSPoint(x: layout.horizontalPadding + layout.leftWidth / 2,
                                   y: layout.topPadding + layout.availableContentHeight / 2 - layout.metadataHeight / 2)
         XCTAssertEqual(WindowGestureRegions.volumeZone(at: artworkPoint, in: host), .fullscreen)

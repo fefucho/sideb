@@ -4,6 +4,7 @@ Aplicar [instrucciones comunes](../AGENTS.md). Modificar la app Windows y su int
 
 - Svelte/TypeScript presenta datos; los controllers de `src/lib/` coordinan solicitudes/estado; `src/routes/+page.svelte` compone la app. Reutilizar tokens y componentes existentes.
 - Tauri en `src-tauri/` mantiene comandos/DTOs, sesión WebView2, ventana y libmpv. Actualizar DTO y consumidor TypeScript juntos.
+- Toda lista, cuadrícula o fila horizontal envuelve sus ítems en `components/common/Hydrated.svelte` ([PLAN-038](../apple/plans/PLAN-038-listas-virtuales.md)): rápido, sólo el lugar vacío; lento, lo que entre en el cuadro; quieta, completo. `scripts/hydration.test.mjs` falla si una lista nueva no lo usa.
 - La cola nativa es autoritativa; no duplicarla en la UI. Preservar `entryId`, revisiones, `generation`, `loaded_generation`, comandos tardíos y EOF. Duplicados de playlists/manuales conservan ocurrencias distintas.
 - Invalidar Home/búsqueda/catálogo/biblioteca/historial/recomendaciones al cambiar cuenta/contexto. Descartar respuestas obsoletas; comprobar errores recuperables y estados vacío/carga/error.
 - Comparar Apple con ventana/áreas equivalentes y medidas reales. Separar fullscreen del reproductor y del sistema. Una tarea Windows permite consultar Apple, no modificarlo.

@@ -1,5 +1,6 @@
 //! High-level endpoint facade over the transport. context/03, 08.
 
+use futures_util::stream::{self, StreamExt as _};
 use serde::Serialize;
 
 use crate::blocklist;
@@ -16,6 +17,7 @@ use crate::models::metadata::{
 use crate::models::player::{
     ContentPlaybackContext, PlaybackContext, PlayerBody, PlayerResponse, ServiceIntegrityDimensions,
 };
+use crate::paging::{self, PlaylistChunk};
 use crate::transport::{Error, InnerTube};
 
 /// Search filter params (opaque base64). context/08.
@@ -24,6 +26,11 @@ pub const FILTER_VIDEO: &str = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D";
 pub const FILTER_ALBUM: &str = "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D";
 pub const FILTER_ARTIST: &str = "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D";
 pub const FILTER_COMMUNITY_PLAYLIST: &str = "EgeKAQQoAEABagoQAxAEEAoQCRAF";
+
+/// Pages of a playlist asked for at the same time.
+const PLAYLIST_PARALLEL_PAGES: usize = 6;
+/// Pages per call, so a caller that no longer needs a huge list can stop between calls.
+const PLAYLIST_PAGES_PER_CALL: usize = 24;
 
 fn ensure_search_suggestion_removed(value: &serde_json::Value) -> Result<(), Error> {
     if value.pointer("/feedbackResponses/0/isProcessed").and_then(serde_json::Value::as_bool) == Some(true) {
@@ -740,6 +747,85 @@ impl InnerTube {
     ) -> Result<PlaylistContinuation, Error> {
         let value = self.browse_continuation(client, token).await?;
         Ok(browse::parse_playlist_continuation(&value))
+    }
+
+    /// The page starting at any raw row of the playlist `token` belongs to. `None` when the token is
+    /// not one we know how to move.
+    pub async fn playlist_page_at(
+        &self,
+        client: &YouTubeClient,
+        token: &str,
+        row: u32,
+    ) -> Result<Option<PlaylistChunk>, Error> {
+        let Some(token) = paging::token_at(token, row) else { return Ok(None) };
+        let value = self.browse_continuation(client, &token).await?;
+        let (page, row_ids) = browse::parse_playlist_rows(&value);
+        Ok(Some(PlaylistChunk::new(row, page, row_ids)))
+    }
+
+    /// What follows `token`, several pages at a time when the total is known. Same songs and order
+    /// as paging one by one, and same contract: while there is a `continuation`, there is more.
+    ///
+    /// Anything unexpected (a token of another shape, pages that do not line up) falls back to the
+    /// single page `token` asks for, so the worst case is the old speed and never a wrong queue.
+    pub async fn playlist_rest(
+        &self,
+        client: &YouTubeClient,
+        token: &str,
+        total: Option<u32>,
+    ) -> Result<PlaylistContinuation, Error> {
+        let mut rows = paging::token_row(token)
+            .zip(total)
+            .map(|(start, total)| paging::chunk_starts(start, total))
+            .unwrap_or_default();
+        rows.truncate(PLAYLIST_PAGES_PER_CALL);
+        if rows.len() < 2 {
+            return self.playlist_continuation(client, token).await;
+        }
+        let mut chunks = self.playlist_chunks(client, token, rows).await?;
+        for _ in 0..2 {
+            let holes = paging::holes(&chunks);
+            if holes.is_empty() {
+                break;
+            }
+            chunks.extend(self.playlist_chunks(client, token, holes).await?);
+        }
+        match paging::join(chunks) {
+            Some(joined) => Ok(PlaylistContinuation {
+                items: joined.items,
+                continuation: joined.continuation,
+            }),
+            None => {
+                tracing::warn!("playlist pages do not line up; paging in order");
+                self.playlist_continuation(client, token).await
+            }
+        }
+    }
+
+    /// The pages at `rows`, in order. Stops at the first one that fails: what came before it is
+    /// still good, and the caller asks again from there. Fails only if nothing could be read.
+    async fn playlist_chunks(
+        &self,
+        client: &YouTubeClient,
+        token: &str,
+        rows: Vec<u32>,
+    ) -> Result<Vec<PlaylistChunk>, Error> {
+        let mut pages = stream::iter(rows)
+            .map(|row| self.playlist_page_at(client, token, row))
+            .buffered(PLAYLIST_PARALLEL_PAGES);
+        let mut chunks = Vec::new();
+        while let Some(page) = pages.next().await {
+            match page {
+                Ok(Some(chunk)) => chunks.push(chunk),
+                Ok(None) => break,
+                Err(error) if chunks.is_empty() => return Err(error),
+                Err(error) => {
+                    tracing::warn!(%error, "playlist page failed; keeping what loaded");
+                    break;
+                }
+            }
+        }
+        Ok(chunks)
     }
 
     // --- lyrics (context/08 §lyrics; browseId comes from `next`) -----------------------------

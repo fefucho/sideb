@@ -20,16 +20,17 @@ if(!process.execArgv.includes('--conditions=browser')) {
   import RetainedPage from '$lib/components/shell/RetainedPage.svelte';
   import MediaArtwork from '$lib/components/common/MediaArtwork.svelte';
   import TrackArtwork from '$lib/components/common/TrackArtwork.svelte';
-  let selected=$state(true),covered=$state(false),thumbnail=$state('https://lh3.googleusercontent.com/first=w120-h120-l90-rj');
+  let selected=$state(true),covered=$state(false),sounding=$state(true),thumbnail=$state('https://lh3.googleusercontent.com/first=w120-h120-l90-rj');
   setContext(PRESENTATION_CONTEXT,{active:element=>{
    const current=selected,overlay=covered,page=element?.closest('[data-retained-page]');
    return !page||(current&&!overlay);
   }});
   export function select(value){selected=value;}
   export function cover(value){covered=value;}
+  export function sound(value){sounding=value;}
   export function replace(){thumbnail='https://lh3.googleusercontent.com/replacement=w120-h120-l90-rj';}
  </script><RetainedPage id="feed" {selected} {covered}>{#snippet children(active)}
-  <MediaArtwork title="Album" {thumbnail} onMenu={()=>{}}/>
+  <MediaArtwork title="Album" {thumbnail} active={sounding} playing={sounding} onMenu={()=>{}}/>
   <TrackArtwork title="Track" {thumbnail} active={false} playing={false} onPlay={()=>{}}/>
  {/snippet}</RetainedPage>`))).default;
 
@@ -55,6 +56,8 @@ if(!process.execArgv.includes('--conditions=browser')) {
    app=mount(Fixture,{target});await settle();
    const media=()=>target.querySelector('.artwork img'),track=()=>target.querySelector('.track-artwork img');
    assert.deepEqual(counts(),[1,1,1,1,1,1]);
+   // A cover that is not the one playing has nothing to animate, so it only follows its own size.
+   app.sound(false);await settle();assert.deepEqual(counts(),[1,0,1,0,0,0]);app.sound(true);await settle();assert.deepEqual(counts(),[1,1,1,1,1,1]);
    const mediaSource=media().getAttribute('src'),trackSource=track().getAttribute('src');
    app.cover(true);await settle();assert.deepEqual(counts(),[0,0,0,0,0,0]);
    assert.ok(target.querySelector('.artwork'),'coverage retains visual DOM');

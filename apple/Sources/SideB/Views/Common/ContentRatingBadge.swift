@@ -42,7 +42,10 @@ final class NativeContentRatingBadge: NSView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_ dirtyRect: NSRect) { Self.draw(rating, in: bounds) }
+
+    /// Shared with the rows that draw everything in one pass while the list moves.
+    static func draw(_ rating: ContentRating, in bounds: NSRect) {
         guard rating != .unknown else { return }
         NSColor.white.withAlphaComponent(0.78).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: ContentRatingBadgeMetrics.radius(for: bounds.width), yRadius: ContentRatingBadgeMetrics.radius(for: bounds.height)).fill()

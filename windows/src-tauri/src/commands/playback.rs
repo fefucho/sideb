@@ -2835,7 +2835,7 @@ mod dismissal_tests {
         );
         pb.queue.merge_radio(vec![QueueEntryDto::new("r1".into(), "R1".into(), "".into(), None, None)]);
         pb.runtime.source = Some(crate::playback_runtime::ProgressiveSource {
-            kind: "playlist".into(), id: Some("list".into()), continuation: Some("page-2".into()),
+            kind: "playlist".into(), id: Some("list".into()), continuation: Some("page-2".into()), track_count: None,
             loading: false, error: false, needs_restart: false, loaded_prefix: vec!["a".into()],
             consumed_continuations: Default::default(),
         });
@@ -2993,6 +2993,7 @@ mod dismissal_tests {
             kind: "playlist".into(),
             id: Some("list".into()),
             continuation: Some("next-page".into()),
+            track_count: None,
             loading: false,
             error: false,
             needs_restart: false,
@@ -3121,6 +3122,7 @@ pub(crate) fn begin_queue_source(
     kind: String,
     id: Option<String>,
     continuation: Option<String>,
+    track_count: Option<u32>,
     expected_generation: u64,
 ) -> Result<PlaybackStateDto, CommandError> {
     if !matches!(kind.as_str(), "playlist" | "library" | "search" | "search-radio") {
@@ -3153,6 +3155,7 @@ pub(crate) fn begin_queue_source(
             kind,
             id,
             continuation,
+            track_count,
             loading: false,
             error: false,
             needs_restart: false,
@@ -3206,6 +3209,7 @@ async fn refresh_source_prefix(
         sideb_core::PlaylistContinuationRecord {
             items: playlist.items,
             continuation: playlist.continuation,
+            next_row: playlist.next_row,
         }
     };
     let mut seen = std::collections::HashSet::new();
@@ -3268,11 +3272,12 @@ fn fetch_source_background(app: tauri::AppHandle) {
                     refresh_source_prefix(core, &request.1).await
                 } else if matches!(request.1.kind.as_str(), "search" | "search-radio") {
                     core.get_next_continuation(request.1.continuation.clone().unwrap_or_default()).await
-                        .map(|page| sideb_core::PlaylistContinuationRecord {items:page.items,continuation:page.continuation})
+                        .map(|page| sideb_core::PlaylistContinuationRecord {items:page.items,continuation:page.continuation,next_row:None})
                         .map_err(|_| ())
                 } else {
-                    core.get_playlist_continuation(
+                    core.get_playlist_rest(
                         request.1.continuation.clone().unwrap_or_default(),
+                        request.1.track_count,
                     )
                     .await
                     .map_err(|_| ())

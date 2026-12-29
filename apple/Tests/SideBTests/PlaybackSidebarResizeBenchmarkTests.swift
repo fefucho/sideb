@@ -26,7 +26,7 @@ final class PlaybackSidebarResizeBenchmarkTests: XCTestCase {
             thumbnail: nil, artistId: nil, albumId: nil, setVideoId: nil, isVideo: false, isUpload: false, library: nil)
         player.playbackPresentation.presentSidebar()
         let model = PlaybackPanelResizeModel()
-        let host = NSHostingView(rootView: FullscreenCanvas(viewModel: player, isSidebarExpanded: .constant(false), router: nil,
+        let host = NSHostingView(rootView: FullscreenCanvas(viewModel: player, router: nil,
             lateralWidth: 380, lateralMaximum: 520, onResizeLateral: { _, _ in }, resizeModel: model))
         host.sizingOptions = []
         host.frame = NSRect(x: 0, y: 0, width: 1300, height: 860)

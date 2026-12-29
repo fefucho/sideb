@@ -10,13 +10,16 @@ struct ProviderSearchViewportEntry: Identifiable, Hashable {
     let kind: Kind
     let height: CGFloat?
     let measurementRevision: AnyHashable
+    /// Forma de las carátulas mientras la fila todavía no se armó.
+    let hasRoundArtwork: Bool
 
     init<ID: Hashable>(id: ID, kind: Kind, height: CGFloat? = nil,
-                       measurementRevision: AnyHashable = AnyHashable(0)) {
+                       measurementRevision: AnyHashable = AnyHashable(0), hasRoundArtwork: Bool = false) {
         self.id = AnyHashable(id)
         self.kind = kind
         self.height = height.map { max(1, $0) }
         self.measurementRevision = measurementRevision
+        self.hasRoundArtwork = hasRoundArtwork
     }
 }
 
@@ -62,6 +65,9 @@ struct ProviderSearchViewport: NSViewRepresentable {
         private var measuredHeights: [ProviderSearchHeightKey: CGFloat] = [:]
         private var rowsHeight: CGFloat = 0
         private var updatingGeometry = false
+        /// Filas armadas, de la más vieja a la más reciente. Volver a pasar por una no la reconstruye.
+        private let rowViews = RetainedRows<ProviderSearchRowKey, ProviderSearchRowView>(limit: 40)
+        private(set) var configuredRowsForTesting = 0
 
         var tableForTesting: NSTableView? { table }
         var rowKeysForTesting: [AnyHashable] { rowKeys.map { AnyHashable($0) } }
@@ -131,7 +137,7 @@ struct ProviderSearchViewport: NSViewRepresentable {
             let widthChanged = abs(expectedWidth - viewportWidth) > 0.5 || appliedOverlap != parent.trailingOverlap
             let entriesChanged = old.entries != parent.entries
             let snapshotChanged = old.snapshotRevision != parent.snapshotRevision
-            if identityChanged { measuredHeights.removeAll(keepingCapacity: true) }
+            if identityChanged { measuredHeights.removeAll(keepingCapacity: true); forgetRowViews() }
             if entriesChanged || snapshotChanged || identityChanged {
                 let offset = scroll?.contentView.bounds.minY ?? 0
                 if entriesChanged { rebuildKeys() }
@@ -193,24 +199,52 @@ struct ProviderSearchViewport: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard parent.entries.indices.contains(row) else { return nil }
-            let view = (tableView.makeView(withIdentifier: ProviderSearchRowView.identifier, owner: self) as? ProviderSearchRowView)
-                ?? ProviderSearchRowView()
-            configure(view, row: row)
+            let key = rowKeys[row]
+            // Demasiado rápido para leerla: queda su lugar y se arma al frenar. También las ya armadas: volver a enganchar
+            // una vista de SwiftUI cuesta varios milisegundos. Las que se miden no: su alto cambiaría.
+            if parent.entries[row].height != nil,
+               let place = ScrollHydration.shared.place(in: tableView, kind: placeholder(for: parent.entries[row]), insets: NSEdgeInsets(
+                   top: 0, left: ProviderSearchViewport.sideMargin, bottom: 0, right: ProviderSearchViewport.sideMargin + parent.trailingOverlap)) {
+                return place
+            }
+            let view = rowViews.row(for: key) { ProviderSearchRowView() }
+            if view.version != version(of: row) { configure(view, row: row, sketch: ScrollHydration.shared.isMoving) }
             return view
+        }
+
+        private func forgetRowViews() {
+            rowViews.all.forEach { $0.clear() }
+            rowViews.removeAll()
+        }
+
+        private func version(of row: Int) -> AnyHashable {
+            [AnyHashable(rowKeys[row]), parent.resetIdentity, parent.snapshotRevision, parent.renderRevision, parent.entries[row].measurementRevision,
+             AnyHashable(viewportWidth), AnyHashable(parent.trailingOverlap)] as [AnyHashable]
+        }
+
+        private func placeholder(for entry: ProviderSearchViewportEntry) -> ArtworkPlaceholderView.Kind? {
+            switch entry.kind {
+            case .row: .row(side: 42)
+            case .carousel: .strip(side: 160, spacing: 16, top: 6, isRound: entry.hasRoundArtwork)
+            case .grid: .grid(columns: ProviderSearchCategoryLayout.columns(for: viewportWidth), rows: ProviderSearchCategoryLayout.gridRows,
+                              rowHeight: ProviderSearchCategoryLayout.gridRowHeight, spacing: 24, side: 42)
+            case .heading, .principal, .action, .footer: nil
+            }
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { parent.entries.indices.contains(row) }
 
-        private func configure(_ view: ProviderSearchRowView, row: Int) {
-            guard parent.entries.indices.contains(row) else { view.prepareForReuse(); return }
+        private func configure(_ view: ProviderSearchRowView, row: Int, sketch: Bool = false) {
+            guard parent.entries.indices.contains(row) else { view.clear(); return }
+            configuredRowsForTesting += 1
             let entry = parent.entries[row]
             let key = rowKeys[row]
             let requestIdentity = parent.resetIdentity
             let measurementRevision = entry.measurementRevision
             let width = viewportWidth
-            view.configure(key: key, width: max(1, width), margin: ProviderSearchViewport.sideMargin,
+            view.configure(version: version(of: row), width: max(1, width), fixedHeight: entry.height, margin: ProviderSearchViewport.sideMargin,
                            trailingOverlap: parent.trailingOverlap,
-                           content: parent.rowContent(entry, width)) { [weak self] measured in
+                           content: AnyView(parent.rowContent(entry, width).environment(\.isCardSketch, sketch))) { [weak self] measured in
                 Task { @MainActor [weak self] in
                     guard let self, self.parent.resetIdentity == requestIdentity,
                           self.parent.entries.indices.contains(row),
@@ -218,6 +252,12 @@ struct ProviderSearchViewport: NSViewRepresentable {
                           abs(self.viewportWidth - width) < 0.5 else { return }
                     self.acceptMeasuredHeight(measured, for: key, row: row)
                 }
+            }
+            guard sketch else { view.ticket.cancel(); return }
+            let drawn = view.version
+            ScrollHydration.shared.enqueueAtRest(view.ticket, in: view) { [weak self, weak view] in
+                guard let self, let view, view.version == drawn, self.rowKeys.indices.contains(row), self.version(of: row) == drawn else { return }
+                self.configure(view, row: row)
             }
         }
 
@@ -327,15 +367,8 @@ struct ProviderSearchViewport: NSViewRepresentable {
             (scroll as? HomeFeedScrollView)?.onViewportLayout = nil
             table?.delegate = nil
             table?.dataSource = nil
-            if let table {
-                let range = table.rows(in: table.visibleRect)
-                if range.location != NSNotFound {
-                    for row in range.location..<NSMaxRange(range) {
-                        (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ProviderSearchRowView)?.prepareForReuse()
-                    }
-                }
-                (table as? ProviderSearchTableView)?.onActivate = nil
-            }
+            forgetRowViews()
+            (table as? ProviderSearchTableView)?.onActivate = nil
             headerView?.removeFromSuperview()
             headerView = nil
             table = nil
@@ -364,6 +397,8 @@ private struct ProviderSearchMeasurementIdentity: Hashable {
 @MainActor private final class ProviderSearchDocumentView: NSView {
     weak var table: NSTableView?
     override var isFlipped: Bool { true }
+    /// Redefinirlo alcanza para que macOS lo desplace sin esperar al hilo principal, como a una tabla suelta (FIX-444).
+    override func prepareContent(in rect: NSRect) { super.prepareContent(in: rect) }
 }
 
 @MainActor private final class ProviderSearchTableView: NSTableView {
@@ -378,14 +413,14 @@ private struct ProviderSearchMeasurementIdentity: Hashable {
 }
 
 @MainActor private final class ProviderSearchRowView: NSView {
-    static let identifier = NSUserInterfaceItemIdentifier("ProviderSearchRow")
     private let host = NSHostingView<AnyView>(rootView: AnyView(EmptyView()))
-    private var key: ProviderSearchRowKey?
+    /// Lo que está dibujado; nil si está vacía o sólo guarda el lugar.
+    private(set) var version: AnyHashable?
+    let ticket = ScrollHydration.Ticket()
     override var isFlipped: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        identifier = Self.identifier
         host.sizingOptions = [.intrinsicContentSize]
         host.safeAreaRegions = []
         host.autoresizingMask = [.width, .height]
@@ -394,23 +429,34 @@ private struct ProviderSearchMeasurementIdentity: Hashable {
     required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
     override func layout() { super.layout(); host.frame = bounds }
 
-    func configure(key: ProviderSearchRowKey, width: CGFloat, margin: CGFloat = 0, trailingOverlap: CGFloat = 0, content: AnyView,
-                   onMeasured: @escaping (CGFloat) -> Void) {
-        self.key = key
+    func configure(version: AnyHashable, width: CGFloat, fixedHeight: CGFloat?, margin: CGFloat = 0, trailingOverlap: CGFloat = 0,
+                   content: AnyView, onMeasured: @escaping (CGFloat) -> Void) {
+        self.version = version
         var transaction = Transaction(); transaction.disablesAnimations = true
         withTransaction(transaction) {
-            host.rootView = AnyView(content
+            let row = content
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: width, alignment: .topLeading)
                 .padding(.horizontal, margin)
                 .padding(.trailing, trailingOverlap)
                 .environment(\.sideBTrailingOverlap, trailingOverlap)
-                .background(GeometryReader { geometry in
-                    Color.clear.preference(key: ProviderSearchRowHeightPreference.self, value: geometry.size.height)
-                })
-                .onPreferenceChange(ProviderSearchRowHeightPreference.self) { height in
-                    onMeasured(height)
-                })
+            if fixedHeight != nil {
+                host.sizingOptions = []
+                host.rootView = AnyView(row.frame(maxHeight: .infinity, alignment: .center))
+            } else {
+                host.sizingOptions = [.intrinsicContentSize]
+                host.rootView = AnyView(row
+                    .background(GeometryReader { geometry in
+                        Color.clear.preference(key: ProviderSearchRowHeightPreference.self, value: geometry.size.height)
+                    })
+                    .onPreferenceChange(ProviderSearchRowHeightPreference.self) { height in
+                        onMeasured(height)
+                    })
+            }
+        }
+        if let fixedHeight, bounds.isEmpty {
+            // Recién creada: con su tamaño definitivo se acomoda una sola vez.
+            setFrameSize(NSSize(width: width + 2 * margin + trailingOverlap, height: fixedHeight))
         }
         host.invalidateIntrinsicContentSize()
         host.needsLayout = true
@@ -418,13 +464,14 @@ private struct ProviderSearchMeasurementIdentity: Hashable {
         host.layoutSubtreeIfNeeded()
         host.needsDisplay = true
         host.setNeedsDisplay(host.bounds)
+        guard fixedHeight == nil else { return }
         let idealHeight = host.fittingSize.height
         if idealHeight.isFinite, idealHeight > 1 { onMeasured(idealHeight) }
     }
 
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        key = nil
+    func clear() {
+        ticket.cancel()
+        version = nil
         host.rootView = AnyView(EmptyView())
     }
 }

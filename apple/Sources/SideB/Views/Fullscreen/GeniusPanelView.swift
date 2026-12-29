@@ -521,6 +521,8 @@ struct GeniusLyricsTextView: NSViewRepresentable {
 @MainActor
 final class GeniusLyricsScrollView: NSScrollView {
     var isScrollLocked: Bool = false
+    /// Interviene sólo el primer evento: sin declararlo, macOS deja de desplazarla en su hilo aparte (FIX-445).
+    override class var isCompatibleWithResponsiveScrolling: Bool { true }
 
     override func scrollWheel(with event: NSEvent) {
         if isScrollLocked {
@@ -533,6 +535,7 @@ final class GeniusLyricsScrollView: NSScrollView {
 
 @MainActor
 final class GeniusLyricsNSTextView: NSTextView {
+    override class var isCompatibleWithResponsiveScrolling: Bool { true }
     var onSelectAnnotation: ((Int64, CGRect) -> Void)?
     var isScrollLocked: Bool = false
     private(set) var hoveredReferentId: Int64?

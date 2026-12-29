@@ -172,7 +172,7 @@ struct WindowRootView: View {
     @State private var sidebarWidthPersistTask: Task<Void, Never>?
     // Panel derecho Ahora suena redimensionable (FIX-356).
     @State private var storedPlaybackPanelWidth: CGFloat = PlaybackSidebarLayout.storedWidth(in: HomeAppearance.preferences)
-    @State private var detailWidth: CGFloat = 0
+    @State private var pageWidth = PageWidthHold()
     @State private var panelResize = PlaybackPanelResizeModel()
     @State private var titlebarHeight: CGFloat = 0
     @State private var navigationHeaderWidth: CGFloat = 620
@@ -422,7 +422,7 @@ struct WindowRootView: View {
     }
 
     /// Ancho de la columna de detalle (la sidebar nativa es hermana, no reserva); antes de medirse se usa el de ventana.
-    private var playbackAvailableWindowWidth: CGFloat { detailWidth > 0 ? detailWidth : navigationHeaderWidth }
+    private var playbackAvailableWindowWidth: CGFloat { pageWidth.settledColumn > 0 ? pageWidth.settledColumn : navigationHeaderWidth }
 
     private var playbackPanelMaximum: CGFloat {
         PlaybackSidebarLayout.availableWidth(windowWidth: playbackAvailableWindowWidth, leftReserve: 0)
@@ -449,18 +449,24 @@ struct WindowRootView: View {
         } detail: {
             detailContent
                 .ignoresSafeArea(.container, edges: .top)
-                .onGeometryChange(for: CGFloat.self) { ($0.size.width / 8).rounded(.down) * 8 } action: { detailWidth = $0 }
         }
         .navigationSplitViewStyle(.balanced)
-        .onChange(of: columnVisibility, initial: true) { _, _ in sidebarInset.isExpanded = isSidebarExpanded && !playerViewModel.isFullscreenPresented }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth.report(window: $0) }
+        .onChange(of: columnVisibility, initial: true) { _, _ in
+            sidebarInset.isExpanded = isSidebarExpanded && !playerViewModel.isFullscreenPresented
+            pageWidth.sidebarChanged(expanded: isSidebarExpanded, sidebar: sidebarInset.expandedWidth)
+        }
         .onChange(of: playerViewModel.isFullscreenPresented) { _, _ in sidebarInset.isExpanded = isSidebarExpanded && !playerViewModel.isFullscreenPresented }
         .onChange(of: playerViewModel.isFullscreenPresented) { _, presented in
             // La sidebar nativa vive en su propia columna: para que el fullscreen cubra toda la ventana se colapsa y se restaura.
             if presented {
+                pageWidth.covered(true)
                 sidebarVisibilityBeforeFullscreen = columnVisibility
                 withAnimation(NavPresentation.animation(reduceMotion: reduceMotion)) { columnVisibility = .detailOnly }
             } else if let previous = sidebarVisibilityBeforeFullscreen {
                 sidebarVisibilityBeforeFullscreen = nil
+                pageWidth.sidebarChanged(expanded: previous != .detailOnly, sidebar: sidebarInset.expandedWidth)
+                pageWidth.covered(false)
                 withAnimation(NavPresentation.animation(reduceMotion: reduceMotion)) { columnVisibility = previous }
             }
         }
@@ -618,19 +624,26 @@ struct WindowRootView: View {
                 .contentEdgeFrame()
             }
             .modifier(PlaybackPageReserve(model: panelResize, storedWidth: storedPlaybackPanelWidth,
-                windowWidth: playbackAvailableWindowWidth, presented: playerViewModel.isPlaybackSidebarPresented))
+                windowWidth: playbackAvailableWindowWidth, mode: playerViewModel.playbackPresentation.mode))
+            .modifier(HeldPageWidth(hold: pageWidth))
             .zIndex(0)
 
-            FullscreenBackdrop(thumbnail: playerViewModel.currentTrack?.thumbnail,
-                               trackID: playerViewModel.currentTrack?.videoId)
-                .opacity(playerViewModel.isFullscreenPresented ? 1 : 0)
+            SlidingSurface(isPresented: playerViewModel.isFullscreenPresented) {
+                FullscreenBackdrop(thumbnail: playerViewModel.currentTrack?.thumbnail,
+                                   trackID: playerViewModel.currentTrack?.videoId)
+            }
+                .modifier(WindowWideSurface(hold: pageWidth))
+                .ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 .modifier(FullscreenGestureMotion(presentation: gesturePresentation))
                 .zIndex(1)
 
             FullscreenCanvas(viewModel: playerViewModel,
-                             isSidebarExpanded: .constant(false), router: router,
+                             sidebarSpace: pageWidth, router: router,
                              lateralWidth: playbackPanelWidth, lateralMaximum: playbackPanelMaximum,
                              onResizeLateral: { resizePlaybackPanel(to: $0, commit: $1) }, resizeModel: panelResize)
+                .modifier(WindowWideSurface(hold: pageWidth))
                 .overlay(alignment: .top) {
                     FullscreenDismissGestureIndicatorView(presentation: gesturePresentation)
                         .padding(.top, titlebarHeight + 12)
@@ -750,6 +763,7 @@ struct WindowRootView: View {
         .environment(\.collectionBackgroundController, collectionBackground)
         .focusedSceneValue(\.sideBMenuContext, menuContext)
         .onAppear(perform: configureMenuContext)
+        .task { await ScrollLab.runIfRequested(router: router) }
     }
 
     var body: some View {

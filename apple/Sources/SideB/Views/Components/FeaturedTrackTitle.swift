@@ -113,6 +113,7 @@ struct FeaturedTrackTitle: View {
 }
 private struct FeaturedNativeTitle: NSViewRepresentable {
     @Environment(\.sideBPageIsActive) private var pageIsActive
+    @Environment(\.isCardSketch) private var isSketch
     let track: SongItemRecord
     let color: Color
     let pointSize: CGFloat
@@ -128,6 +129,8 @@ private struct FeaturedNativeTitle: NSViewRepresentable {
         field.setFeaturedVisible(pageIsActive)
         field.font = .systemFont(ofSize:pointSize,weight:pointSize > 20 ? .bold : .semibold)
         field.textColor = NSColor(color)
+        // Los enlaces de los invitados se miden y se buscan recién con la fila quieta.
+        guard !isSketch else { field.stringValue = track.title; return }
         field.configureFeatured(track:track,isTitle:true,onNavigate:onNavigate)
         field.prefetchFeatured()
     }

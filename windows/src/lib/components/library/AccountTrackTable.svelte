@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { AccountSongDto } from '$lib/account/types';
+  import type { TrackSpan } from '$lib/detail/aheadPages';
   import TrackList from '../common/TrackList.svelte';
   import type { MenuMove } from '$lib/menu/types';
   type MenuEvent = MouseEvent | KeyboardEvent;
   interface Props {
+    tail?: TrackSpan<AccountSongDto>[]; onNeedRows?: (first: number, last: number) => void;
     active?: boolean; source?: { kind: string; id: string }; indexOffset?: number; occurrenceIndices?: number[]; occurrenceKeys?: string[]; detail?: boolean;
     items: AccountSongDto[]; currentTrackId: string | null; isPlaying: boolean;
     onPlay: (index: number) => void; onOpenArtist?: (id: string) => void;

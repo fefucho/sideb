@@ -84,7 +84,7 @@ final class HomeFeedScrollTests: XCTestCase {
         XCTAssertEqual(coordinator.rows.sectionIndex(forRow: 2), 1)
         XCTAssertEqual(coordinator.rows.loadMoreRow, 3)
         XCTAssertTrue(coordinator.tableView(table, viewFor: table.tableColumns.first, row: 0) is NSHostingView<AnyView>)
-        XCTAssertEqual(coordinator.tableView(table, viewFor: table.tableColumns.first, row: 2)?.identifier?.rawValue, "HomeShelfRow")
+        XCTAssertTrue(coordinator.tableView(table, viewFor: table.tableColumns.first, row: 2) is HomeShelfRowView)
         XCTAssertEqual(coordinator.tableView(table, heightOfRow: 2), 284)
         XCTAssertEqual(coordinator.tableView(table, heightOfRow: 3), 68)
         let headerRect = table.rect(ofRow: 0)

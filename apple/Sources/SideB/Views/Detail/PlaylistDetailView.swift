@@ -33,6 +33,7 @@ struct PlaylistDetailView: View {
                 } else if let playlist = viewModel.playlist {
                     NativeTrackTableView(
                         tracks: viewModel.displayedTracks,
+                        tail: viewModel.displayedTail,
                         currentTrackVideoId: playerViewModel.currentTrack?.videoId,
                         isPlaying: playerViewModel.isPlaying,
                         playerViewModel: playerViewModel,
@@ -67,6 +68,9 @@ struct PlaylistDetailView: View {
                             guard playlist.continuation?.isEmpty == false else { return }
                             Task { await viewModel.loadMore(core: rustCore) }
                         },
+                        onNeedRows: { positions in
+                            Task { await viewModel.loadVisible(positions, core: rustCore) }
+                        },
                         contentInsets: NSEdgeInsets(top: 0, left: 0, bottom: 120, right: 0),
                         scrollingHeader: AnyView(headerView(playlist: playlist)),
                         scrollingHeaderHeight: headerHeight,
@@ -85,7 +89,8 @@ struct PlaylistDetailView: View {
                         await viewModel.prepareDisplayedTracks(core: rustCore)
                     }
                     .overlay(alignment: .bottom) {
-                        if viewModel.isLoadingMore {
+                        // Con el total conocido, los lugares reservados ya muestran que falta algo.
+                        if viewModel.isLoadingMore, viewModel.displayedTail.isEmpty {
                             HStack(spacing: 8) {
                                 ProgressView()
                                     .controlSize(.small)

@@ -715,6 +715,18 @@ public protocol SideBCoreProtocol : AnyObject {
     func getPlaylistJson(browseId: String) async throws  -> String
     
     /**
+     * The page of a playlist starting at any row, for a list scrolled past what is loaded. `None`
+     * when this list can only be paged in order.
+     */
+    func getPlaylistPageAt(token: String, row: UInt32) async throws  -> PlaylistContinuationRecord?
+    
+    /**
+     * The rest of a playlist from `token`, several pages at a time when `track_count` is known.
+     * Same contract as `get_playlist_continuation`: while there is a continuation, there is more.
+     */
+    func getPlaylistRest(token: String, trackCount: UInt32?) async throws  -> PlaylistContinuationRecord
+    
+    /**
      * Get dynamic radio for a track.
      * First tries the canonical YouTube Music radio RDAMVM{video_id}.
      * If empty or only 1 item, falls back to bare /next + automix_playlist_id.
@@ -1718,6 +1730,48 @@ open func getPlaylistJson(browseId: String)async throws  -> String {
             completeFunc: ffi_sideb_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_sideb_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeSideBError.lift
+        )
+}
+    
+    /**
+     * The page of a playlist starting at any row, for a list scrolled past what is loaded. `None`
+     * when this list can only be paged in order.
+     */
+open func getPlaylistPageAt(token: String, row: UInt32)async throws  -> PlaylistContinuationRecord? {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_sideb_core_fn_method_sidebcore_get_playlist_page_at(
+                    self.uniffiClonePointer(),
+                    FfiConverterString.lower(token),FfiConverterUInt32.lower(row)
+                )
+            },
+            pollFunc: ffi_sideb_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_sideb_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_sideb_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypePlaylistContinuationRecord.lift,
+            errorHandler: FfiConverterTypeSideBError.lift
+        )
+}
+    
+    /**
+     * The rest of a playlist from `token`, several pages at a time when `track_count` is known.
+     * Same contract as `get_playlist_continuation`: while there is a continuation, there is more.
+     */
+open func getPlaylistRest(token: String, trackCount: UInt32?)async throws  -> PlaylistContinuationRecord {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_sideb_core_fn_method_sidebcore_get_playlist_rest(
+                    self.uniffiClonePointer(),
+                    FfiConverterString.lower(token),FfiConverterOptionUInt32.lower(trackCount)
+                )
+            },
+            pollFunc: ffi_sideb_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_sideb_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_sideb_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaylistContinuationRecord.lift,
             errorHandler: FfiConverterTypeSideBError.lift
         )
 }
@@ -5531,12 +5585,20 @@ public func FfiConverterTypeNextResultRecord_lower(_ value: NextResultRecord) ->
 public struct PlaylistContinuationRecord {
     public var items: [SongItemRecord]
     public var continuation: String?
+    /**
+     * Position `continuation` starts from, counting the unavailable songs too.
+     */
+    public var nextRow: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(items: [SongItemRecord], continuation: String?) {
+    public init(items: [SongItemRecord], continuation: String?, 
+        /**
+         * Position `continuation` starts from, counting the unavailable songs too.
+         */nextRow: UInt32? = nil) {
         self.items = items
         self.continuation = continuation
+        self.nextRow = nextRow
     }
 }
 
@@ -5550,12 +5612,16 @@ extension PlaylistContinuationRecord: Equatable, Hashable {
         if lhs.continuation != rhs.continuation {
             return false
         }
+        if lhs.nextRow != rhs.nextRow {
+            return false
+        }
         return true
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(items)
         hasher.combine(continuation)
+        hasher.combine(nextRow)
     }
 }
 
@@ -5568,13 +5634,15 @@ public struct FfiConverterTypePlaylistContinuationRecord: FfiConverterRustBuffer
         return
             try PlaylistContinuationRecord(
                 items: FfiConverterSequenceTypeSongItemRecord.read(from: &buf), 
-                continuation: FfiConverterOptionString.read(from: &buf)
+                continuation: FfiConverterOptionString.read(from: &buf), 
+                nextRow: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
     public static func write(_ value: PlaylistContinuationRecord, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeSongItemRecord.write(value.items, into: &buf)
         FfiConverterOptionString.write(value.continuation, into: &buf)
+        FfiConverterOptionUInt32.write(value.nextRow, into: &buf)
     }
 }
 
@@ -5608,10 +5676,24 @@ public struct PlaylistDetailRecord {
     public var collaborative: Bool
     public var sort: String?
     public var sortEditable: Bool
+    /**
+     * Songs the header announces, including the unavailable ones that never come as rows.
+     */
+    public var trackCount: UInt32?
+    /**
+     * Position `continuation` starts from, counting the unavailable songs too.
+     */
+    public var nextRow: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, title: String, subtitle: String?, thumbnail: String?, description: String?, items: [SongItemRecord], continuation: String?, owned: Bool, inLibrary: Bool, privacy: String?, collaborative: Bool, sort: String?, sortEditable: Bool) {
+    public init(id: String, title: String, subtitle: String?, thumbnail: String?, description: String?, items: [SongItemRecord], continuation: String?, owned: Bool, inLibrary: Bool, privacy: String?, collaborative: Bool, sort: String?, sortEditable: Bool, 
+        /**
+         * Songs the header announces, including the unavailable ones that never come as rows.
+         */trackCount: UInt32? = nil, 
+        /**
+         * Position `continuation` starts from, counting the unavailable songs too.
+         */nextRow: UInt32? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -5625,6 +5707,8 @@ public struct PlaylistDetailRecord {
         self.collaborative = collaborative
         self.sort = sort
         self.sortEditable = sortEditable
+        self.trackCount = trackCount
+        self.nextRow = nextRow
     }
 }
 
@@ -5671,6 +5755,12 @@ extension PlaylistDetailRecord: Equatable, Hashable {
         if lhs.sortEditable != rhs.sortEditable {
             return false
         }
+        if lhs.trackCount != rhs.trackCount {
+            return false
+        }
+        if lhs.nextRow != rhs.nextRow {
+            return false
+        }
         return true
     }
 
@@ -5688,6 +5778,8 @@ extension PlaylistDetailRecord: Equatable, Hashable {
         hasher.combine(collaborative)
         hasher.combine(sort)
         hasher.combine(sortEditable)
+        hasher.combine(trackCount)
+        hasher.combine(nextRow)
     }
 }
 
@@ -5711,7 +5803,9 @@ public struct FfiConverterTypePlaylistDetailRecord: FfiConverterRustBuffer {
                 privacy: FfiConverterOptionString.read(from: &buf), 
                 collaborative: FfiConverterBool.read(from: &buf), 
                 sort: FfiConverterOptionString.read(from: &buf), 
-                sortEditable: FfiConverterBool.read(from: &buf)
+                sortEditable: FfiConverterBool.read(from: &buf), 
+                trackCount: FfiConverterOptionUInt32.read(from: &buf), 
+                nextRow: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
@@ -5729,6 +5823,8 @@ public struct FfiConverterTypePlaylistDetailRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.collaborative, into: &buf)
         FfiConverterOptionString.write(value.sort, into: &buf)
         FfiConverterBool.write(value.sortEditable, into: &buf)
+        FfiConverterOptionUInt32.write(value.trackCount, into: &buf)
+        FfiConverterOptionUInt32.write(value.nextRow, into: &buf)
     }
 }
 
@@ -7877,6 +7973,30 @@ fileprivate struct FfiConverterOptionTypeLyricsInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePlaylistContinuationRecord: FfiConverterRustBuffer {
+    typealias SwiftType = PlaylistContinuationRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlaylistContinuationRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlaylistContinuationRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSearchCorrectionRecord: FfiConverterRustBuffer {
     typealias SwiftType = SearchCorrectionRecord?
 
@@ -8813,6 +8933,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sideb_core_checksum_method_sidebcore_get_playlist_json() != 13903) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sideb_core_checksum_method_sidebcore_get_playlist_page_at() != 59230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sideb_core_checksum_method_sidebcore_get_playlist_rest() != 56450) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sideb_core_checksum_method_sidebcore_get_radio() != 10205) {

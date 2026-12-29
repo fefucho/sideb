@@ -330,6 +330,9 @@ struct NativeSeparatedQueueView: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard rows.indices.contains(row) else { return nil }
             if track(at: row) != nil {
+                if let place = ScrollHydration.shared.place(in: tableView, kind: .row(side: 36), insets: NSEdgeInsets(top: 0, left: 36, bottom: 0, right: 0)) {
+                    return place
+                }
                 let identifier = NSUserInterfaceItemIdentifier("SeparatedQueueTrack")
                 let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? NativeQueueTrackCellView) ?? NativeQueueTrackCellView()
                 cell.identifier = identifier
@@ -584,6 +587,8 @@ struct NativeSeparatedQueueView: NSViewRepresentable {
         }
     }
     final class QueueScrollView: NSScrollView {
+        /// Interviene sólo el primer evento: sin declararlo, macOS deja de desplazarla en su hilo aparte (FIX-445).
+        override class var isCompatibleWithResponsiveScrolling: Bool { true }
         weak var owner: Coordinator?
         private var fitting = false
         func fitWidth() {

@@ -98,4 +98,23 @@ if(!process.execArgv.includes('--conditions=browser')) {
     const filtered=await render(false);assert.equal(filtered.host.querySelector('table').getAttribute('style'),width,'filtering keeps the same column widths (PLA-06)');
     filtered.host.querySelector('.track-menu').click();assert.equal(filtered.menus[0][1],undefined);await filtered.dispose();
   });
+  const tailSource=`<script>
+    import TrackList from '$lib/components/common/TrackList.svelte';
+    let {items,tail,onPlay,onNeedRows}=$props();
+  </script>
+  <TrackList {items} {tail} source={{kind:'playlist',id:'PL1'}} currentTrackId={null} isPlaying={false} detail {onPlay} {onNeedRows} />`;
+  const TailFixture=(await import(await moduleFor(path.join(root,'scripts/fixtures/TrackListTail.svelte'),tailSource))).default;
+  test('songs that were never requested are empty places without text; loose pages can be played by position',async()=>{
+    const host=document.createElement('div');document.body.append(host);const played=[];let instance;
+    const items=['a','b'].map(id=>({videoId:id,title:id,artists:'Artist'})),loose=['x','y'].map(id=>({videoId:id,title:id,artists:'Artist'}));
+    flushSync(()=>instance=mount(TailFixture,{target:host,props:{items,tail:[{count:3,row:2,items:null},{count:2,row:5,items:loose},{count:1,row:7,items:null}],onPlay:index=>played.push(index),onNeedRows:()=>{}},intro:false}));
+    assert.equal(host.querySelector('table').getAttribute('aria-rowcount'),'8');
+    const rows=[...host.querySelectorAll('tbody tr')];
+    assert.deepEqual(rows.map(row=>row.classList.contains('placeholder')),[false,false,true,true,true,false,false,true]);
+    assert.ok(rows.filter(row=>row.classList.contains('placeholder')).every(row=>row.textContent.trim()===''&&row.getAttribute('aria-hidden')==='true'&&!row.querySelector('button,img')));
+    rows[6].dispatchEvent(new dom.MouseEvent('click',{bubbles:true,detail:1}));flushSync();assert.deepEqual(played,[6]);
+    rows[6].querySelector('.title-text').dispatchEvent(new dom.KeyboardEvent('keydown',{bubbles:true,key:'ArrowUp'}));flushSync();await tick();
+    assert.equal(document.activeElement,host.querySelectorAll('tbody tr')[5].querySelector('.title-text'));
+    await unmount(instance);host.remove();
+  });
 }

@@ -3,7 +3,7 @@ import SwiftUI
 import SideBCore
 
 struct ExploreCatalogHeaderIdentity: Equatable {
-    let route: ExploreRoute
+    let route: AnyHashable
     let session: Int
     let loading: Bool
     let error: String?
@@ -20,7 +20,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
     @Environment(\.sideBPageRetainsInactiveVisuals) private var retainInactiveVisuals
     enum Axis { case vertical, horizontal }
     let cards: [BrowseCardRecord]
-    let route: ExploreRoute
+    /// Qué página es: al cambiar se vuelve a empezar desde arriba.
+    let route: AnyHashable
     let sessionRevision: Int
     var axis: Axis = .vertical
     /// Fila horizontal: margen de la página que el viewport anula para llegar a los bordes (FIX-362); se repone
@@ -28,6 +29,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
     var edgeInset: CGFloat = 0
     /// Tramo del carril que queda debajo del reproductor lateral: se suma al final del recorrido (FIX-433).
     var trailingOverlap: CGFloat = 0
+    /// Cómo la nombra VoiceOver. Sin nombre, es un catálogo de Explorar.
+    var label: String? = nil
     var header: AnyView? = nil
     var headerIdentity: ExploreCatalogHeaderIdentity? = nil
     var isObscured = false
@@ -39,6 +42,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
     let onPlay: (BrowseCardRecord) -> Void
     let menuProvider: (BrowseCardRecord) -> NSMenu?
 
+    private var spokenLabel: String { label ?? L10n.text(axis == .vertical ? "explore.catalog.accessibility" : "explore.releases.accessibility") }
+
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
     func makeNSView(context: Context) -> NSScrollView { makeScrollView(coordinator: context.coordinator) }
 
@@ -48,7 +53,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
     }
 
     func makeScrollView(coordinator: Coordinator) -> NSScrollView {
-        let scroll = axis == .vertical ? HomeFeedScrollView() : NSScrollView()
+        let scroll = axis == .vertical ? HomeFeedScrollView() : IndicatedRailScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = axis == .vertical
         scroll.hasHorizontalScroller = axis == .horizontal
@@ -76,7 +81,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
                             withIdentifier: ExploreCatalogHeaderView.identifier)
         collection.dataSource = coordinator
         collection.delegate = coordinator
-        collection.setAccessibilityLabel(axis == .vertical ? L10n.text("explore.catalog.accessibility") : L10n.text("explore.releases.accessibility"))
+        collection.setAccessibilityLabel(spokenLabel)
         collection.onActivateSelection = { [weak coordinator] in coordinator?.open(at: $0) }
         collection.onHoverPosition = { [weak coordinator] in coordinator?.updateHover(at: $0) }
         collection.onViewportMoved = { [weak coordinator] in coordinator?.scheduleHoverUpdate() }
@@ -90,6 +95,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.boundsChanged(_:)),
                                                name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.scheduleHoverUpdate),
+                                               name: ScrollHydration.didRest, object: nil)
         coordinator.updateGeometry()
         collection.reloadData()
         return scroll
@@ -98,7 +105,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         if context.coordinator.localizationRevision != localizationRevision, !isObscured {
             context.coordinator.localizationRevision = localizationRevision
-            (scroll.documentView as? NSCollectionView)?.setAccessibilityLabel(axis == .vertical ? L10n.text("explore.catalog.accessibility") : L10n.text("explore.releases.accessibility"))
+            (scroll.documentView as? NSCollectionView)?.setAccessibilityLabel(spokenLabel)
             context.coordinator.refreshVisibleLocalization()
         }
         updateScrollView(scroll, coordinator: context.coordinator)
@@ -110,7 +117,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
             if !coordinator.isSuspended {
                 coordinator.updateHover(at: nil)
                 for case let item as HomeCollectionItem in coordinator.collection?.visibleItems() ?? [] {
-                    item.content.setFeedVisible(false)
+                    item.loaded?.setFeedVisible(false)
                 }
             }
             coordinator.isSuspended = true
@@ -126,7 +133,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
         scroll.isHidden = isObscured && !gesturePreviewVisible && !retainInactiveVisuals
         if resumed || old.isObscured != isObscured {
             coordinator.updateHover(at: nil)
-            for case let item as HomeCollectionItem in collection.visibleItems() { item.content.setFeedVisible(!isObscured) }
+            for case let item as HomeCollectionItem in collection.visibleItems() { item.loaded?.setFeedVisible(!isObscured) }
         }
         if reset || old.cards.map(\.exploreIdentity) != cards.map(\.exploreIdentity) {
             coordinator.updateHover(at: nil)
@@ -154,7 +161,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
         (scroll as? HomeFeedScrollView)?.onViewportLayout = nil
         coordinator.updateHover(at: nil)
         if let collection = coordinator.collection {
-            for case let item as HomeCollectionItem in collection.visibleItems() { item.content.prepareForReuse() }
+            for case let item as HomeCollectionItem in collection.visibleItems() { item.prepareForReuse() }
             collection.dataSource = nil
             collection.delegate = nil
             collection.onActivateSelection = nil
@@ -189,7 +196,7 @@ struct ExploreCatalogGridView: NSViewRepresentable {
 
         func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
             let item = collectionView.makeItem(withIdentifier: HomeCollectionItem.identifier, for: indexPath) as! HomeCollectionItem
-            configure(item, at: indexPath)
+            hydrate(item, at: indexPath)
             return item
         }
 
@@ -206,8 +213,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
                             forRepresentedObjectAt indexPath: IndexPath) {
             guard let item = item as? HomeCollectionItem else { return }
             item.view.isHidden = false
-            configure(item, at: indexPath)
-            item.content.setFeedVisible(!isSuspended && !parent.isObscured)
+            hydrate(item, at: indexPath)
+            item.loaded?.setFeedVisible(!isSuspended && !parent.isObscured)
         }
 
         func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem,
@@ -215,8 +222,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
             guard let item = item as? HomeCollectionItem else { return }
             if hoveredItem === item { updateHover(at: nil) }
             // Cancel this consumer and animations immediately, including prepared offscreen cells.
-            item.content.setFeedVisible(false)
-            item.content.prepareForReuse()
+            item.loaded?.setFeedVisible(false)
+            item.prepareForReuse()
             // AppKit deja montada la vista de una celda reciclada: al achicarse la cuadrícula quedaba encimada (FIX-437).
             item.view.isHidden = true
         }
@@ -226,13 +233,26 @@ struct ExploreCatalogGridView: NSViewRepresentable {
             return parent.cards[indexPath.item]
         }
 
+        private func hydrate(_ item: HomeCollectionItem, at indexPath: IndexPath) {
+            guard let card = card(at: indexPath) else { return }
+            let width = layout?.itemSize.width ?? 160
+            item.hydrateCard(id: "\(card.kind):\(card.id)", kind: card.kind, width: width, keepsControls: keepsControls(card),
+                             sketch: { HomeItemView.sketch(record: Self.record(card), style: .largeCard, width: $0.width, linksArtists: false) }) { [weak self, weak item] _ in
+                guard let self, let item else { return }
+                self.configure(item, at: indexPath)
+            }
+        }
+
+        private static func record(_ card: BrowseCardRecord) -> HomeItemRecord {
+            HomeItemRecord(kind: card.kind == "video" ? "song" : card.kind, id: card.id, title: card.title,
+                subtitle: card.subtitle, thumbnail: card.thumbnail, duration: card.duration,
+                artists: nil, artistId: nil, album: nil, albumId: nil, artistRuns: [], explicit: false, contentRating: card.contentRating)
+        }
+
         func configure(_ item: HomeCollectionItem, at indexPath: IndexPath) {
             guard let card = card(at: indexPath) else { return }
             configuredItems += 1
-            let record = HomeItemRecord(kind: card.kind == "video" ? "song" : card.kind, id: card.id, title: card.title,
-                subtitle: card.subtitle, thumbnail: card.thumbnail, duration: card.duration,
-                artists: nil, artistId: nil, album: nil, albumId: nil, artistRuns: [], explicit: false, contentRating: card.contentRating)
-            item.content.configure(record: record, style: .largeCard, currentTrackID: nil, isPlaying: parent.isPlaying,
+            item.content.configure(record: Self.record(card), style: .largeCard, currentTrackID: nil, isPlaying: parent.isPlaying,
                 queueContext: parent.queueContext,
                 onCard: { [weak self] in self?.open(card) },
                 onCover: { [weak self] in self?.open(card) },
@@ -255,14 +275,15 @@ struct ExploreCatalogGridView: NSViewRepresentable {
         func configureVisibleItems() {
             guard let collection else { return }
             for index in collection.indexPathsForVisibleItems() {
-                if let item = collection.item(at: index) as? HomeCollectionItem { configure(item, at: index) }
+                if let item = collection.item(at: index) as? HomeCollectionItem { hydrate(item, at: index) }
             }
         }
 
         func refreshVisibleLocalization() {
             guard let collection else { return }
             for case let item as HomeCollectionItem in collection.visibleItems() {
-                item.content.refreshLocalization(
+                item.redraw()
+                item.loaded?.refreshLocalization(
                     currentTrackID: nil,
                     currentAlbumBrowseId: nil,
                     currentPlaylistBrowseId: nil,
@@ -270,6 +291,10 @@ struct ExploreCatalogGridView: NSViewRepresentable {
                     queueContext: parent.queueContext
                 )
             }
+        }
+
+        private func keepsControls(_ card: BrowseCardRecord) -> Bool {
+            isLoading(card) || HomeItemView.isCurrent(kind: Self.record(card).kind, id: card.id, context: parent.queueContext)
         }
 
         private func isLoading(_ card: BrowseCardRecord) -> Bool {
@@ -286,8 +311,10 @@ struct ExploreCatalogGridView: NSViewRepresentable {
             guard let collection else { return }
             for index in collection.indexPathsForVisibleItems() {
                 guard let item = collection.item(at: index) as? HomeCollectionItem, let card = card(at: index) else { continue }
-                item.content.updatePlayback(currentTrackID: nil, isPlaying: parent.isPlaying, queueContext: parent.queueContext)
-                item.content.setLoading(isLoading(card))
+                item.update(keepsControls: keepsControls(card)) {
+                    $0.updatePlayback(currentTrackID: nil, isPlaying: parent.isPlaying, queueContext: parent.queueContext)
+                    $0.setLoading(isLoading(card))
+                }
             }
         }
 
@@ -334,8 +361,8 @@ struct ExploreCatalogGridView: NSViewRepresentable {
             scheduleHoverUpdate()
         }
 
-        func scheduleHoverUpdate() {
-            guard !hoverUpdateScheduled else { return }
+        @objc func scheduleHoverUpdate() {
+            guard !hoverUpdateScheduled, !isSuspended, !ScrollHydration.shared.isMoving else { return }
             hoverUpdateScheduled = true
             Task { @MainActor [weak self] in
                 await Task.yield()
@@ -349,14 +376,16 @@ struct ExploreCatalogGridView: NSViewRepresentable {
         }
 
         func updateHover(at point: NSPoint?) {
+            // En movimiento pasarían por debajo del puntero todas las tarjetas, una por una.
+            guard point == nil || !ScrollHydration.shared.isMoving else { return }
             guard let collection, let point, !isSuspended && !parent.isObscured,
                   collection.visibleRect.contains(point), let index = collection.indexPathForItem(at: point),
                   let item = collection.item(at: index) as? HomeCollectionItem else {
-                hoveredItem?.content.setHovered(false)
+                hoveredItem?.loaded?.setHovered(false)
                 hoveredItem = nil
                 return
             }
-            if hoveredItem !== item { hoveredItem?.content.setHovered(false); hoveredItem = item }
+            if hoveredItem !== item { hoveredItem?.loaded?.setHovered(false); hoveredItem = item }
             item.content.setHovered(true, localPoint: item.content.convert(point, from: collection))
         }
     }

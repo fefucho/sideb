@@ -127,11 +127,13 @@ struct HomeFeaturedView: View {
         .sheet(isPresented: $showsAll) {
             VStack {
                 HStack { Text(collectionKind.title).font(.title2); Spacer(); Button(L10n.text("app.close")) { showsAll = false }.keyboardShortcut(.cancelAction) }
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 180))], spacing: 14) {
+                PageScroll {
+                    TileGrid(minimum: 180, spacing: 8) {
                         ForEach(collections.map(FeaturedItem.init)) { item in
-                            collectionCard(item.record, width: 180, height: 180 + HomeFeaturedLayout.albumTextHeight)
-                                .id(item.id)
+                            HydratedContent(card: 180, textHeight: HomeFeaturedLayout.albumTextHeight) {
+                                collectionCard(item.record, width: 180, height: 180 + HomeFeaturedLayout.albumTextHeight)
+                            }
+                            .id(item.id)
                         }
                     }
                 }

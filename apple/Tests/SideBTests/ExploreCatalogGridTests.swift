@@ -14,7 +14,7 @@ import XCTest
                       axis: ExploreCatalogGridView.Axis = .vertical,
                       onOpen: @escaping (BrowseCardRecord) -> Void = { _ in },
                       onPlay: @escaping (BrowseCardRecord) -> Void = { _ in }) -> ExploreCatalogGridView {
-        ExploreCatalogGridView(cards: cards, route: .releases, sessionRevision: session, axis: axis,
+        ExploreCatalogGridView(cards: cards, route: ExploreRoute.releases, sessionRevision: session, axis: axis,
                                onOpen: onOpen, onPlay: onPlay, menuProvider: { card in
             let menu = NSMenu(title: card.id)
             menu.addItem(withTitle: card.title, action: nil, keyEquivalent: "")
@@ -121,7 +121,7 @@ import XCTest
         for _ in 0..<6 { scroll.layoutSubtreeIfNeeded(); window.displayIfNeeded(); try await Task.sleep(for: .milliseconds(16)) }
         let owned = collection.visibleItems().map(\.view)
         XCTAssertFalse(owned.isEmpty)
-        let cells = collection.subviews.filter { $0 is HomeItemView && !$0.isHidden && $0.frame.intersects(collection.visibleRect) }
+        let cells = collection.subviews.filter { $0.subviews.contains { $0 is HomeItemView } && !$0.isHidden && $0.frame.intersects(collection.visibleRect) }
         XCTAssertFalse(cells.isEmpty)
         for cell in cells { XCTAssertTrue(owned.contains { $0 === cell }, "Tarjeta reciclada a la vista en \(cell.frame)") }
     }
@@ -225,7 +225,7 @@ import XCTest
     func testEmptyAndLoadedCatalogKeepOneMeasuredScrollingHeader() async throws {
         var view = grid([])
         view.header = AnyView(Text("Lanzamientos").padding(30))
-        view.headerIdentity = .init(route: .releases, session: 1, loading: true, error: nil, empty: true)
+        view.headerIdentity = .init(route: ExploreRoute.releases, session: 1, loading: true, error: nil, empty: true)
         let coordinator = view.makeCoordinator()
         let scroll = view.makeScrollView(coordinator: coordinator)
         defer { ExploreCatalogGridView.dismantleNSView(scroll, coordinator: coordinator) }
@@ -236,7 +236,7 @@ import XCTest
         XCTAssertGreaterThan(flow.headerReferenceSize.height, 60)
         XCTAssertLessThan(flow.headerReferenceSize.height, 110)
         view.header = AnyView(Text("Loaded").padding(50))
-        view.headerIdentity = .init(route: .releases, session: 1, loading: false, error: nil, empty: false)
+        view.headerIdentity = .init(route: ExploreRoute.releases, session: 1, loading: false, error: nil, empty: false)
         view = ExploreCatalogGridView(cards: cards(101), route: view.route, sessionRevision: view.sessionRevision,
             header: view.header, headerIdentity: view.headerIdentity, onOpen: { _ in }, onPlay: { _ in }, menuProvider: { _ in nil })
         view.updateScrollView(scroll, coordinator: coordinator)

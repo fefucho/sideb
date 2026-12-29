@@ -4,9 +4,180 @@ Memoria de cambios de Side B para investigar problemas y regresiones. Buscar aqu
 
 Tags de ámbito: `[Apple]`, `[Windows]`, `[Compartido]`. Core y herramientas comunes usan Compartido, detallando el componente. El tag indica dónde se hizo el cambio; no demuestra que ambas plataformas hayan sido verificadas. Estados, fechas, componentes y relaciones se conservan dentro de cada entrada.
 
-Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-438** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
+Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-450** (FIX-371 y PAR-070 quedan reservados para la rama `windows/resizable-sidebars`, sin integrar). Los IDs repetidos FIX-285/286/287 (2026-11-02) se desambiguaron renumerando las entradas de proveedor visual como FIX-310/311/312; FIX-285/286/287 conservan las de Inicio y recomendaciones laterales. Se conservaron los FIX/FEAT históricos. Dos números antiguos repetidos se distinguen como `FIX-27-2` y `FIX-28-2`, anotando el ID original; al citar FIX-27/28 comprobar título y entrada exacta.
 
 ## Cambios recientes
+
+<a id="fix-448"></a>
+
+### [FIX-448] [Apple] - Pantalla completa: la carátula acompaña a la barra lateral
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `PageWidthHold`, `FullscreenCanvas`, `FullscreenNowPlayingView`, `PlaybackPageReserve`.
+- Tipo / estado: corrección de una regresión de [FIX-447](#fix-447) reportada por el usuario. Implementado y con pruebas.
+- Problema y causa: con el reproductor a pantalla completa, FIX-447 fijaba su ancho al de la ventana mientras la barra lateral se movía y lo soltaba 0,7 s después. Al abrirla, la barra tapaba la carátula y recién después todo saltaba y se achicaba; al cerrarla, saltaba en el primer cuadro. Al entrar, el reproductor aparecía corrido a la derecha. En las páginas, abrir la barra dejaba una franja vacía a la derecha porque la página tomaba el ancho final de una.
+- Solución y motivo: lienzo y fondo miden siempre la ventana entera y pasan por debajo de la barra. La escena lee `reserve`, el borde de la barra en ese cuadro, así que carátula, textos y paneles se mueven y cambian de tamaño a la par; sólo se reevalúa esa parte. Al entrar y salir, reproductor y página quedan quietos. En las páginas, al abrir la barra lo que se corre conserva el ancho y se usa `sideBTrailingOverlap`: los carriles siguen hasta el borde y lo demás ya está en su lugar.
+- Archivos: `apple/Sources/SideB/Views/Components/PageWidthHold.swift`, `Views/Fullscreen/{FullscreenBackdrop,FullscreenNowPlayingView,FullscreenSceneLayout}.swift`, `Views/PlaybackSidebar/PlaybackPageReserve.swift`, `SideBApp.swift`.
+- Pruebas: `PageWidthHoldTests` (`fullscreenFollowsTheSidebarEdgeWithoutJumps`, `openingTheSidebarLeavesNoGapOnTheRight`, `fullscreenDoesNotMoveThePageItCovers`), `FullscreenSceneLayoutTests`. Suite: 1.274 aprobadas y 0 fallos. Grabado cuadro por cuadro con clics reales.
+- Medición con la cuenta real (`build-0303`): no quedan saltos, pero **no llega a 120**. La escena avanza 23 a 49 pasos por segundo (17,5 a 25 ms de trabajo por paso); la misma barra en Inicio, 38 a 55 (11 a 14,5 ms). El costo es de la ventana entera acomodándose en cada paso de la animación nativa; para bajarlo hay que mover capas en vez de cambiar el ancho de la columna.
+- Límites: apretar el botón por accesibilidad (`AXPress`) puede saltear la animación nativa de macOS; pasaba también en `build-0302`. Para medirla hay que usar clics.
+- Antecedentes: [FIX-447](#fix-447).
+- Paridad: No aplica; en Windows no se revisó.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0303` de Mac.
+
+<a id="fix-447"></a>
+
+### [FIX-447] [Apple] - Animaciones del panel, la pantalla completa y la barra lateral
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `SlidingSurface`, `PageWidthHold`, `PlaybackPageReserve`, `FullscreenCanvas`, `PlaybackBarShell`.
+- Tipo / estado: corrección pedida por el usuario. Implementado y con pruebas; **resuelto sólo en parte**.
+- Problema y causa: SwiftUI recalculaba la superficie entera en cada cuadro y la página cambiaba de ancho todo el tiempo. Además había esperas fijas de 120 a 280 ms antes de empezar.
+- Solución y motivo: la página toma su ancho final una sola vez por transición; lo que entra y sale se mueve con Core Animation sobre su capa ya dibujada; sin esperas y sin desvanecer a la vez lo que tapa y lo tapado.
+- Archivos: `apple/Sources/SideB/Views/Components/{SlidingSurface,PageWidthHold,PlaybackBarShell}.swift`, `Views/Fullscreen/{FullscreenBackdrop,FullscreenGestureMotion}.swift`, `Views/PlaybackSidebar/PlaybackPageReserve.swift`, `SideBApp.swift`.
+- Pruebas: `PageWidthHoldTests`, `SlidingSurfaceTests`. Mediciones en el plan.
+- Límites: **con la cuenta real la fluidez no mejoró** (panel 83–96 → 75–94, pantalla completa 83–114 → 78–107); sí arrancan sin espera. Falta aligerar el contenido que se arma al abrir. Mover la barra lateral con la pantalla completa abierta quedó con un salto: lo corrige [FIX-448](#fix-448).
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: No aplica; en Windows no se midió.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0302` de Mac.
+
+<a id="fix-446"></a>
+
+### [FIX-446] [Apple] - Barra lateral: «Tu colección» con lista nativa
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `SidebarCollectionList`.
+- Tipo / estado: mejora de rendimiento. Implementado y con pruebas.
+- Problema y causa: cada fila de SwiftUI tenía sus controles siempre armados: 68 a 86 cuadros por segundo con la cuenta real.
+- Solución y motivo: `NSCollectionView` con cada tarjeta como dibujo. Conserva clic, menú contextual, ayuda, selección, foco de teclado y VoiceOver.
+- Archivos: `apple/Sources/SideB/Views/Sidebar/{SidebarCollectionList,SidebarStyledContent}.swift`, `Views/Common/CardSketch.swift`.
+- Pruebas: `SidebarCollectionListTests`.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: No aplica; Windows usa `<Hydrated>` en su barra lateral.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0302` de Mac.
+
+<a id="fix-445"></a>
+
+### [FIX-445] [Apple] - Filas horizontales: fluidas, con gesto vertical y saltos
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `RailScrollView`.
+- Tipo / estado: corrección. Implementado y con pruebas.
+- Problema y causa: las filas redefinían `scrollWheel`, y macOS vuelve entonces al modo viejo de desplazamiento: 58 a 79 cuadros por segundo. Aparte, sin barra horizontal AppKit ignora `scrollToItems`: las flechas de las filas de Inicio no movían nada.
+- Solución y motivo: una sola clase para todas las filas. Se declara compatible con el desplazamiento fluido, le entrega a la página cada movimiento vertical y conserva la barra sin dibujarla. El comienzo y el final del gesto quedan siempre en la fila: recordar el eje de todo el gesto la dejaba trabada, como se vio con la cuenta real en `build-0301`.
+- Archivos: `apple/Sources/SideB/Views/Home/HomeFeedScrollView.swift` y las filas de Inicio, Artista, Recomendados, Explorar y panel lateral.
+- Pruebas: 56 gestos seguidos en los dos sentidos sobre una fila anidada, ninguno perdido; `RailGestureTests`, `aRowJumpsToACard`, `scrollAreasLetTheSystemScrollThem`, `noNewScrollAreaFallsBackToTheSlowPath`.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: No aplica; es un comportamiento de AppKit.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0302` de Mac.
+
+<a id="fix-444"></a>
+
+### [FIX-444] [Apple] - Páginas cortas de SwiftUI: desplazamiento nativo
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `PageScroll`, `TileGrid`.
+- Tipo / estado: mejora de rendimiento. Implementado y con pruebas.
+- Problema y causa: el `ScrollView` de SwiftUI espera a la app en cada cuadro: Biblioteca › Todo quedaba en 61 a 63 cuadros por segundo con la cuenta real.
+- Solución y motivo: `PageScroll` acomoda el contenido una vez y deja el desplazamiento a macOS, avisándole con `prepareContent` que ya está todo armado. `TileGrid` reemplaza a las cuadrículas perezosas, que ahí encimaban sus filas.
+- Archivos: `apple/Sources/SideB/Views/Common/{PageScroll,TileGrid}.swift`, `Views/Library/LibraryView.swift`, `Views/Explore/ExploreView.swift`, `Views/Home/HomeFeaturedView.swift`, `Views/Detail/ArtistCatalogView.swift`.
+- Pruebas: `PageScrollTests`, `ExplorePageLayoutTests`.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: No aplica; es un comportamiento de SwiftUI.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0302` de Mac.
+
+<a id="fix-443"></a>
+
+### [FIX-443] [Apple] - Listas de canciones y tarjetas: dibujos en reposo
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `NativeTrackTableView`, `NativeTrackLightCellView`, `CardSketch`.
+- Tipo / estado: corrección de la primera versión de FIX-438. Implementado y con pruebas.
+- Problema y causa: al frenar, cada fila y tarjeta visible recibía todos sus controles. macOS los mantiene en cada cuadro, así que había saltos aun con todo cargado.
+- Solución y motivo: queda un dibujo de pocas capas. Los controles reales existen sólo en la que tiene el puntero, el foco, la selección o está sonando; con VoiceOver o navegación completa por teclado, en todas las visibles.
+- Archivos: `apple/Sources/SideB/Views/Common/{NativeTrackTableView,NativeTrackLightCellView,CardSketch}.swift`, `Views/Home/HomeCardSketch.swift`.
+- Pruebas: `ScrollHydrationTests` y las de cada lista.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: Windows usa `content-visibility` y `<Hydrated>`.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0302` de Mac.
+
+<a id="fix-442"></a>
+
+### [FIX-442] [Compartido] - Canciones no disponibles dentro de una playlist
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: páginas adelantadas de una playlist.
+- Tipo / estado: corrección. Implementado y con pruebas en las dos apps; Windows sin probar en una PC.
+- Problema y causa: YouTube cuenta en el total canciones que no entrega. Una página con menos filas dejaba lugares que nunca se completaban.
+- Solución y motivo: cada página guarda su posición real y el hueco queda marcado.
+- Archivos: `apple/Sources/SideB/Models/PlaylistAheadPages.swift`, `windows/src/lib/detail/aheadPages.ts`.
+- Pruebas: `PlaylistAheadPages` en Swift y `windows/scripts/ahead-pages.test.mjs`.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: [PAR-079](PARIDAD.md).
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0302` de Mac.
+
+<a id="fix-441"></a>
+
+### [FIX-441] [Compartido] - Playlists largas que dejaban de cargar más abajo
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `PlaylistDetailViewModel`, `PlaylistCatalog`, `controller.ts`.
+- Tipo / estado: corrección de FIX-438, reportada por el usuario. Implementado y con pruebas.
+- Problema y causa: si se salía de una zona antes de que llegara su página, la carga terminaba en silencio y nadie volvía a pedirla.
+- Solución y motivo: lo que está a la vista se vuelve a pedir al frenar y ante un error. La cola pide la lista entera por su cuenta, sin depender de lo que cargó la pantalla.
+- Archivos: `apple/Sources/SideB/ViewModels/{PlaylistDetailViewModel,PlayerViewModel}.swift`, `Services/Player/PlaylistCatalog.swift`, `windows/src/lib/account/controller.ts`.
+- Pruebas: las de carga por páginas, cola y shuffle de las dos apps.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: [PAR-079](PARIDAD.md).
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0302` de Mac.
+
+<a id="fix-440"></a>
+
+### [FIX-440] [Windows] - Shuffle de una playlist larga: se mezcla entera
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: cola nativa, `append_source`.
+- Tipo / estado: corrección. Implementado y con pruebas; **falta escucharlo en una PC con Windows**.
+- Problema y causa: con shuffle activado, tocar una canción mezclaba las 100 ya cargadas y agregaba las demás al final. De una playlist de 1000 sonaban primero las 100 del principio.
+- Solución y motivo: al llegar el resto se mezcla con todo lo pendiente. No cambian la canción siguiente, que puede estar a la vista, lo ya escuchado ni lo agregado a mano. Apagar shuffle sigue devolviendo el orden original.
+- Archivos: `windows/src-tauri/src/queue.rs`.
+- Pruebas: `a_long_playlist_shuffles_as_a_whole_when_the_rest_arrives` nuevo; las 66 de `queue.rs` pasan en una Mac, en un paquete aparte que compila ese mismo archivo. Todo `src-tauri` pasa `cargo check` para `x86_64-pc-windows-msvc`.
+- Límites: las demás pruebas de `src-tauri` no se ejecutaron.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: [PAR-079](PARIDAD.md). En Mac ya se mezcla entera desde FIX-438.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md).
+
+<a id="fix-439"></a>
+
+### [FIX-439] [Apple] - Caché de carátulas: el límite de memoria no se aplicaba
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: `ImageCache`.
+- Tipo / estado: corrección encontrada al medir FIX-438. Implementado y con pruebas.
+- Problema y causa: las carátulas leídas del disco entraban en la caché con costo 0, así que el tope de 150 MB no las contaba y la memoria podía crecer sin límite.
+- Solución y motivo: cada imagen entra con su tamaño real. Además, escribir en disco ya no ocupa el turno de la caché y ninguna carátula empieza a cargarse mientras se pasa rápido.
+- Archivos: `apple/Sources/SideB/Utilities/ImageCache.swift`.
+- Pruebas: `artworkWaitsWhileScrollingFast` cubre la espera. El tope de memoria se revisó por código, sin medir.
+- Antecedentes: [FIX-438](#fix-438).
+- Paridad: No aplica; en Windows la memoria de imágenes la maneja WebView2.
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md).
+
+<a id="fix-438"></a>
+
+### [FIX-438] [Compartido] - Toda la app sabe cuántos ítems hay y arma sólo lo que se mira
+
+- Fecha: 2026-12-28 (America/Montevideo).
+- Componente: listas, cuadrículas y filas horizontales de las dos apps; paginado de playlists en `innertube`.
+- Tipo / estado: mejora de rendimiento pedida por el usuario. **La primera versión (`build-0300`) no resolvió el problema con una cuenta real**: la completan FIX-441 a FIX-447. Windows: con pruebas, **sin build ni medición en una PC**.
+- Problema y causa: cada fila o tarjeta se armaba completa en el momento de entrar en pantalla, con botones, menús y carátula, aunque pasara de largo. Una pieza de Inicio, Artista o Buscar costaba más que un cuadro de 120 fps. Las playlists largas crecían de a 100 al llegar al final.
+- Solución y motivo: una sola regla y un solo mecanismo por plataforma (`ScrollHydration` y `hydration.ts`). Rápido queda sólo el lugar vacío; lento se arma lo que entra en 2 ms por cuadro; quieta se completa lo visible. Un detector global escucha todas las áreas desplazables, así que una lista nueva no se registra. Una playlist conoce su total desde el principio y pide la página que se mira; la lista entera, sólo al reproducir, mezclar, buscar u ordenar. En Mac, la cola suena desde esa página y se completa hacia ambos lados.
+- Archivos: `core/crates/innertube/src/{paging,endpoints}.rs`, `core/crates/sideb-core/src/lib.rs`, `apple/Sources/SideB/Views/Common/{ScrollHydration,ScrollMotion,CardSketch,SwiftUICardSketch,TrackTableRows,NativeTrackLightCellView}.swift`, `windows/src/lib/scroll/{hydration,listMotion}.ts`, `windows/src/lib/components/common/Hydrated.svelte`, y las listas de cada página.
+- Pruebas: Mac, 1.228 aprobadas y 0 fallos. Windows, 807 de Node aprobadas, 4 omitidas y 0 fallos; `svelte-check` sin errores; `cargo check` de `src-tauri` para `x86_64-pc-windows-msvc` aprobado. Núcleo: `sideb-core` 207 e `innertube` 122 aprobadas. Una prueba por plataforma recorre el código y falla si una lista no usa la regla: `everyListUsesTheSharedLoadingRule` y `windows/scripts/hydration.test.mjs`.
+- Medición: las cifras de la primera versión se tomaron con datos de prueba y no representaban el uso real. Las válidas, con cuenta y ventana maximizada, están en el plan.
+- Límites: no se probó con cuenta (Tus Me Gusta y listas privadas) ni el límite de pedidos de YouTube. La Biblioteca no conoce su total: YouTube no lo da.
+- Antecedentes: [FIX-437](#fix-437).
+- Paridad: [PAR-079](PARIDAD.md).
+- Plan / build: [PLAN-038](apple/plans/PLAN-038-listas-virtuales.md); `build-0300` de Mac, en `builds/` del worktree `sideb-wt-listas-virtuales`.
 
 <a id="fix-437"></a>
 
@@ -104,12 +275,13 @@ Todos los nuevos IDs siguen la serie `FIX-NNN`; siguiente libre: **FIX-438** (FI
 - Paridad: [PAR-078](PARIDAD.md).
 - Plan / build: [PLAN-037](apple/plans/PLAN-037-paridad-rework-windows.md); `build-0247` revisada en pantalla; `build-0248` suma lo corregido en esa revisión.
 
-<a id="fix-431"></a>
+<a id="fix-449"></a>
 
-### [FIX-431] [Apple] - Biblioteca: categorías alineadas con la página y cabecera en su lugar mientras carga
+### [FIX-449] [Apple] - Biblioteca: categorías alineadas con la página y cabecera en su lugar mientras carga
 
 - Fecha: 2026-12-28 (America/Montevideo).
 - Componente: fila de categorías de Biblioteca.
+- Numeración: nació como FIX-431 en la rama local; se renumeró al integrar porque ese número ya estaba publicado en un fix de Windows.
 - Tipo / estado: corrección, pedido por el usuario con capturas de `build-0246`. Implementado, con pruebas y **visto en la app abierta** (`build-0247`).
 - Problema y causa: «Todo, Canciones, Listas…» arrancaba pegada a la barra lateral. La fila restaba el margen de la página dos veces: la página ya no lo ponía y la fila seguía descontándolo. Al revisar `build-0247` apareció otro corrimiento, que ya venía de antes: en la primera carga, título y categorías subían unos 165 pt. La medida de la cabecera se descartaba si la página se volvía a evaluar antes de recibirla, y SwiftUI no la repite.
 - Solución y motivo: se quita ese descuento y la función que sólo se usaba ahí. Las categorías arrancan en el mismo margen que la búsqueda. La última medida de la cabecera se guarda y se aplica siempre, también al volver a una página suspendida.

@@ -8,6 +8,7 @@ Aplicar [instrucciones comunes](../AGENTS.md). Modificar la app Mac y su integra
 - Conservar título/controles de ventana, teclado, foco, accesibilidad y acciones de menús. Aplicar Liquid Glass según disponibilidad y legibilidad, no de forma masiva al contenido.
 - Preservar identidad de ocurrencias, generaciones y estado de reproducción. Cambiar cuenta invalida datos privados y respuestas pendientes.
 - Elegir contenedores SwiftUI/AppKit según contenido y trazas; `NativeTrackTableView` es una referencia para pistas, no una regla universal para todo feed.
+- **Antes de hacer o cambiar una pantalla, leer [GUIA-UI-FLUIDA.md](GUIA-UI-FLUIDA.md)**: qué pieza usar para listas, filas, páginas y animaciones, y cómo medir. `everyListUsesTheSharedLoadingRule` y `noNewScrollAreaFallsBackToTheSlowPath` fallan si algo nuevo se sale de la regla.
 - Identidad estable, observación acotada y carga/decodificación de imágenes limitada/cancelable. Mutar AppKit en el hilo principal; evitar trabajo costoso en `body`.
 - Ejecutar pruebas apropiadas y `swift test --package-path apple`. Medir rendimiento con Instruments en el mismo escenario/build/Mac; compilar no demuestra 120 Hz.
 - Para builds locales usar [sideb-build-macos](../.agents/skills/sideb-build-macos/SKILL.md). Regenera XCFramework/bindings antes de compilar, sin cambiar fuentes del core. No editar manualmente bindings para simular un cambio Rust.

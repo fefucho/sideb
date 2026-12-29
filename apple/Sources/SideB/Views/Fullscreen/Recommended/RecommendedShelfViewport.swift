@@ -90,6 +90,7 @@ struct RecommendedShelfViewport: NSViewRepresentable {
         coordinator.parent = self
         guard old.data != data || old.localizationRevision != localizationRevision || old.router !== router || old.player !== player else { return }
         coordinator.shelves = RecommendedShelf.make(from: data)
+        coordinator.contentRevision &+= 1
         if old.data.loadedVideoId != data.loadedVideoId {
             coordinator.offsets.removeAll()
             scroll.contentView.scroll(to: .zero)
@@ -98,9 +99,8 @@ struct RecommendedShelfViewport: NSViewRepresentable {
         coordinator.table?.reloadData()
     }
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-        coordinator.table?.enumerateAvailableRowViews { row, _ in
-            row.subviews.compactMap { $0 as? RecommendedNativeShelf }.forEach { $0.suspend() }
-        }
+        coordinator.views.all.forEach { $0.suspend() }
+        coordinator.views.removeAll()
         coordinator.table?.delegate = nil
         coordinator.table?.dataSource = nil
     }
@@ -111,45 +111,34 @@ struct RecommendedShelfViewport: NSViewRepresentable {
         var offsets: [RecommendedShelf.Kind: CGFloat] = [:]
         weak var table: NSTableView?
         weak var scroll: NSScrollView?
+        /// Son a lo sumo cuatro: una vez armados se conservan.
+        let views = RetainedRows<RecommendedShelf.Kind, RecommendedNativeShelf>(limit: RecommendedShelf.Kind.allCases.count)
+        var contentRevision: UInt = 0
         init(parent: RecommendedShelfViewport) { self.parent = parent; shelves = RecommendedShelf.make(from: parent.data) }
         func numberOfRows(in tableView: NSTableView) -> Int { shelves.count }
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { shelves[row].height }
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             let shelf = shelves[row]
-            let view = tableView.makeView(withIdentifier: RecommendedNativeShelf.identifier, owner: nil) as? RecommendedNativeShelf
-                ?? RecommendedNativeShelf(frame: .zero)
+            if let place = ScrollHydration.shared.place(
+                in: tableView, kind: shelf.isArtist ? .strip(side: 86, spacing: 16, top: 28, isRound: true)
+                    : .grid(columns: max(1, Int(tableView.bounds.width / 284)), rows: 3, rowHeight: 56, spacing: 14, side: 44),
+                insets: NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 0)) { return place }
+            let view = views.row(for: shelf.kind) { RecommendedNativeShelf(frame: .zero) }
+            guard view.contentRevision != contentRevision else { return view }
+            view.contentRevision = contentRevision
             view.configure(shelf: shelf, player: parent.player, router: parent.router,
                            offset: offsets[shelf.kind] ?? 0) { [weak self] offset in self?.offsets[shelf.kind] = offset }
             return view
         }
-        func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
-            rowView.subviews.compactMap { $0 as? RecommendedNativeShelf }.forEach { $0.suspend() }
-        }
-    }
-}
-
-private final class RecommendedHorizontalScroll: NSScrollView, HorizontalNavigationGestureOwner {
-    var ownsHorizontalNavigationGesture: Bool { true }
-    override func scrollWheel(with event: NSEvent) {
-        if abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-            var ancestor = superview
-            while let view = ancestor {
-                if let scroll = view as? NSScrollView, scroll.documentView is NSTableView {
-                    scroll.scrollWheel(with: event)
-                    return
-                }
-                ancestor = view.superview
-            }
-        }
-        super.scrollWheel(with: event)
     }
 }
 
 @MainActor final class RecommendedNativeShelf: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate {
-    static let identifier = NSUserInterfaceItemIdentifier("RecommendedShelf")
+    /// Contenido que está dibujado; `nil` si todavía no se configuró.
+    var contentRevision: UInt?
     let collection = NSCollectionView()
-    private let scroll = RecommendedHorizontalScroll()
+    private let scroll = RailScrollView()
     private let flow = NSCollectionViewFlowLayout()
     private let header = NSHostingView(rootView: AnyView(EmptyView()))
     private var shelf: RecommendedShelf?
@@ -162,7 +151,6 @@ private final class RecommendedHorizontalScroll: NSScrollView, HorizontalNavigat
     override var isFlipped: Bool { true }
     override init(frame: NSRect) {
         super.init(frame: frame)
-        identifier = Self.identifier
         header.sizingOptions = []
         addSubview(header)
         flow.scrollDirection = .horizontal
@@ -219,17 +207,22 @@ private final class RecommendedHorizontalScroll: NSScrollView, HorizontalNavigat
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int { shelf?.items.count ?? 0 }
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let item = collectionView.makeItem(withIdentifier: RecommendedHostedItem.identifier, for: indexPath) as! RecommendedHostedItem
-        if let shelf, shelf.items.indices.contains(indexPath.item), let player {
-            configuredItemCount += 1
-            item.configure(item: shelf.items[indexPath.item], player: player, router: router)
-        }
+        hydrate(item, at: indexPath)
         return item
     }
     func collectionView(_ collectionView: NSCollectionView, willDisplay item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
-        guard let item = item as? RecommendedHostedItem, !item.hasContent,
-              let shelf, shelf.items.indices.contains(indexPath.item), let player else { return }
-        configuredItemCount += 1
-        item.configure(item: shelf.items[indexPath.item], player: player, router: router)
+        guard let item = item as? RecommendedHostedItem, !item.hasContent, !item.isWaiting else { return }
+        hydrate(item, at: indexPath)
+    }
+    private func hydrate(_ item: RecommendedHostedItem, at indexPath: IndexPath) {
+        guard let shelf, shelf.items.indices.contains(indexPath.item) else { return }
+        let side: CGFloat = shelf.isArtist ? 86 : 44
+        item.hydrate(id: indexPath.item, artwork: CGRect(x: 0, y: 0, width: side, height: side),
+                     radius: shelf.isArtist ? 43 : AppTheme.artworkThumbnailRadius) { [weak self, weak item] _ in
+            guard let self, let item, let player = self.player, let shelf = self.shelf, shelf.items.indices.contains(indexPath.item) else { return }
+            self.configuredItemCount += 1
+            item.configure(item: shelf.items[indexPath.item], player: player, router: self.router)
+        }
     }
     func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
         (item as? RecommendedHostedItem)?.suspend()
@@ -237,7 +230,7 @@ private final class RecommendedHorizontalScroll: NSScrollView, HorizontalNavigat
     func suspend() {
         for case let item as RecommendedHostedItem in collection.visibleItems() { item.suspend() }
         header.rootView = AnyView(EmptyView())
-        player = nil; router = nil; offsetChanged = nil
+        player = nil; router = nil; offsetChanged = nil; contentRevision = nil
     }
     @objc private func scrolled() {
         guard !applying else { return }
@@ -245,16 +238,26 @@ private final class RecommendedHorizontalScroll: NSScrollView, HorizontalNavigat
     }
 }
 
-@MainActor final class RecommendedHostedItem: NSCollectionViewItem {
+@MainActor final class RecommendedHostedItem: HydratedCollectionItem<NSHostingView<AnyView>> {
     static let identifier = NSUserInterfaceItemIdentifier("RecommendedColumn")
-    private let host = NSHostingView(rootView: AnyView(EmptyView()))
     private(set) var hasContent = false
-    override func loadView() { host.sizingOptions = []; view = host }
+    override var sketchesItself: Bool { true }
+    override func makeContent() -> NSHostingView<AnyView> {
+        let host = NSHostingView(rootView: AnyView(EmptyView()))
+        host.sizingOptions = []
+        return host
+    }
     func configure(item: RecommendedShelf.Item, player: PlayerViewModel, router: NavigationRouter?) {
         hasContent = true
-        host.rootView = AnyView(RecommendedShelfItemContent(item: item, player: player, router: router).preferredColorScheme(.dark))
+        content.rootView = AnyView(RecommendedShelfItemContent(item: item, player: player, router: router)
+            .environment(\.isCardSketch, isSketch).preferredColorScheme(.dark))
     }
-    func suspend() { hasContent = false; host.rootView = AnyView(EmptyView()) }
+    func suspend() {
+        release()
+        guard hasContent else { return }
+        hasContent = false
+        loaded?.rootView = AnyView(EmptyView())
+    }
     override func prepareForReuse() { super.prepareForReuse(); suspend() }
 }
 

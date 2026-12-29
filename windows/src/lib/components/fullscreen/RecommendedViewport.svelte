@@ -2,6 +2,7 @@
  import {onMount,tick,untrack,type Snippet} from 'svelte';
  import {recommendedOffsets,recommendedRange} from '$lib/player/recommended-viewport';
  import HorizontalNavigation from '../common/HorizontalNavigation.svelte';
+ import Hydrated from '../common/Hydrated.svelte';
  import type {RailControls} from '$lib/horizontal/rail';
  import {overlayScrollbar} from '$lib/scroll/overlayScrollbar';
  interface Props {items:T[];size:(item:T)=>number;axis:'x'|'y';gap?:number;contextKey:string;initialOffset?:number;onOffset?:(offset:number)=>void;children:Snippet<[T,number]>;label:string;arrowCenter?:string;
@@ -70,7 +71,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="recommended-viewport" data-horizontal-scroll={axis==='x'?true:undefined} class:horizontal={axis==='x'} bind:this={root} use:overlayScrollbar={{enabled:axis==='y'}} style:--tail={axis==='y'&&tail?`${tail}px`:undefined} class:fades={axis==='y'&&tail>0} role="group" aria-label={label} data-rec-axis={axis} data-mounted-count={visible.length} onfocusin={event=>focused=entry(event.target)} onfocusout={focusOut} onclick={rememberMenu} oncontextmenu={rememberMenu} onkeydown={keydown}>
  <div class="virtual-content" style:width={axis==='x'?`${total}px`:'100%'} style:height={axis==='y'?`${total+tail}px`:'100%'}>
-  {#each visible as index (items[index].key)}<div class="recommended-entry" data-rec-owner={owner} data-rec-entry={items[index].key} style:width={axis==='x'?`${size(items[index])}px`:'100%'} style:height={axis==='y'?`${size(items[index])}px`:'100%'} style:transform={axis==='x'?`translateX(${offsets[index]}px)`:`translateY(${offsets[index]}px)`}>{@render children(items[index],index)}</div>{/each}
+  {#each visible as index (items[index].key)}<div class="recommended-entry" data-rec-owner={owner} data-rec-entry={items[index].key} style:width={axis==='x'?`${size(items[index])}px`:'100%'} style:height={axis==='y'?`${size(items[index])}px`:'100%'} style:transform={axis==='x'?`translateX(${offsets[index]}px)`:`translateY(${offsets[index]}px)`}><Hydrated>{@render children(items[index],index)}</Hydrated></div>{/each}
  </div>
 </div>
 </HorizontalNavigation>

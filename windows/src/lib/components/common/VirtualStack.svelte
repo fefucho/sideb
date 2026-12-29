@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
   import { onMount, type Snippet } from 'svelte';
+  import Hydrated from './Hydrated.svelte';
   interface Props { items: T[]; height: (item: T, width: number) => number; key: (item: T) => string; children: Snippet<[T, number]>; scrollSelector?: string; active?: boolean }
   let { items, height, key, children, scrollSelector = '[data-page-scroll], .content-column', active = true }: Props = $props();
   let host: HTMLDivElement; let width = $state(1000); let top = $state(0); let viewport = $state(800);
@@ -26,7 +27,7 @@
 <div bind:this={host}>
   <div style={`height:${offsets[range.start]}px`} aria-hidden="true"></div>
   {#each items.slice(range.start, range.end) as item, index (key(item))}
-    <div style={`height:${height(item, width)}px`}>{@render children(item, index + range.start)}</div>
+    <div style={`height:${height(item, width)}px`}><Hydrated>{@render children(item, index + range.start)}</Hydrated></div>
   {/each}
   <div style={`height:${offsets[items.length] - offsets[range.end]}px`} aria-hidden="true"></div>
 </div>

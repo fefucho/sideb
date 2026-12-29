@@ -9,47 +9,14 @@ public struct TrackTableSection: Sendable, Equatable {
     public let id: String
     public let title: String?
     public let tracks: [SongItemRecord]
+    /// Lo que sigue a `tracks` cuando la lista todavía no está completa.
+    public let tail: [TrackTableSpan]
 
-    public init(id: String = UUID().uuidString, title: String? = nil, tracks: [SongItemRecord]) {
+    public init(id: String = UUID().uuidString, title: String? = nil, tracks: [SongItemRecord], tail: [TrackTableSpan] = []) {
         self.id = id
         self.title = title
         self.tracks = tracks
-    }
-}
-
-enum TableRowItem: Equatable {
-    case header(title: String, sectionIndex: Int)
-    case track(track: SongItemRecord, overallIndex: Int, sectionIndex: Int, itemIndex: Int)
-    case footer
-    case scrollingHeader
-    case columnLabels
-}
-
-/// Proyección pura de secciones a filas planas; `overallIndex` identifica la ocurrencia,
-/// incluso si dos filas contienen el mismo `videoId`.
-struct TrackTableRowProjection {
-    let tracks: [SongItemRecord]
-    let rows: [TableRowItem]
-
-    static func make(sections: [TrackTableSection], hasFooter: Bool = false,
-                     hasScrollingHeader: Bool = false, hasColumnLabels: Bool = false) -> Self {
-        var tracks: [SongItemRecord] = []
-        var rows: [TableRowItem] = []
-        if hasScrollingHeader { rows.append(.scrollingHeader) }
-        if hasColumnLabels { rows.append(.columnLabels) }
-        for (sectionIndex, section) in sections.enumerated() {
-            if let title = section.title, !title.isEmpty {
-                rows.append(.header(title: title, sectionIndex: sectionIndex))
-            }
-            for (itemIndex, track) in section.tracks.enumerated() {
-                let overallIndex = tracks.count
-                tracks.append(track)
-                rows.append(.track(track: track, overallIndex: overallIndex,
-                                   sectionIndex: sectionIndex, itemIndex: itemIndex))
-            }
-        }
-        if hasFooter { rows.append(.footer) }
-        return Self(tracks: tracks, rows: rows)
+        self.tail = tail
     }
 }
 
@@ -73,13 +40,10 @@ enum TrackTableInteractionPolicy {
     }
 
     /// Translate a visual insertion row (including collection headers) into the source occurrence index.
-    static func dropDestination(proposedRow: Int, sourceIndex: Int, rows: [TableRowItem], trackCount: Int) -> Int? {
+    static func dropDestination(proposedRow: Int, sourceIndex: Int, rows: some RandomAccessCollection<TableRowItem>, trackCount: Int) -> Int? {
         guard sourceIndex >= 0, sourceIndex < trackCount else { return nil }
         let start = max(0, min(proposedRow, rows.count))
-        let insertionIndex = rows.dropFirst(start).compactMap { item -> Int? in
-            if case .track(_, let index, _, _) = item { return index }
-            return nil
-        }.first ?? trackCount
+        let insertionIndex = rows.dropFirst(start).lazy.compactMap(\.overallIndex).first ?? trackCount
         let destination = insertionIndex > sourceIndex ? insertionIndex - 1 : insertionIndex
         guard destination >= 0, destination < trackCount, destination != sourceIndex else { return nil }
         return destination
@@ -113,8 +77,8 @@ struct NativeTrackTableView: NSViewRepresentable {
     @Environment(\.sideBGesturePreviewVisible) private var gesturePreviewVisible
     @Environment(\.collectionBackgroundController) private var collectionBackgroundController
     let sections: [TrackTableSection]
-    let tracks: [SongItemRecord]
-    let rowItems: [TableRowItem]
+    let rowItems: TrackTableRows
+    var tracks: [SongItemRecord] { rowItems.loadedTracks }
     let currentTrackVideoId: String?
     let currentQueueOccurrenceID: String?
     let currentQueueIndex: Int?
@@ -137,6 +101,8 @@ struct NativeTrackTableView: NSViewRepresentable {
     let menuOrigin: ((Int) -> MenuOrigin)?
     let onMoveTrack: ((Int, Int) -> Void)?
     let onNearBottom: (() -> Void)?
+    /// Posiciones a la vista que todavía no tienen datos. Sólo se llama a una velocidad en la que se llegan a leer.
+    let onNeedRows: ((Range<Int>) -> Void)?
     let contentInsets: NSEdgeInsets
     let scrollingHeader: AnyView?
     let scrollingHeaderHeight: CGFloat
@@ -168,6 +134,7 @@ struct NativeTrackTableView: NSViewRepresentable {
         onRemoveTrackFromPlaylist: (@MainActor @Sendable (SongItemRecord) -> Void)? = nil,
         onMoveTrack: ((Int, Int) -> Void)? = nil,
         onNearBottom: (() -> Void)? = nil,
+        onNeedRows: ((Range<Int>) -> Void)? = nil,
         contentInsets: NSEdgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 120, right: 0),
         scrollingHeader: AnyView? = nil,
         scrollingHeaderHeight: CGFloat = 0,
@@ -181,7 +148,6 @@ struct NativeTrackTableView: NSViewRepresentable {
         let projection = TrackTableRowProjection.make(sections: sections, hasFooter: footer != nil,
                                                      hasScrollingHeader: scrollingHeader != nil,
                                                      hasColumnLabels: presentation == .collectionPlaylist)
-        self.tracks = projection.tracks
         self.rowItems = projection.rows
         self.currentTrackVideoId = currentTrackVideoId
         self.currentQueueOccurrenceID = playerViewModel?.queueManager.currentOccurrenceID
@@ -211,6 +177,7 @@ struct NativeTrackTableView: NSViewRepresentable {
         self.onRemoveTrackFromPlaylist = onRemoveTrackFromPlaylist
         self.onMoveTrack = onMoveTrack
         self.onNearBottom = onNearBottom
+        self.onNeedRows = onNeedRows
         self.contentInsets = contentInsets
         self.scrollingHeader = scrollingHeader
         self.scrollingHeaderHeight = scrollingHeaderHeight
@@ -224,6 +191,7 @@ struct NativeTrackTableView: NSViewRepresentable {
     /// Inicializador de conveniencia para listas planas continuas (Playlists, Álbumes, Búsqueda, Cola).
     init(
         tracks: [SongItemRecord],
+        tail: [TrackTableSpan] = [],
         currentTrackVideoId: String? = nil,
         isPlaying: Bool = false,
         playerViewModel: PlayerViewModel? = nil,
@@ -243,6 +211,7 @@ struct NativeTrackTableView: NSViewRepresentable {
         onRemoveTrackFromPlaylist: (@MainActor @Sendable (SongItemRecord) -> Void)? = nil,
         onMoveTrack: ((Int, Int) -> Void)? = nil,
         onNearBottom: (() -> Void)? = nil,
+        onNeedRows: ((Range<Int>) -> Void)? = nil,
         contentInsets: NSEdgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 120, right: 0),
         scrollingHeader: AnyView? = nil,
         scrollingHeaderHeight: CGFloat = 0,
@@ -253,7 +222,7 @@ struct NativeTrackTableView: NSViewRepresentable {
         scrollOffset: Binding<CGFloat>? = nil
     ) {
         self.init(
-            sections: [TrackTableSection(title: nil, tracks: tracks)],
+            sections: [TrackTableSection(title: nil, tracks: tracks, tail: tail)],
             currentTrackVideoId: currentTrackVideoId,
             isPlaying: isPlaying,
             playerViewModel: playerViewModel,
@@ -273,6 +242,7 @@ struct NativeTrackTableView: NSViewRepresentable {
             onRemoveTrackFromPlaylist: onRemoveTrackFromPlaylist,
             onMoveTrack: onMoveTrack,
             onNearBottom: onNearBottom,
+            onNeedRows: onNeedRows,
             contentInsets: contentInsets,
             scrollingHeader: scrollingHeader,
             scrollingHeaderHeight: scrollingHeaderHeight,
@@ -377,8 +347,7 @@ struct NativeTrackTableView: NSViewRepresentable {
         let resumed = context.coordinator.isSuspended
         context.coordinator.isSuspended = false
         let oldParent = context.coordinator.parent
-        let rowsChanged = oldParent.rowItems.count != rowItems.count ||
-                          oldParent.rowItems != rowItems || oldParent.presentation != presentation
+        let rowsChanged = oldParent.rowItems != rowItems || oldParent.presentation != presentation
         if rowsChanged,
            let selected = menuContext?.selectedSong,
            oldParent.tracks.contains(where: { $0.videoId == selected.videoId }),
@@ -396,8 +365,16 @@ struct NativeTrackTableView: NSViewRepresentable {
 
         let preservesHeader = scrollingHeader != nil && oldParent.scrollingHeader != nil &&
             oldParent.presentation == presentation
-        if rowsChanged, preservesHeader, let tableView = nsView.documentView as? NativeTrackTableViewInternal {
-            context.coordinator.replaceCollectionRows(with: self, in: tableView)
+        var rowsUpdated = false
+        if rowsChanged, let tableView = nsView.documentView as? NativeTrackTableViewInternal {
+            if oldParent.presentation == presentation, !likedChanged, !rowHeightChanged,
+               context.coordinator.updateSongs(with: self, in: tableView) {
+                rowsUpdated = true
+            } else if preservesHeader {
+                context.coordinator.replaceCollectionRows(with: self, in: tableView)
+            } else {
+                context.coordinator.update(parent: self)
+            }
         } else {
             context.coordinator.update(parent: self)
         }
@@ -429,7 +406,9 @@ struct NativeTrackTableView: NSViewRepresentable {
                 tableView.setDraggingSourceOperationMask(.move, forLocal: true)
             } else { tableView.unregisterDraggedTypes() }
 
-            if rowsChanged || likedChanged || rowHeightChanged {
+            if rowsUpdated {
+                // Sólo cambiaron canciones: ya se actualizaron las filas afectadas.
+            } else if rowsChanged || rowHeightChanged {
                 if preservesHeader {
                     // Keep the hosting header attached while typing/filtering so the search field retains focus.
                     let prefix = presentation == .collectionPlaylist ? 2 : 1
@@ -439,15 +418,19 @@ struct NativeTrackTableView: NSViewRepresentable {
                         tableView.updateHover()
                     }
                 } else { tableView.reloadData() }
-            } else if activeTrackChanged || isPlayingChanged || reorderabilityChanged || queueDurationChanged {
+            }
+            if activeTrackChanged || isPlayingChanged || reorderabilityChanged || queueDurationChanged || likedChanged {
                 tableView.enumerateAvailableRowViews { rowView, row in
                     guard row < self.rowItems.count else { return }
                     if case .track(let track, let overallIndex, _, let itemIndex) = self.rowItems[row] {
+                        let isCurrent = context.coordinator.isCurrentOccurrence(videoId: track.videoId, index: overallIndex)
+                        // Dar me gusta o cambiar de canción toca una o dos filas, no todas las que están a la vista.
+                        guard reorderabilityChanged || resumed || isCurrent || (rowView as? NativeTrackRowView)?.isCurrentTrack == true ||
+                              oldParent.likedVideoIds.contains(track.videoId) != self.likedVideoIds.contains(track.videoId) else { return }
                         if let trackRow = rowView as? NativeTrackRowView {
-                            trackRow.isCurrentTrack = context.coordinator.isCurrentOccurrence(videoId: track.videoId, index: overallIndex)
+                            trackRow.isCurrentTrack = isCurrent
                         }
                         if rowView.numberOfColumns > 0, let cellView = rowView.view(atColumn: 0) as? any NativeTrackCellPresenting {
-                            let isCurrent = context.coordinator.isCurrentOccurrence(videoId: track.videoId, index: overallIndex)
                             let displayIndex = (self.sections.count > 1 && self.sections.contains(where: { $0.title != nil })) ? itemIndex : overallIndex
                             cellView.configure(
                                 track: track,
@@ -495,6 +478,9 @@ struct NativeTrackTableView: NSViewRepresentable {
             }
         }
         if resumed { context.coordinator.setFeaturedVisible(true) }
+        // La que empieza a sonar recibe sus controles y la que terminó los devuelve.
+        if resumed || activeTrackChanged { context.coordinator.motion.schedule(); context.coordinator.sleepSoon() }
+        context.coordinator.requestMissingRows()
     }
 
     public func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
@@ -506,6 +492,7 @@ struct NativeTrackTableView: NSViewRepresentable {
 
     static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
         NotificationCenter.default.removeObserver(coordinator)
+        coordinator.stop()
         coordinator.detachScrollingBackground()
         (nsView.documentView as? NativeTrackTableViewInternal)?.coordinator = nil
     }
@@ -521,9 +508,26 @@ struct NativeTrackTableView: NSViewRepresentable {
         private var backgroundInViewport: Bool?
         private let backgroundOwner = UUID()
         private weak var windowBackground: CollectionBackgroundController?
+        let motion = ScrollMotion()
+        /// VoiceOver y la navegación completa por teclado recorren los controles: tienen que existir en todas las filas.
+        var needsEveryControl: () -> Bool = { ScrollHydration.shared.needsControls() }
+        /// La fila que se está reemplazando y si le tocan controles.
+        private var replacing: (row: Int, interactive: Bool)?
+        private var sleep: Task<Void, Never>?
+        private var lastRowRequest: CFTimeInterval = 0
+        private var requestedPositions: Range<Int>?
 
         init(parent: NativeTrackTableView) {
             self.parent = parent
+            super.init()
+            motion.onStep = { [weak self] in self?.completeRows() ?? false }
+            motion.onRest = { [weak self] in self?.rested() }
+        }
+
+        func stop() {
+            motion.onRest = nil
+            motion.stop()
+            sleep?.cancel()
         }
 
         func update(parent: NativeTrackTableView) {
@@ -536,6 +540,251 @@ struct NativeTrackTableView: NSViewRepresentable {
                 for child in view.subviews { visit(child) }
             }
             tableView?.enumerateAvailableRowViews { row, _ in visit(row) }
+        }
+
+        /// Llegaron canciones o cambió alguna: se tocan sólo esas filas, sin mover el resto ni la posición de lectura.
+        /// Devuelve `false` si lo que cambió no son canciones y hay que rehacer la lista.
+        func updateSongs(with next: NativeTrackTableView, in tableView: NativeTrackTableViewInternal) -> Bool {
+            guard tableView.numberOfRows == parent.rowItems.count,
+                  let change = parent.rowItems.change(to: next.rowItems) else { return false }
+            let old = parent.rowItems, rows = next.rowItems
+            guard change.old.allSatisfy({ old[$0].overallIndex != nil }),
+                  change.new.allSatisfy({ rows[$0].overallIndex != nil }) else { return false }
+            let anchor = change.inserted == 0 ? nil : readingAnchor(in: tableView, rows: old, change: change)
+            let shared = Swift.min(change.old.count, change.new.count)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                context.allowsImplicitAnimation = false
+                tableView.beginUpdates()
+                parent = next
+                if change.inserted > 0 {
+                    tableView.insertRows(at: IndexSet(integersIn: change.new.lowerBound + shared..<change.new.upperBound), withAnimation: [])
+                } else if change.inserted < 0 {
+                    tableView.removeRows(at: IndexSet(integersIn: change.old.lowerBound + shared..<change.old.upperBound), withAnimation: [])
+                }
+                tableView.endUpdates()
+            }
+            var stale = IndexSet()
+            tableView.enumerateAvailableRowViews { _, row in
+                if row >= change.new.lowerBound, row < change.new.lowerBound + shared { stale.insert(row) }
+            }
+            if !stale.isEmpty { rebuildRows(stale, in: tableView) }
+            if let anchor { restore(anchor, in: tableView) }
+            tableView.updateHover()
+            return true
+        }
+
+        /// Cambia el contenido de filas ya montadas.
+        private func rebuildRows(_ rows: IndexSet, in tableView: NativeTrackTableViewInternal) {
+            for row in rows {
+                guard case .track(let track, let index, _, _) = parent.rowItems[row] else { continue }
+                (tableView.rowView(atRow: row, makeIfNecessary: false) as? NativeTrackRowView)?.isCurrentTrack =
+                    isCurrentOccurrence(videoId: track.videoId, index: index)
+            }
+            tableView.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integer: 0))
+            motion.schedule()
+        }
+
+        /// Las canciones no disponibles recién se descubren al cargarlas y achican la lista: lo que se está leyendo no se mueve.
+        private struct ReadingAnchor {
+            let videoId: String
+            let row: Int
+            let distance: CGFloat
+        }
+
+        private func readingAnchor(in tableView: NSTableView, rows: TrackTableRows, change: TrackTableRows.Change) -> ReadingAnchor? {
+            let visible = tableView.rows(in: tableView.visibleRect)
+            guard visible.length > 0 else { return nil }
+            for row in visible.location..<(visible.location + visible.length) where row < rows.count {
+                guard case .track(let track, _, _, _) = rows[row] else { continue }
+                guard row >= change.old.lowerBound else { return nil }
+                return ReadingAnchor(videoId: track.videoId, row: row, distance: tableView.rect(ofRow: row).minY - tableView.visibleRect.minY)
+            }
+            return nil
+        }
+
+        private func restore(_ anchor: ReadingAnchor, in tableView: NSTableView) {
+            let rows = parent.rowItems, reach = 200
+            let candidates = Swift.max(0, anchor.row - reach)..<Swift.min(rows.count, anchor.row + reach)
+            let row = candidates.filter {
+                if case .track(let track, _, _, _) = rows[$0] { return track.videoId == anchor.videoId }
+                return false
+            }.min { abs($0 - anchor.row) < abs($1 - anchor.row) }
+            guard let row, row != anchor.row, let scroll = tableView.enclosingScrollView else { return }
+            let clip = scroll.contentView
+            let moved = tableView.rect(ofRow: row).minY - tableView.visibleRect.minY - anchor.distance
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + moved))
+            scroll.reflectScrolledClipView(clip)
+        }
+
+        // MARK: Filas dibujadas y filas con controles
+
+        // Una fila es siempre un dibujo, quieta o en movimiento. Los controles existen sólo donde se los puede usar: bajo el
+        // puntero, en la elegida y en la que suena. AppKit mantiene cada control vivo en cada cuadro de desplazamiento, y con
+        // una pantalla entera de filas eso solo ya no entraba en 120 cuadros por segundo.
+
+        private func isInteractive(_ row: Int, in tableView: NSTableView) -> Bool {
+            if let replacing, replacing.row == row { return replacing.interactive }
+            guard TrackRowLayout.supports(parent.presentation), !needsEveryControl() else { return true }
+            return !motion.isMoving && usesControls(row, in: tableView)
+        }
+
+        private func usesControls(_ row: Int, in tableView: NSTableView) -> Bool {
+            guard case .track(let track, let overallIndex, _, _) = parent.rowItems[row] else { return false }
+            return (tableView as? NativeTrackTableViewInternal)?.hoveredRowIndex == row || tableView.selectedRowIndexes.contains(row) ||
+                isCurrentOccurrence(videoId: track.videoId, index: overallIndex)
+        }
+
+        private func replace(_ row: Int, interactive: Bool, in tableView: NSTableView) {
+            replacing = (row, interactive)
+            defer { replacing = nil }
+            tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+        }
+
+        /// El puntero o la selección llegaron a esta fila: aparecen sus controles.
+        func wake(_ row: Int) {
+            guard let tableView, !motion.isMoving, row >= 0, row < parent.rowItems.count, case .track = parent.rowItems[row] else { return }
+            if lightCell(at: row, in: tableView) != nil { replace(row, interactive: true, in: tableView) }
+            sleepSoon()
+        }
+
+        /// Las que ya nadie usa vuelven a ser un dibujo, sin apuro: el puntero suele volver a la misma.
+        func sleepSoon() {
+            guard sleep == nil, TrackRowLayout.supports(parent.presentation), !needsEveryControl() else { return }
+            sleep = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let self, !Task.isCancelled else { return }
+                self.sleep = nil
+                // Un menú abierto o una fila que se arrastra siguen usando sus controles. Al desplazar, se espera a que frene.
+                if NSEvent.pressedMouseButtons != 0 || RunLoop.main.currentMode == .eventTracking { return self.sleepSoon() }
+                if !self.motion.isMoving { self.putRowsToSleep() }
+            }
+        }
+
+        func putRowsToSleep() {
+            guard let tableView, TrackRowLayout.supports(parent.presentation), !needsEveryControl() else { return }
+            var idle: [Int] = []
+            tableView.enumerateAvailableRowViews { rowView, row in
+                guard row < self.parent.rowItems.count, case .track = self.parent.rowItems[row], rowView.numberOfColumns > 0,
+                      let cell = rowView.view(atColumn: 0) as? any NativeTrackCellPresenting, !(cell is NativeTrackLightCellView),
+                      !cell.containsKeyboardFocus, !self.usesControls(row, in: tableView) else { return }
+                idle.append(row)
+            }
+            for row in idle { replace(row, interactive: false, in: tableView) }
+        }
+
+        /// Recién quieta: lo que no hace falta en cada cuadro se actualiza una vez.
+        private func rested() {
+            guard !isSuspended, let tableView else { return }
+            publishOffset()
+            tableView.updateHover()
+            sleepSoon()
+        }
+
+        private func publishOffset() {
+            guard let binding = parent.scrollOffset, let clip = tableView?.enclosingScrollView?.contentView else { return }
+            let offset = clip.bounds.origin.y
+            guard abs(binding.wrappedValue - offset) > 0.5 else { return }
+            DispatchQueue.main.async { binding.wrappedValue = offset }
+        }
+
+        private func appearance(of item: TableRowItem) -> TrackRowAppearance {
+            guard !motion.isFast, case .track(let track, let overallIndex, _, let itemIndex) = item else {
+                return TrackRowAppearance(track: nil, index: item.overallIndex ?? 0, rowHeight: parent.rowHeight)
+            }
+            let isCurrent = isCurrentOccurrence(videoId: track.videoId, index: overallIndex)
+            return TrackRowAppearance(track: track, index: numbersRowsBySection ? itemIndex : overallIndex, isCurrentTrack: isCurrent,
+                                      isPlaying: isCurrent && parent.isPlaying, isLiked: parent.likedVideoIds.contains(track.videoId),
+                                      hideAlbum: parent.hideAlbumColumn, showAlbumInSubtitle: parent.showAlbumInSubtitle,
+                                      rowHeight: parent.rowHeight)
+        }
+
+        private var numbersRowsBySection: Bool {
+            parent.sections.count > 1 && parent.sections.contains(where: { $0.title != nil })
+        }
+
+        private func lightCell(for item: TableRowItem, in tableView: NSTableView) -> NativeTrackLightCellView {
+            let cell = (tableView.makeView(withIdentifier: NativeTrackLightCellView.reuseIdentifier, owner: self) as? NativeTrackLightCellView)
+                ?? NativeTrackLightCellView(frame: .zero)
+            cell.identifier = NativeTrackLightCellView.reuseIdentifier
+            cell.show(appearance(of: item), presentation: parent.presentation)
+            cell.onPress = { [weak self, weak cell] in
+                guard let self, let cell, let row = self.tableView?.row(for: cell) else { return }
+                TrackTableInteractionPolicy.dispatchPlayback(for: self.parent.rowItems[row], source: .thumbnailPlay) {
+                    self.play(overallIndex: $0, row: row)
+                }
+            }
+            cell.onMenu = { [weak self, weak cell] in
+                guard let self, let cell, let row = self.tableView?.row(for: cell), let menu = self.menuForRow(row) else { return }
+                menu.popUp(positioning: nil, at: NSPoint(x: cell.bounds.midX, y: cell.bounds.midY), in: cell)
+            }
+            if !motion.isMoving { cell.loadArtwork() }
+            return cell
+        }
+
+        /// Un paso mientras la lista se mueve o termina de completarse. Devuelve si todavía queda algo.
+        private func completeRows() -> Bool {
+            guard !isSuspended, let tableView, tableView.window != nil else { return false }
+            if motion.isFast { return true }
+            requestMissingRows()
+            let visible = tableView.rows(in: tableView.visibleRect)
+            var order = Array(visible.location..<(visible.location + visible.length))
+            if !motion.isMoving {
+                var prepared: [Int] = []
+                tableView.enumerateAvailableRowViews { _, row in if !order.contains(row) { prepared.append(row) } }
+                order += prepared.sorted()
+            }
+            let deadline = CACurrentMediaTime() + (motion.isMoving ? 0.002 : 0.004)
+            for row in order where row < parent.rowItems.count {
+                guard let cell = lightCell(at: row, in: tableView) else { continue }
+                if isInteractive(row, in: tableView), case .track = parent.rowItems[row] {
+                    replace(row, interactive: true, in: tableView)
+                } else {
+                    cell.show(appearance(of: parent.rowItems[row]), presentation: parent.presentation)
+                    cell.loadArtwork()
+                }
+                if CACurrentMediaTime() > deadline { return true }
+            }
+            return motion.isMoving
+        }
+
+        private func lightCell(at row: Int, in tableView: NSTableView) -> NativeTrackLightCellView? {
+            tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NativeTrackLightCellView
+        }
+
+        /// Un clic no espera: la fila tiene sus controles antes de recibirlo.
+        func prepareForClick(at row: Int) {
+            guard let tableView, row >= 0, row < parent.rowItems.count, case .track = parent.rowItems[row],
+                  lightCell(at: row, in: tableView) != nil else { return }
+            motion.stop()
+            if lightCell(at: row, in: tableView) != nil { replace(row, interactive: true, in: tableView) }
+            tableView.layoutSubtreeIfNeeded()
+            motion.schedule()
+            sleepSoon()
+        }
+
+        func requestMissingRows() {
+            guard !isSuspended, !motion.isFast, let tableView, tableView.window != nil,
+                  parent.onNeedRows != nil || parent.onNearBottom != nil else { return }
+            let now = CACurrentMediaTime()
+            let visible = tableView.rows(in: tableView.visibleRect)
+            let items = (visible.location..<(visible.location + visible.length)).lazy
+                .filter { $0 < self.parent.rowItems.count }.compactMap { self.parent.rowItems[$0].overallIndex }
+            guard let first = items.first, let last = items.reversed().first else { return }
+            // En movimiento alcanza con avisar de a ratos. El lugar donde frena se avisa siempre.
+            let positions = first..<last + 1
+            guard motion.isMoving ? now - lastRowRequest > 0.1 : positions != requestedPositions || now - lastRowRequest > 1 else { return }
+            lastRowRequest = now
+            requestedPositions = motion.isMoving ? nil : positions
+            if last >= parent.rowItems.contiguousCount - 15, first <= parent.rowItems.contiguousCount { parent.onNearBottom?() }
+            if last >= parent.rowItems.contiguousCount { parent.onNeedRows?(positions) }
+        }
+
+        /// Filas dibujadas a la vista.
+        var visibleLightCells: [NativeTrackLightCellView] {
+            guard let tableView else { return [] }
+            let visible = tableView.rows(in: tableView.visibleRect)
+            return (visible.location..<(visible.location + visible.length)).compactMap { lightCell(at: $0, in: tableView) }
         }
 
         func replaceCollectionRows(with next: NativeTrackTableView, in tableView: NativeTrackTableViewInternal) {
@@ -570,11 +819,16 @@ struct NativeTrackTableView: NSViewRepresentable {
 
         @objc func onClipViewBoundsChanged(_ notification: Notification) {
             guard !isSuspended else { return }
-            if let clip = notification.object as? NSClipView, let binding = parent.scrollOffset, abs(binding.wrappedValue-clip.bounds.origin.y)>0.5 {
-                let offset = clip.bounds.origin.y
-                DispatchQueue.main.async { binding.wrappedValue = offset }
+            if let clip = notification.object as? NSClipView {
+                motion.moved(to: clip.bounds.minY, viewport: clip.bounds.height)
             }
-            tableView?.updateHover()
+            if motion.isMoving {
+                // El puntero, los controles y la posición guardada se actualizan al frenar.
+                tableView?.hoveredRowIndex = -1
+            } else {
+                publishOffset()
+                tableView?.updateHover()
+            }
             updateScrollingBackground()
         }
 
@@ -645,6 +899,7 @@ struct NativeTrackTableView: NSViewRepresentable {
             if case .footer = parent.rowItems[row] { return false }
             if case .scrollingHeader = parent.rowItems[row] { return false }
             if case .columnLabels = parent.rowItems[row] { return false }
+            if case .placeholder = parent.rowItems[row] { return false }
             return true
         }
 
@@ -653,7 +908,7 @@ struct NativeTrackTableView: NSViewRepresentable {
             switch parent.rowItems[row] {
             case .header:
                 return 38.0
-            case .track:
+            case .track, .placeholder:
                 return parent.rowHeight
             case .footer:
                 return parent.footerHeight
@@ -674,6 +929,7 @@ struct NativeTrackTableView: NSViewRepresentable {
             }
             guard tableView.selectedRow >= 0,
                   tableView.selectedRow < parent.rowItems.count else { return }
+            wake(tableView.selectedRow)
             if case .track(let track, _, _, _) = parent.rowItems[tableView.selectedRow] {
                 parent.menuContext?.select(track)
             }
@@ -709,14 +965,18 @@ struct NativeTrackTableView: NSViewRepresentable {
             case .scrollingHeader, .columnLabels:
                 return NativeTrackGroupRowView()
 
-            case .track(let track, let overallIndex, _, _):
+            case .track, .placeholder:
                 let identifier = NSUserInterfaceItemIdentifier("NativeTrackRowView")
                 var rowView = tableView.makeView(withIdentifier: identifier, owner: self) as? NativeTrackRowView
                 if rowView == nil {
                     rowView = NativeTrackRowView()
                     rowView?.identifier = identifier
                 }
-                rowView?.isCurrentTrack = isCurrentOccurrence(videoId: track.videoId, index: overallIndex)
+                if case .track(let track, let overallIndex, _, _) = parent.rowItems[row] {
+                    rowView?.isCurrentTrack = isCurrentOccurrence(videoId: track.videoId, index: overallIndex)
+                } else {
+                    rowView?.isCurrentTrack = false
+                }
                 if let customTable = tableView as? NativeTrackTableViewInternal {
                     rowView?.isHovered = (row == customTable.hoveredRowIndex)
                 } else {
@@ -753,8 +1013,12 @@ struct NativeTrackTableView: NSViewRepresentable {
                     ?? NativeCollectionColumnsCellView(frame: .zero)
                 cell.identifier = identifier
                 return cell
+            case .placeholder:
+                return lightCell(for: parent.rowItems[row], in: tableView)
             case .track(let track, let overallIndex, _, let itemIndex):
-                if !isSuspended && overallIndex >= parent.tracks.count - 15 { parent.onNearBottom?() }
+                if !isSuspended, !motion.isFast, overallIndex >= parent.rowItems.contiguousCount - 15,
+                   overallIndex < parent.rowItems.contiguousCount { parent.onNearBottom?() }
+                if !isInteractive(row, in: tableView) { return lightCell(for: parent.rowItems[row], in: tableView) }
                 if parent.presentation == .collectionAlbum || parent.presentation == .collectionPlaylist {
                     let showsAlbum = parent.presentation == .collectionPlaylist
                     let identifier = NSUserInterfaceItemIdentifier(showsAlbum ? "NativeCollectionPlaylistTrack" : "NativeCollectionAlbumTrack")
@@ -939,7 +1203,7 @@ struct NativeTrackTableView: NSViewRepresentable {
             }
 
             guard let destRow = TrackTableInteractionPolicy.dropDestination(
-                proposedRow: row, sourceIndex: sourceRow, rows: parent.rowItems, trackCount: parent.tracks.count
+                proposedRow: row, sourceIndex: sourceRow, rows: parent.rowItems, trackCount: parent.rowItems.songCount
             ) else { return false }
 
             parent.onMoveTrack?(sourceRow, destRow)
@@ -971,6 +1235,7 @@ struct NativeTrackTableView: NSViewRepresentable {
             if case .footer = parent.rowItems[row] { return true }
             if case .scrollingHeader = parent.rowItems[row] { return true }
             if case .columnLabels = parent.rowItems[row] { return true }
+            if case .placeholder = parent.rowItems[row] { return true }
             return false
         }
 
@@ -1071,8 +1336,19 @@ final class NativeTrackTableViewInternal: NSTableView {
             }
             if hoveredRowIndex >= 0 && hoveredRowIndex < numberOfRows, let newRow = rowView(atRow: hoveredRowIndex, makeIfNecessary: false) as? NativeTrackRowView {
                 newRow.isHovered = true
+                coordinator?.wake(hoveredRowIndex)
             }
         }
+    }
+
+    var visibleRowsAreComplete: Bool { coordinator?.visibleLightCells.allSatisfy { !$0.isPlaceholder && !$0.needsArtwork } ?? true }
+    var visibleRowsAreReadable: Bool { coordinator?.visibleLightCells.allSatisfy { !$0.isPlaceholder } ?? true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let event = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type), let superview {
+            coordinator?.prepareForClick(at: row(at: convert(point, from: superview)))
+        }
+        return super.hitTest(point)
     }
 
     override func reloadData() {
@@ -1387,6 +1663,8 @@ final class NativeTrackCellView: NSTableCellView, NativeTrackCellPresenting {
         albumLabel.lineBreakMode = .byTruncatingTail
         albumLabel.maximumNumberOfLines = 1
         albumLabel.translatesAutoresizingMaskIntoConstraints = false
+        // El título largo cede ante el álbum: con la misma prioridad, Auto Layout podía dejar la columna en «…».
+        albumLabel.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
         albumLabel.onSelectionMouseDown = { [weak self] in self?.onSelectionMouseDown?($0) }
         albumLabel.onFocusChanged = { [weak self] in
             self?.isCreditFocused = $0

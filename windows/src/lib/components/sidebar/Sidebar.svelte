@@ -275,14 +275,14 @@
   .guest-message.error { color:#ef9a9e; }
   .retry-library { padding:7px 9px; color:#fff; background:transparent; border:0; border-radius:6px; cursor:pointer; }
   .collection-list { display:flex; flex-direction:column; gap:2px; }
-  .item-row { min-height:48px; padding:6px 8px; gap:10px; }
+  .item-row { min-height:48px; padding:6px 8px; gap:10px; content-visibility:auto; contain-intrinsic-size:auto 48px; overflow-clip-margin:6px; }
   .item-art { flex:0 0 34px; width:34px; height:34px; border-radius:var(--sideb-track-artwork-radius, 4px); object-fit:cover; border:1px solid #ffffff26; box-sizing:border-box; }
   .item-art.placeholder { display:grid; place-items:center; background:#ffffff1a; color:#ffffffcc; font-size:18px; }
   .item-copy { display:flex; flex:1; flex-direction:column; gap:3px; min-width:0; }
   .item-copy > .row-label { font-size:13px; font-weight:500; }
   .item-copy small { overflow:hidden; text-overflow:ellipsis; color:#ffffffbf; font-size:11px; }
   .collection-list.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 12px; padding:3px 8px; }
-  .grid .item-row { flex-direction:column; align-items:stretch; gap:8px; padding:0; border:0; min-width:0; }
+  .grid .item-row { flex-direction:column; align-items:stretch; gap:8px; padding:0; border:0; min-width:0; contain-intrinsic-size:auto 160px; }
   .grid .item-art { flex:none; width:100%; height:auto; aspect-ratio:1; border-radius:6px; }
   .grid .item-copy > .row-label { font-size:12px; }
   .grid .item-copy small { font-size:10.5px; }

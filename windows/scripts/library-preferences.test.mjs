@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { resolveAheadPagesImport } from './helpers/ahead-pages-module.mjs';
 const source = await readFile(new URL('../src/lib/library/preferences.ts', import.meta.url),'utf8');
 const settingsSource=await readFile(new URL('../src/lib/home/settings.ts',import.meta.url),'utf8');
 const settingsOutput=ts.transpileModule(settingsSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
@@ -38,7 +39,7 @@ test('persisted pins contain navigation metadata but no temporary action tokens 
 });
 const controllerSource=await readFile(new URL('../src/lib/account/controller.ts',import.meta.url),'utf8');
 const controllerOutput=ts.transpileModule(controllerSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-const {AccountController}=await import(`data:text/javascript;base64,${Buffer.from(controllerOutput).toString('base64')}`);
+const {AccountController}=await import(`data:text/javascript;base64,${Buffer.from(resolveAheadPagesImport(controllerOutput)).toString('base64')}`);
 test('All loads each collection once and changing loaded tabs does not request them again',async()=>{
  const calls=[];let data;
  const controller=new AccountController(async command=>{calls.push(command);return [card('b','Beta'),card('a','Alpha')];},next=>data=next);

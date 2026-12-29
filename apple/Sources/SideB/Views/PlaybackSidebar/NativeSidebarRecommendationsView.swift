@@ -269,6 +269,9 @@ struct NativeSidebarRecommendationsViewport: NSViewRepresentable {
                 // The transparent spacer exposes the fixed hero below this viewport.
                 return SidebarHeroSpacerView()
             case .track(let item):
+                if let place = ScrollHydration.shared.place(in: tableView, kind: .row(side: 40), insets: NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 0)) {
+                    return place
+                }
                 let id = NSUserInterfaceItemIdentifier("SidebarRecommendationTrack")
                 let cell = tableView.makeView(withIdentifier: id, owner: self) as? NativeQueueTrackCellView ?? NativeQueueTrackCellView()
                 cell.identifier = id

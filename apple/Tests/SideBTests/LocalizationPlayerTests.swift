@@ -132,6 +132,7 @@ final class LocalizationPlayerTests: XCTestCase {
         let source = NativeTrackTableView(tracks: (0..<32).map { track("song-\($0)") },
                                           rowHeight: 52, onPlayTrack: { _ in })
         let coordinator = source.makeCoordinator()
+        coordinator.needsEveryControl = { true }
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 640, height: 190))
         scroll.hasVerticalScroller = true
         let table = NativeTrackTableViewInternal(frame: NSRect(x: 0, y: 0, width: 640, height: 32 * 52))

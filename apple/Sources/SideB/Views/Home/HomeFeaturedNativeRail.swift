@@ -37,7 +37,7 @@ struct HomeFeaturedNativeRail: NSViewRepresentable {
 
 final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate {
     let collection = HomeNativeCollectionView()
-    private let scroll = HomeFeaturedScrollView()
+    private let scroll = RailScrollView()
     private let flow = NSCollectionViewFlowLayout()
     private let mosaicLayout = HomeMosaicCollectionLayout()
     private var mosaicIDs: [String]?
@@ -58,6 +58,7 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
     private var suspended = Set<ObjectIdentifier>()
     private var observedClips = Set<ObjectIdentifier>()
     private var pageIsActive = true
+    private weak var hoveredItem: HomeCollectionItem?
     private(set) var visibilityUpdateCount = 0
     private let previous = NSButton()
     private let next = NSButton()
@@ -97,24 +98,34 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         previous.setAccessibilityLabel(L10n.text("home.shelf.previous"))
         next.setAccessibilityLabel(L10n.text("home.shelf.next"))
         scroll.contentView.postsBoundsChangedNotifications = true
-        scroll.onUserScroll = { [weak self] in self?.userMovedRail = true }
         NotificationCenter.default.addObserver(self, selector: #selector(liveScrollBegan),
                                                name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        // La rueda de un mouse no avisa que empieza, sólo que se mueve.
+        NotificationCenter.default.addObserver(self, selector: #selector(liveScrolled),
+                                               name: NSScrollView.didLiveScrollNotification, object: scroll)
         NotificationCenter.default.addObserver(self, selector: #selector(liveScrollEnded),
                                                name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: ScrollHydration.didRest, object: nil)
         observeScrollAncestors()
         collection.onActivateSelection = { [weak self] path in
             guard let model = self?.model, model.records.indices.contains(path.item) else { return }
             model.onOpen(model.records[path.item])
         }
         collection.onHoverPosition = { [weak self] point in
-            guard let self else { return }
-            for path in self.collection.indexPathsForVisibleItems() {
-                guard let cell = self.collection.item(at: path) as? HomeCollectionItem else { continue }
-                let local = point.map { cell.view.convert($0, from: self.collection) }
-                cell.content.setHovered(local.map { cell.view.bounds.contains($0) } ?? false, localPoint: local)
-            }
+            self?.updateHover(at: point)
         }
+    }
+
+    /// Sólo la tarjeta bajo el puntero tiene controles. En movimiento no cambia: pasarían por debajo todas las demás.
+    private func updateHover(at point: NSPoint?) {
+        guard point == nil || !ScrollHydration.shared.isMoving else { return }
+        var next: HomeCollectionItem?
+        if let point, pageIsActive, collection.visibleRect.contains(point), let path = collection.indexPathForItem(at: point) {
+            next = collection.item(at: path) as? HomeCollectionItem
+        }
+        if hoveredItem !== next { hoveredItem?.loaded?.setHovered(false); hoveredItem = next }
+        guard let next, let point else { return }
+        next.content.setHovered(true, localPoint: next.view.convert(point, from: collection))
     }
     required init?(coder: NSCoder) { fatalError() }
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -130,7 +141,7 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         observedClips = identities
         for clip in clips {
-            NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: clip)
+            NotificationCenter.default.addObserver(self, selector: #selector(clipMoved(_:)), name: NSView.boundsDidChangeNotification, object: clip)
         }
     }
 
@@ -177,7 +188,7 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         previous.setAccessibilityLabel(L10n.text("home.shelf.previous"))
         self.next.setAccessibilityLabel(L10n.text("home.shelf.next"))
         if reset {
-            for item in collection.visibleItems() { (item as? HomeCollectionItem)?.content.prepareForReuse() }
+            for item in collection.visibleItems() { (item as? HomeCollectionItem)?.prepareForReuse() }
             scroll.contentView.scroll(to: .zero)
         }
         if next.usesMosaic, reset || listChanged {
@@ -317,31 +328,51 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
     }
     private func configure(_ cell: HomeCollectionItem, index: Int) {
         guard let model, pageIsActive, model.records.indices.contains(index) else { return }
+        let size = place(at: index)
+        let record = model.records[index]
+        cell.view.frame.size = size
         configuredCount += 1
+        let shown = model.display(record)
+        let mosaic = model.usesMosaic ? mosaicSize(at: index) : nil
+        cell.spareKind = model.usesMosaic ? "mosaico" : "coleccion"
+        cell.hydrate(id: "\(record.kind):\(record.id)", artwork: CGRect(x: 0, y: 0, width: size.width, height: model.usesMosaic ? size.height : size.width),
+                     radius: AppTheme.artworkCardRadius,
+                     keepsControls: model.loadingID == record.id || HomeItemView.isCurrent(kind: record.kind, id: record.id, context: model.playback),
+                     sketch: {
+            HomeItemView.featuredSketch(record: shown, size: $0, mosaic: mosaic, finish: model.albumCardStyle,
+                                        summary: model.summary(shown), session: model.session)
+        }) { [weak self] content in
+            self?.build(content, in: cell, index: index)
+        }
+    }
+    private func mosaicSize(at index: Int) -> HomeMosaicSize {
+        mosaicLayout.mosaic.cells.indices.contains(index) ? mosaicLayout.mosaic.cells[index].size : .small
+    }
+    private func place(at index: Int) -> CGSize {
+        guard model?.usesMosaic == true else { return flow.itemSize }
+        return mosaicLayout.mosaic.cells.indices.contains(index) ? HomeMosaicMetrics.frame(of: mosaicLayout.mosaic.cells[index]).size
+            : CGSize(width: HomeMosaicMetrics.cellSize, height: HomeMosaicMetrics.cellSize)
+    }
+    private func build(_ content: HomeItemView, in cell: HomeCollectionItem, index: Int) {
+        guard let model, pageIsActive, model.records.indices.contains(index) else { return }
         let record = model.display(model.records[index])
         let song = model.usesMosaic
-        var mosaicSize = HomeMosaicSize.small
-        if model.usesMosaic, mosaicLayout.mosaic.cells.indices.contains(index) {
-            let mosaicCell = mosaicLayout.mosaic.cells[index]
-            mosaicSize = mosaicCell.size
-            cell.view.frame.size = HomeMosaicMetrics.frame(of: mosaicCell).size
-        } else if !model.usesMosaic {
-            cell.view.frame.size = flow.itemSize
-        }
-        cell.content.featuredSong = song
-        cell.content.featuredCollection = !song
-        cell.content.mosaicSize = mosaicSize
-        cell.content.albumCardStyle = model.albumCardStyle
-        cell.content.coverSession = model.session
-        cell.content.configure(record: record, style: .largeCard, currentTrackID: nil, isPlaying: model.playing, queueContext: model.playback,
+        content.featuredSong = song
+        content.featuredCollection = !song
+        content.mosaicSize = song ? mosaicSize(at: index) : .small
+        content.albumCardStyle = model.albumCardStyle
+        content.coverSession = model.session
+        content.configure(record: record, style: .largeCard, currentTrackID: nil, isPlaying: model.playing, queueContext: model.playback,
             onCard: { model.onOpen(record) }, onCover: { model.onOpen(record) }, onTitle: { model.onOpen(record) },
             onArtist: { model.onArtist(record) }, onAlbum: {}, onDirectPlay: { model.onPlay(record) }, menuProvider: { model.menu?(record) })
-        cell.content.applyFeaturedLayout(song: song, summary: model.summary(record))
-        cell.content.setLoading(model.loadingID == record.id)
+        content.applyFeaturedLayout(song: song, summary: model.summary(record))
+        content.setLoading(model.loadingID == record.id)
+        content.setFeedVisible(!visibleRect.isEmpty && !cell.view.visibleRect.isEmpty)
     }
     func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
         suspended.remove(ObjectIdentifier(item))
-        (item as? HomeCollectionItem)?.content.prepareForReuse()
+        if hoveredItem === item { hoveredItem = nil }
+        (item as? HomeCollectionItem)?.prepareForReuse()
         // AppKit deja montada la vista de una celda reciclada (FIX-437).
         item.view.isHidden = true
     }
@@ -350,29 +381,45 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         cell.view.isHidden = false
         suspended.remove(ObjectIdentifier(cell))
         if pageIsActive { configure(cell, index: indexPath.item) }
-        else { cell.content.prepareForReuse(); suspended.insert(ObjectIdentifier(cell)) }
-        cell.content.setFeedVisible(pageIsActive && !visibleRect.isEmpty && !cell.view.visibleRect.isEmpty)
+        else { cell.prepareForReuse(); suspended.insert(ObjectIdentifier(cell)) }
+        cell.loaded?.setFeedVisible(pageIsActive && !visibleRect.isEmpty && !cell.view.visibleRect.isEmpty)
     }
 
     // MARK: Desplazamiento
 
+    /// Mientras algo se mueve, un carril sólo atiende su propio desplazamiento. El de la página pasa en cada cuadro y no
+    /// cambia nada de acá; lo que dependa de qué se ve se pone al día cuando todo queda quieto.
+    @objc private func clipMoved(_ notification: Notification) {
+        guard ScrollHydration.shared.isMoving else { moved(); return }
+        if notification.object as? NSClipView === scroll.contentView, !isStopped, let model { trackOffset(model) }
+    }
+
     @objc private func moved() {
         guard !isStopped, let model else { return }
         visibilityUpdateCount += 1
+        // Una tarjeta que se va de pantalla con la página sigue armada: desarmarla y rehacerla al volver se veía como un
+        // salto en algo que ya estaba cargado. Sólo se suelta con la página tapada.
+        let isShown = pageIsActive && !isHiddenOrHasHiddenAncestor
+        let isOnScreen = isShown && !visibleRect.isEmpty
         for path in collection.indexPathsForVisibleItems() {
             guard let cell = collection.item(at: path) as? HomeCollectionItem else { continue }
             let id = ObjectIdentifier(cell)
-            let visible = pageIsActive && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty && !cell.view.visibleRect.isEmpty
-            if !visible && suspended.insert(id).inserted { cell.content.prepareForReuse() }
-            else if visible && suspended.remove(id) != nil { configure(cell, index: path.item) }
-            cell.content.setFeedVisible(visible)
+            if !isShown && suspended.insert(id).inserted { cell.prepareForReuse() }
+            else if isShown && suspended.remove(id) != nil { configure(cell, index: path.item) }
+            cell.loaded?.setFeedVisible(isOnScreen && !cell.view.visibleRect.isEmpty)
         }
+        if let window, isOnScreen { updateHover(at: collection.convert(window.mouseLocationOutsideOfEventStream, from: nil)) }
+        trackOffset(model)
+        if !model.usesMosaic { publishVisible(model) }
+    }
+
+    /// Posición, ancla y flechas del carril.
+    private func trackOffset(_ model: HomeFeaturedNativeRail) {
         let clip = scroll.contentView
         if model.usesMosaic {
             // Sólo una medida real actualiza la posición retenida.
             if !isApplying, bounds.width > 0 { retainedOffset = max(0, clip.bounds.minX) }
-            previous.isHidden = clip.bounds.minX <= 1
-            next.isHidden = mosaicLayout.collectionViewContentSize.width <= clip.bounds.maxX + 1
+            setArrows(atStart: clip.bounds.minX <= 1, atEnd: mosaicLayout.collectionViewContentSize.width <= clip.bounds.maxX + 1)
             return
         }
         // Sólo una medida real (ancho > 0, no una reubicación propia) mueve el ancla.
@@ -380,8 +427,16 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         if !isApplying, userMovedRail, !measuredWhileHidden, bounds.width > 0, scroll.contentSize.width > 0, cardStride > HomeCollectionRowLayout.gap {
             anchorIndex = min(max(0, model.records.count - 1), max(0, Int((max(0, clip.bounds.minX) / cardStride).rounded())))
         }
-        previous.isHidden = clip.bounds.minX <= 1
-        next.isHidden = flow.collectionViewContentSize.width <= clip.bounds.maxX + 1
+        setArrows(atStart: clip.bounds.minX <= 1, atEnd: flow.collectionViewContentSize.width <= clip.bounds.maxX + 1)
+    }
+
+    private func setArrows(atStart: Bool, atEnd: Bool) {
+        if previous.isHidden != atStart { previous.isHidden = atStart }
+        if next.isHidden != atEnd { next.isHidden = atEnd }
+    }
+
+    private func publishVisible(_ model: HomeFeaturedNativeRail) {
+        let clip = scroll.contentView
         let visible = !pageIsActive || isHiddenOrHasHiddenAncestor || visibleRect.isEmpty ? [] : HomeCollectionRowViewport.visibleIDs(
             ids: model.records.map { "\($0.kind):\($0.id)" }, cardWidth: flow.itemSize.width, spacing: HomeCollectionRowLayout.gap,
             offset: clip.bounds.minX, width: bounds.width, leadingInset: max(0, model.leadingInset), trailingInset: max(0, model.trailingInset))
@@ -421,6 +476,8 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
     // MARK: Encaje al inicio de tarjeta
 
     /// Un gesto nuevo interrumpe el encaje en curso: no se pelea con el usuario.
+    @objc private func liveScrolled() { if !isStopped { userMovedRail = true } }
+
     @objc private func liveScrollBegan() {
         guard !isStopped else { return }
         userMovedRail = true
@@ -468,7 +525,7 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
         isStopped = true
         NotificationCenter.default.removeObserver(self)
         observedClips.removeAll()
-        for item in collection.visibleItems() { (item as? HomeCollectionItem)?.content.prepareForReuse() }
+        for item in collection.visibleItems() { (item as? HomeCollectionItem)?.prepareForReuse() }
         model = nil
     }
 
@@ -495,20 +552,5 @@ final class HomeFeaturedRailView: NSView, NSCollectionViewDataSource, NSCollecti
     }
     func finishLiveScrollForTesting() {
         NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
-    }
-}
-private final class HomeFeaturedScrollView: HomeFeedScrollView, HorizontalNavigationGestureOwner {
-    var ownsHorizontalNavigationGesture: Bool { true }
-    var onUserScroll: (() -> Void)?
-    override func scrollWheel(with event: NSEvent) {
-        if abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-            var parent = superview
-            while let view = parent {
-                if let outer = view as? NSScrollView, outer.hasVerticalScroller { outer.scrollWheel(with: event); return }
-                parent = view.superview
-            }
-        }
-        if abs(event.scrollingDeltaX) > 0 || abs(event.deltaX) > 0 { onUserScroll?() }
-        super.scrollWheel(with: event)
     }
 }

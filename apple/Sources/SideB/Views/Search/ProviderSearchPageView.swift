@@ -74,9 +74,9 @@ enum ProviderSearchPageEntry {
         expansion = expanded; footerIdentity = footer
         entries = []; content = [:]
         func append(_ key: String, kind: ProviderSearchViewportEntry.Kind, height: CGFloat? = nil,
-                    measurementRevision: AnyHashable? = nil, _ value: ProviderSearchPageEntry) {
+                    measurementRevision: AnyHashable? = nil, hasRoundArtwork: Bool = false, _ value: ProviderSearchPageEntry) {
             entries.append(ProviderSearchViewportEntry(id: key, kind: kind, height: height,
-                measurementRevision: measurementRevision ?? AnyHashable(self.revision &+ 1)))
+                measurementRevision: measurementRevision ?? AnyHashable(self.revision &+ 1), hasRoundArtwork: hasRoundArtwork))
             content[AnyHashable(key)] = value
         }
         if page?.correction != nil { append("correction", kind: .footer, .correction) }
@@ -98,11 +98,13 @@ enum ProviderSearchPageEntry {
             if record.layout == "category-loading" {
                 append("\(section.id):loading", kind: .footer, height: ProviderSearchCategoryLayout.loadingHeight, .categoryLoading(section))
             } else if record.layout == "category-carousel" {
-                append("\(section.id):carousel", kind: .carousel, height: ProviderSearchCategoryLayout.carouselHeight, .carousel(section))
+                append("\(section.id):carousel", kind: .carousel, height: ProviderSearchCategoryLayout.carouselHeight,
+                       hasRoundArtwork: record.items.first?.kind == "artist", .carousel(section))
             } else if record.layout == "category-grid" {
                 append("\(section.id):grid", kind: .grid, height: ProviderSearchCategoryLayout.gridHeight, .categoryGrid(section))
             } else if record.layout == "carousel" {
-                append("\(section.id):carousel", kind: .carousel, height: 232, .carousel(section))
+                append("\(section.id):carousel", kind: .carousel, height: 232,
+                       hasRoundArtwork: record.items.first?.kind == "artist", .carousel(section))
             } else {
                 for index in section.remaining {
                     append("\(section.id):row:\(index)", kind: .row, height: 58, .row(section, index))
@@ -259,7 +261,9 @@ struct ProviderSearchPageView: View {
             ForEach(0..<columns, id: \.self) { column in
                 VStack(spacing: 0) {
                     ForEach(Array(indices.dropFirst(column * rows).prefix(rows)), id: \.self) { index in
-                        row(section.record.items[index], index: index, section: section)
+                        HydratedContent(row: 42, height: ProviderSearchCategoryLayout.gridRowHeight) {
+                            row(section.record.items[index], index: index, section: section)
+                        }
                     }
                 }.frame(maxWidth: .infinity, alignment: .top)
             }
@@ -270,14 +274,16 @@ struct ProviderSearchPageView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 16) {
                 ForEach(Array(section.record.items.enumerated()), id: \.offset) { index, card in
-                    ProviderSearchCarouselCard(card: ProviderSearchProjection.displayCard(card, song: section.songs[index]),
-                        isActive: MediaPlaybackIdentity.isCollectionActive(kind: card.kind, id: card.id, context: player.queueManager.context),
-                        isPlaying: player.isPlaying,
-                        onOpen: {
-                            if section.songs[index] != nil { play(card, index: index, section: section) }
-                            else { open(card) }
-                        }, onPlay: { play(card, index: index, section: section) },
-                        menuProvider: { moreMenu(index: index, section: section) })
+                    HydratedContent(card: 160, isRound: card.kind == "artist") {
+                        ProviderSearchCarouselCard(card: ProviderSearchProjection.displayCard(card, song: section.songs[index]),
+                            isActive: MediaPlaybackIdentity.isCollectionActive(kind: card.kind, id: card.id, context: player.queueManager.context),
+                            isPlaying: player.isPlaying,
+                            onOpen: {
+                                if section.songs[index] != nil { play(card, index: index, section: section) }
+                                else { open(card) }
+                            }, onPlay: { play(card, index: index, section: section) },
+                            menuProvider: { moreMenu(index: index, section: section) })
+                    }
                         .frame(width: 160)
                 }
             }.padding(.vertical, 6)
@@ -395,7 +401,7 @@ struct ProviderSearchCarouselCard: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .mediaCardSurface()
-        .overlay { NativeContextMenuOverlay(menuProvider: menuProvider) }
+        .cardMenu(menuProvider)
     }
 
     private var artwork: some View {

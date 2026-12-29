@@ -1,15 +1,21 @@
 import type { BrowseCardDto } from '../types';
 import type { AccountSongDto as SongDto, AccountPlaylistDto as PlaylistDetailDto } from './types';
+import { insertAheadPage, locateTail, trackTail, type AheadPage, type TrackSpan } from '../detail/aheadPages';
 
 export type LibraryTab = 'all' | 'songs' | 'playlists' | 'albums' | 'artists';
 type Channel = Exclude<LibraryTab, 'all'> | 'history' | 'likes';
-type SongPage = { items: SongDto[]; continuation: string | null };
+type SongPage = { items: SongDto[]; continuation: string | null; nextRow?: number | null };
+const PAGE_ROWS = 100, ROWS_BEFORE = 20, ROWS_AHEAD = 40;
+/** Requests for places already left behind do not hold back the one where scrolling stopped. */
+const PARALLEL_PAGES = 6, AUTOMATIC_RETRIES = 8;
 type HistoryGroup = { title: string; items: SongDto[] };
 export type AccountRpc = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 export interface AccountData {
   loggedIn: boolean; tab: LibraryTab;
   songs: SongDto[]; playlists: BrowseCardDto[]; albums: BrowseCardDto[]; originalAlbums: BrowseCardDto[]; artists: BrowseCardDto[];
   history: HistoryGroup[]; songContinuation: string | null;
+  /** What follows `playlist.items`: places for the songs nobody looked at yet, and the pages already read out of order. */
+  playlistTail: TrackSpan<SongDto>[];
   playlist: PlaylistDetailDto | null; playlistLoading: boolean; playlistLoadingMore: boolean; playlistError: string | null;
   loadingMore: boolean; loading: Record<Channel, boolean>; errors: Record<Channel, string | null>;
   likedIds: Set<string>; pendingIds: Set<string>; actionError: string | null;
@@ -17,7 +23,7 @@ export interface AccountData {
 export type AccountNavigationSnapshot = Pick<AccountData, 'tab' | 'playlist' | 'playlistLoading' | 'playlistError'>;
 export function emptyAccountData(loggedIn = false): AccountData {
   return { loggedIn, tab: 'all', songs: [], playlists: [], albums: [], originalAlbums: [], artists: [], history: [],
-    songContinuation: null, playlist: null, playlistLoading: false, playlistLoadingMore: false,
+    songContinuation: null, playlistTail: [], playlist: null, playlistLoading: false, playlistLoadingMore: false,
     playlistError: null, loadingMore: false,
     loading: { songs: false, playlists: false, albums: false, artists: false, history: false, likes: false },
     errors: { songs: null, playlists: null, albums: null, artists: null, history: null, likes: null },
@@ -44,6 +50,15 @@ export class AccountController {
   private requests = new Map<string, number>();
   private usedSongTokens = new Set<string>();
   private usedPlaylistTokens = new Set<string>();
+  private aheadPages: AheadPage<SongDto>[] = [];
+  private aheadRequests = new Set<number>();
+  /** The last rows looked at: every request that ends, well or badly, checks again whether something is missing there. */
+  private visibleRows: [number, number] | null = null;
+  private aheadFailures = 0;
+  private aheadRetry: ReturnType<typeof setTimeout> | null = null;
+  /** Wait before asking again for what failed. Tests shorten it. */
+  retryDelay = 600;
+  private tailSource: { playlist: PlaylistDetailDto | null; pages: AheadPage<SongDto>[] } = { playlist: null, pages: [] };
   private likedPlaylist: PlaylistDetailDto | null = null;
   private likesLoaded = false;
   private likesHydration: Promise<void> | null = null;
@@ -73,7 +88,7 @@ export class AccountController {
     this.data.playlistLoading = false;
     this.data.playlistLoadingMore = false;
     this.data.playlistError = snapshot.playlistError;
-    this.usedPlaylistTokens.clear();
+    this.usedPlaylistTokens.clear(); this.forgetAheadPages();
     this.emit();
   }
   invalidatePlaylist() {
@@ -82,7 +97,30 @@ export class AccountController {
     this.data.playlistLoadingMore = false;
     this.emit();
   }
-  private emit() { this.published({ ...this.data, loading: { ...this.data.loading }, errors: { ...this.data.errors }, likedIds: new Set(this.data.likedIds), pendingIds: new Set(this.data.pendingIds) }); }
+  /** A removed song also shifts the rows that are still missing. */
+  private dropFromPlaylist(videoId: string) {
+    const playlist = this.data.playlist!, items = playlist.items.filter(item => item.videoId !== videoId), removed = playlist.items.length - items.length;
+    const shift = (row?: number | null) => row == null ? row : Math.max(0, row - removed);
+    this.data.playlist = { ...playlist, items, trackCount: shift(playlist.trackCount), nextRow: shift(playlist.nextRow) };
+    this.forgetAheadPages();
+  }
+  private forgetAheadPages() {
+    this.aheadPages = []; this.aheadRequests.clear(); this.visibleRows = null; this.aheadFailures = 0;
+    if (this.aheadRetry) clearTimeout(this.aheadRetry); this.aheadRetry = null;
+  }
+  /** Rows between what is loaded and what the playlist announces, while part of it is missing. */
+  private playlistExtent() {
+    const playlist = this.data.playlist;
+    if (!playlist?.continuation || playlist.nextRow == null || playlist.trackCount == null || playlist.trackCount <= playlist.nextRow) return null;
+    return { row: playlist.nextRow, total: playlist.trackCount };
+  }
+  private refreshTail() {
+    if (this.tailSource.playlist === this.data.playlist && this.tailSource.pages === this.aheadPages) return;
+    this.tailSource = { playlist: this.data.playlist, pages: this.aheadPages };
+    const extent = this.playlistExtent();
+    this.data.playlistTail = extent ? trackTail(this.aheadPages, extent.row, extent.total, this.data.playlist?.items.at(-1)) : [];
+  }
+  private emit() { this.refreshTail(); this.published({ ...this.data, loading: { ...this.data.loading }, errors: { ...this.data.errors }, likedIds: new Set(this.data.likedIds), pendingIds: new Set(this.data.pendingIds) }); }
   private ticket(key: string) {
     const generation = this.generation;
     const revision = (this.requests.get(key) ?? 0) + 1; this.requests.set(key, revision);
@@ -93,7 +131,7 @@ export class AccountController {
     this.pendingHistoryListens = null;
     this.playlistCatalogEpochs.clear();
     this.likeOverrides.clear(); this.hydratedLikedIds.clear(); this.savedOverrides.clear(); this.playlistLibraryOverrides.clear(); this.likesLoaded = false; this.likedPlaylist = null;
-    this.likesHydration = null; this.invalidateCatalog();
+    this.likesHydration = null; this.invalidateCatalog(); this.forgetAheadPages();
     this.data = emptyAccountData(loggedIn); this.emit();
   }
   setTab(tab: LibraryTab) {
@@ -238,7 +276,7 @@ export class AccountController {
     const libraryPending = this.data.pendingIds.has(`playlist:${libraryKey}`);
     this.ticket('playlist');
     this.data.playlist = null; this.data.playlistLoading = true; this.data.playlistError = null;
-    this.data.playlistLoadingMore = false; this.usedPlaylistTokens.clear(); this.emit();
+    this.data.playlistLoadingMore = false; this.usedPlaylistTokens.clear(); this.forgetAheadPages(); this.emit();
     if (!this.data.loggedIn && id === 'LM') { this.data.playlistLoading = false; this.emit(); return; }
     // Public playlists also work as guest; generation and request still guard the result.
     const generation = this.generation; const revision = this.requests.get('playlist');
@@ -270,11 +308,69 @@ export class AccountController {
       const page = await this.rpc<SongPage>('get_playlist_continuation', { token });
       if (same()) {
         this.usedPlaylistTokens.add(token);
-        this.data.playlist = { ...this.data.playlist!, items: appendSongs(this.data.playlist!.items, page.items.map(song => this.projectSaved(song))), continuation: page.continuation && !this.usedPlaylistTokens.has(page.continuation) ? page.continuation : null };
+        this.data.playlist = { ...this.data.playlist!, items: appendSongs(this.data.playlist!.items, page.items.map(song => this.projectSaved(song))), continuation: page.continuation && !this.usedPlaylistTokens.has(page.continuation) ? page.continuation : null, nextRow: page.nextRow ?? null };
         if (playlist.id === 'LM') for (const song of page.items) { this.hydratedLikedIds.add(song.videoId); if (this.likeOverrides.get(song.videoId) !== false) this.data.likedIds.add(song.videoId); }
       }
     } catch (error) { if (same()) this.data.playlistError = message(error, 'No se pudieron cargar más canciones.'); }
     finally { if (same()) { this.data.playlistLoadingMore = false; this.emit(); } }
+  }
+  /**
+   * Songs missing on screen. If they follow what is loaded it is the usual next page; otherwise only the page being
+   * looked at is requested. The rest of the list is read when something needs it: playing, shuffling, searching or sorting.
+   */
+  async loadVisiblePlaylist(first: number, last: number) {
+    this.visibleRows = [first, last];
+    await this.loadMissingRows();
+  }
+  /** A request failed: insist on its own, further and further apart, while that place is still being looked at. */
+  private retryMissingRows() {
+    this.aheadFailures++;
+    if (this.aheadRetry || this.aheadFailures > AUTOMATIC_RETRIES) return;
+    this.aheadRetry = setTimeout(() => { this.aheadRetry = null; void this.loadMissingRows(); }, this.retryDelay * 2 ** Math.min(this.aheadFailures - 1, 3));
+  }
+  private async loadMissingRows(): Promise<void> {
+    const playlist = this.data.playlist, extent = this.playlistExtent();
+    if (this.aheadRetry || !this.visibleRows || !playlist?.continuation || !extent) return;
+    const complete = this.completePlaylists.get(playlist.id.replace(/^VL/, ''));
+    if (complete) {
+      this.data.playlist = { ...playlist, items: complete.map(song => this.projectSaved(song)), continuation: null };
+      this.forgetAheadPages(); this.emit(); return;
+    }
+    const tail = trackTail(this.aheadPages, extent.row, extent.total, playlist.items.at(-1));
+    // First what is on screen, then what follows it, so it is already there when scrolling on.
+    let missing: { row: number; from: number } | null = null;
+    for (let index = Math.max(this.visibleRows[0], playlist.items.length); index < this.visibleRows[1] + ROWS_AHEAD && !missing; index++) {
+      const found = locateTail(tail, index - playlist.items.length);
+      if (!found || found.span.items) continue;
+      const row = found.span.row + found.offset;
+      if (![...this.aheadRequests].some(start => start <= row && row < start + PAGE_ROWS)) missing = { row, from: found.span.row };
+    }
+    if (!missing) return;
+    const { row, from } = missing;
+    const generation = this.generation, revision = this.requests.get('playlist'), requests = this.aheadRequests;
+    const same = () => generation === this.generation && revision === this.requests.get('playlist') && this.data.playlist?.id === playlist.id;
+    if (row - extent.row < PAGE_ROWS) {
+      // The page already on its way checks again when it arrives.
+      if (this.data.playlistLoadingMore) return;
+      await this.loadMorePlaylist();
+      if (!same()) return;
+      if (this.data.playlistError) this.retryMissingRows();
+      else if (this.data.playlist?.continuation !== playlist.continuation) { this.aheadFailures = 0; await this.loadMissingRows(); }
+      return;
+    }
+    // A few rows before, so scrolling back a little does not show a hole again.
+    const start = Math.max(from, row - ROWS_BEFORE);
+    if (requests.size >= PARALLEL_PAGES) return;
+    requests.add(start);
+    let page: SongPage | null = null;
+    try { page = await this.rpc<SongPage | null>('get_playlist_page_at', { token: playlist.continuation, row: start }); } catch { /* asked again below */ }
+    if (!same()) return;
+    requests.delete(start);
+    if (!page?.items.length) { this.retryMissingRows(); return; }
+    this.aheadFailures = 0;
+    this.aheadPages = insertAheadPage(this.aheadPages, { start, next: page.nextRow ?? Math.max(extent.total, start + page.items.length), items: page.items.map(song => this.projectSaved(song)) });
+    this.emit();
+    await this.loadMissingRows();
   }
   private async mutate(key: string, action: () => Promise<unknown>, commit: () => void, optimistic?: () => (() => void)) {
     if (!this.data.loggedIn || this.data.pendingIds.has(key)) return false;
@@ -297,7 +393,7 @@ export class AccountController {
     const changed = await this.mutate(song.videoId, () => this.rpc('rate_song', { videoId: song.videoId, rating: liked ? 'LIKE' : 'INDIFFERENT' }), () => {
       this.likedPlaylist = null;
       this.invalidateCatalog();
-      if (!liked && this.data.playlist?.id === 'LM') this.data.playlist = { ...this.data.playlist, items: this.data.playlist.items.filter(item => item.videoId !== song.videoId) };
+      if (!liked && this.data.playlist?.id === 'LM') this.dropFromPlaylist(song.videoId);
     }, () => {
       this.likeOverrides.set(song.videoId, liked); if (liked) this.data.likedIds.add(song.videoId); else this.data.likedIds.delete(song.videoId);
       return () => {
@@ -316,7 +412,7 @@ export class AccountController {
     const changed = await this.mutate(id, () => this.rpc('rate_song', { videoId: id, rating: 'DISLIKE' }), () => {
       this.likedPlaylist = null;
       this.invalidateCatalog();
-      if (this.data.playlist?.id === 'LM') this.data.playlist = { ...this.data.playlist, items: this.data.playlist.items.filter(item => item.videoId !== id) };
+      if (this.data.playlist?.id === 'LM') this.dropFromPlaylist(id);
     });
     if (!changed && generation === this.generation) {
       if (hadOverride) this.likeOverrides.set(id, previousOverride!); else this.likeOverrides.delete(id);
@@ -351,6 +447,7 @@ export class AccountController {
     const update = (item: SongDto) => item.videoId === id ? { ...item, library: { ...(item.library ?? library), inLibrary: saved } } : item;
     this.data.songs = this.data.songs.map(update);
     if (this.data.playlist) this.data.playlist = { ...this.data.playlist, items: this.data.playlist.items.map(update) };
+    if (this.aheadPages.length) this.aheadPages = this.aheadPages.map(page => ({ ...page, items: page.items.map(update) }));
     this.data.history = this.data.history.map(group => ({ ...group, items: group.items.map(update) }));
   }
   async togglePlaylistLibrary(playlist = this.data.playlist) {
@@ -436,7 +533,10 @@ export class AccountController {
         if (!isValid()) return stop();
         if (seen.has(token)) throw new Error('No se pudo completar la playlist: el proveedor repitió una página.');
         seen.add(token);
-        const page = await this.rpc<SongPage>('get_playlist_continuation', { token });
+        // With the announced total the core reads several pages at a time; order and contract are the same.
+        const page: SongPage = first.trackCount != null
+          ? await this.rpc<SongPage>('get_playlist_rest', { token, trackCount: first.trackCount })
+          : await this.rpc<SongPage>('get_playlist_continuation', { token });
         if (!isValid()) return stop();
         items = appendSongs(items, page.items);
         token = page.continuation;
@@ -461,6 +561,7 @@ export class AccountController {
     try {
       const tracks = await this.resolvePlaylistTracks(playlist.id, valid);
       if (valid() && tracks.length) this.data.playlist = { ...this.data.playlist!, items: tracks, continuation: null };
+      if (valid()) this.forgetAheadPages();
     } catch(error) { if(valid()) this.data.playlistError = message(error, 'No se pudo completar la playlist.'); throw error; }
     finally { if(valid()) { this.data.playlistLoadingMore = false; this.emit(); } }
   }

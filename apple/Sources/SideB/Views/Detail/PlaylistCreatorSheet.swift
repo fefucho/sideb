@@ -303,6 +303,10 @@ private struct PlaylistCreatorSongRow: View {
     @State private var hovering = false
 
     var body: some View {
+        HydratedContent(row: 36, height: 46, leading: 6) { row }
+    }
+
+    @ViewBuilder private var row: some View {
         if let symbol {
             Button(action: action) {
                 HStack(spacing: 10) {

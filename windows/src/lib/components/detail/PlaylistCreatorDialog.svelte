@@ -143,7 +143,7 @@
   .identity { min-width:0; } h3 { margin:0; font-size:15px; line-height:20px; font-weight:700; }
   .identity h3 { overflow:hidden; font-size:18px; line-height:23px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow-wrap:anywhere; } .identity h3.blank { color:#94949d; }
   .identity p { margin:3px 0 0; color:#b0b0b9; font-size:13px; line-height:18px; }
-  .songs { margin:0; padding:0; list-style:none; } .songs li { display:flex; align-items:center; gap:10px; min-width:0; }
+  .songs { margin:0; padding:0; list-style:none; } .songs li { display:flex; align-items:center; gap:10px; min-width:0; content-visibility:auto; contain-intrinsic-size:auto 46px; }
   .chosen { flex:1; min-height:0; margin-inline:-6px; overflow:auto; } .chosen li { height:46px; padding-inline:6px; border-radius:8px; } .chosen li:hover { background:rgb(255 255 255 / 6%); }
   .thumb { display:grid; flex:none; place-items:center; width:38px; height:38px; overflow:hidden; border-radius:var(--sideb-track-artwork-radius, 4px); color:#aaa; background:#34343a; } .thumb img { width:100%; height:100%; object-fit:cover; }
   .names { flex:1; min-width:0; } .names b, .names small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

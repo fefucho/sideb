@@ -67,6 +67,8 @@ pub(crate) struct ProgressiveSource {
     pub kind: String,
     pub id: Option<String>,
     pub continuation: Option<String>,
+    /// Songs the playlist announces: with it the rest is read several pages at a time.
+    pub track_count: Option<u32>,
     pub loading: bool,
     pub error: bool,
     pub needs_restart: bool,
@@ -100,6 +102,7 @@ impl SourceResume {
             kind: self.kind,
             id: self.id,
             continuation: None,
+            track_count: None,
             loading: false,
             error: true,
             needs_restart: true,
@@ -687,7 +690,7 @@ mod tests {
             let mut runtime = PlaybackRuntime::default();
             runtime.source = Some(ProgressiveSource {
                 kind: kind.into(), id: Some("provider-source".into()),
-                continuation: Some("private-next-token".into()), loading: true,
+                continuation: Some("private-next-token".into()), track_count: None, loading: true,
                 error: false, needs_restart: false,
                 loaded_prefix: vec!["same".into(), "same".into()],
                 consumed_continuations: Default::default(),
@@ -705,6 +708,7 @@ mod tests {
             kind: "playlist".into(),
             id: Some("playlist".into()),
             continuation: Some("private-provider-token".into()),
+            track_count: None,
             loading: true,
             error: false,
             needs_restart: false,
@@ -761,6 +765,7 @@ mod tests {
             kind: "library".into(),
             id: None,
             continuation: Some("old-private-token".into()),
+            track_count: None,
             loading: true,
             error: false,
             needs_restart: false,

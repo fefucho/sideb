@@ -47,23 +47,24 @@ public enum FullscreenPanel: String, CaseIterable, Identifiable {
 
 // MARK: - FullscreenNowPlayingView (Proporcional 60/40, Sólido y Resistente a Resizing)
 
-struct FullscreenNowPlayingView: View, Animatable {
+struct FullscreenNowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityReduceTransparency) var reduceTransparency
     @Environment(\.colorSchemeContrast) var contrast
     @Bindable var viewModel: PlayerViewModel
     let canvasSize: CGSize
-    var sidebarProgress: CGFloat
+    /// Lugar que ocupa la barra lateral por encima de la pantalla completa.
+    var sidebarSpace: PageWidthHold?
     var router: NavigationRouter? = nil
     // The canvas may retain the outgoing surface for its closing animation.
     // Only presentation is retained: fetch/playback guards still use the live model.
     var presentationMode: PlaybackPresentation? = nil
 
-    init(viewModel: PlayerViewModel, canvasSize: CGSize, sidebarProgress: CGFloat,
+    init(viewModel: PlayerViewModel, canvasSize: CGSize, sidebarSpace: PageWidthHold? = nil,
          router: NavigationRouter? = nil, presentationMode: PlaybackPresentation? = nil) {
         self.viewModel = viewModel
         self.canvasSize = canvasSize
-        self.sidebarProgress = sidebarProgress
+        self.sidebarSpace = sidebarSpace
         self.router = router
         self.presentationMode = presentationMode
         // The lateral panel must mount lyrics at their final size. Changing it after the
@@ -132,11 +133,6 @@ struct FullscreenNowPlayingView: View, Animatable {
     @State var sidebarArtworkScroll = SidebarArtworkScrollState()
     /// The Jam panel opened from the lateral badge.
     @State var sidebarJamPopoverPresented = false
-
-    var animatableData: CGFloat {
-        get { sidebarProgress }
-        set { sidebarProgress = newValue }
-    }
 
     @FocusState var sidebarCloseFocused: Bool
 
@@ -230,7 +226,11 @@ struct FullscreenNowPlayingView: View, Animatable {
     }
 
     private var fullscreenScene: some View {
-        let geometry = FullscreenSidebarGeometry(canvasSize: canvasSize, progress: sidebarProgress)
+        SidebarReserveReader(hold: sidebarSpace) { fullscreenScene(reserve: $0) }
+    }
+
+    private func fullscreenScene(reserve: CGFloat) -> some View {
+        let geometry = FullscreenSidebarGeometry(canvasSize: canvasSize, reserve: reserve)
         let layout = geometry.metrics
         return VStack(spacing: 0) {
             Color.clear.frame(height: layout.topPadding)
@@ -264,10 +264,10 @@ struct FullscreenNowPlayingView: View, Animatable {
         }
         .frame(width: layout.viewport.width, height: layout.viewport.height)
         .clipped()
-        .offset(x: geometry.contentOffset)
+        .offset(x: geometry.reserve)
         .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
-        // Only the shared sidebar progress interpolates this scene's geometry.
-        .transaction { if geometry.isTransitioning { $0.animation = nil } }
+        // Sigue el borde de la barra lateral cuadro a cuadro; una animación encima la dejaría atrás.
+        .transaction(value: reserve) { $0.animation = nil }
         .compositingGroup()
     }
 

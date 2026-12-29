@@ -1,6 +1,18 @@
 import Foundation
 import SideBCore
 
+extension [SongItemRecord] {
+    /// Esta lista, si empieza con las mismas canciones que `loaded`, que se conservan como están.
+    ///
+    /// Se comparan las canciones y no el registro entero: YouTube manda en cada respuesta otros códigos para agregar a la
+    /// biblioteca, así que dos respuestas de la misma lista nunca son iguales byte a byte.
+    func continuing(_ loaded: [SongItemRecord]) -> [SongItemRecord]? {
+        guard count >= loaded.count,
+              zip(self, loaded).allSatisfy({ $0.videoId == $1.videoId && $0.setVideoId == $1.setVideoId }) else { return nil }
+        return loaded + dropFirst(loaded.count)
+    }
+}
+
 @MainActor
 final class PlaylistCatalog {
     static let shared = PlaylistCatalog()
@@ -21,16 +33,26 @@ final class PlaylistCatalog {
         core: SideBCore,
         initial: PlaylistDetailRecord? = nil
     ) async throws -> PlaylistDetailRecord {
-        try await load(
+        let total = AnnouncedTotal(initial?.trackCount)
+        return try await load(
             id: id,
             initial: initial,
             fetchInitial: { playlistID in
-                try await core.getPlaylist(playlistId: playlistID)
+                let playlist = try await core.getPlaylist(playlistId: playlistID)
+                total.value = playlist.trackCount
+                return playlist
             },
             fetchPage: { token in
-                try await core.getPlaylistContinuation(token: token)
+                // Con el total a mano el núcleo pide varias páginas a la vez; el orden y el contrato son los mismos.
+                guard let count = total.value else { return try await core.getPlaylistContinuation(token: token) }
+                return try await core.getPlaylistRest(token: token, trackCount: count)
             }
         )
+    }
+
+    private final class AnnouncedTotal {
+        var value: UInt32?
+        init(_ value: UInt32?) { self.value = value }
     }
 
     func load(
@@ -44,7 +66,7 @@ final class PlaylistCatalog {
 
         if let cached = completed[key] {
             try Task.checkCancellation()
-            if let initial, !hasMatchingPrefix(initial.items, in: cached.items) {
+            if let initial, cached.items.continuing(initial.items) == nil {
                 invalidate(id)
                 return try await load(
                     id: id,
@@ -58,7 +80,7 @@ final class PlaylistCatalog {
 
         if let current = inFlight[key] {
             let result = try await awaitResult(of: current, for: key)
-            if let initial, !hasMatchingPrefix(initial.items, in: result.items) {
+            if let initial, result.items.continuing(initial.items) == nil {
                 invalidate(id)
                 return try await load(
                     id: id,
@@ -160,10 +182,6 @@ final class PlaylistCatalog {
     }
 
     private static let maximumPages = 500
-
-    private func hasMatchingPrefix(_ prefix: [SongItemRecord], in items: [SongItemRecord]) -> Bool {
-        prefix == Array(items.prefix(prefix.count))
-    }
 
     private func awaitResult(of request: InFlight, for key: String) async throws -> PlaylistDetailRecord {
         do {

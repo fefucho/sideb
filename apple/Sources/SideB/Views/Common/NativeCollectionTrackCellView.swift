@@ -53,8 +53,9 @@ struct CollectionTrackColumnLayout: Equatable {
         let space = max(0, plays.minX - 14 - start)
         let gap: CGFloat = showsAlbum ? 12 : 14
         let available = max(0, space - gap * (showsAlbum ? 2 : 1))
-        let songWidth = available * (showsAlbum ? 0.47 : 0.64)
-        let artistWidth = available * (showsAlbum ? 0.26 : 0.36)
+        // Columnas en medios puntos: así el texto cae en píxeles enteros y no sale borroso.
+        let songWidth = (available * (showsAlbum ? 0.47 : 0.64) * 2).rounded(.down) / 2
+        let artistWidth = (available * (showsAlbum ? 0.26 : 0.36) * 2).rounded(.down) / 2
         let song = CGRect(x: start, y: (height - 26) / 2, width: songWidth, height: 26)
         let artist = CGRect(x: song.maxX + gap, y: (height - 24) / 2, width: artistWidth, height: 24)
         let album = CGRect(x: artist.maxX + gap, y: artist.minY,

@@ -15,6 +15,7 @@
   import TrackFilter from './TrackFilter.svelte';
   import CollectionHeader from './CollectionHeader.svelte';
   import { projectTracks, canReorderPlaylist, type TrackOrder } from '$lib/detail/projection';
+  import type { TrackSpan } from '$lib/detail/aheadPages';
 
   type PlaylistViewDto = PlaylistDetailDto & {
     subtitle?: string | null;
@@ -34,6 +35,8 @@
     onToggleLike: (track: SongDto) => void; onToggleSaved: (track: SongDto) => void;
     onToggleLibrary: () => Promise<void>; onOpenArtist: (id: string) => void; onOpenAlbum: (id: string) => void;
     onLogin: () => void;
+    /** Songs after the loaded ones: the list shows all of them and only reads the page being looked at. */
+    tail?: TrackSpan<SongDto>[]; onNeedRows?: (first: number, last: number) => void; onPlayAhead?: (index: number) => void;
     onOpenMenu?: (event: MenuEvent) => void;
     onTrackMenu?: (event: MenuEvent, track: SongDto, move?: MenuMove) => void;
     onRemoveTrack?: (track: SongDto) => void;
@@ -46,7 +49,7 @@
   let {
     session = 'guest', playlist, loading, loadingMore, error, loggedIn, currentTrackId, isPlaying, likedIds, pendingIds,
     onRetry, onLoadMore, onPlay, onToggleLike, onToggleSaved, onToggleLibrary, onOpenArtist, onOpenAlbum, onLogin,
-    onOpenMenu, onTrackMenu, onRemoveTrack, onMoveTrack, onComplete, onSortChange, onOpenDescription, mutationPending = false,
+    onOpenMenu, onTrackMenu, onRemoveTrack, onMoveTrack, onComplete, onSortChange, onOpenDescription, mutationPending = false, tail = [], onNeedRows, onPlayAhead,
   }: Props = $props();
   let saving = $state(false);
   let actionError = $state<string | null>(null);
@@ -58,6 +61,7 @@
     return ()=>{ presentations.delete(key); presentations.set(key,{query,order}); while(presentations.size>20)presentations.delete(presentations.keys().next().value!); };
   });
   let completeRequest = '';
+  const visibleTail = $derived(order === 'custom' && !query.trim() ? tail : []);
   const projection = $derived(projectTracks(playlist?.items ?? [], query, order));
   const ordered = $derived(projectTracks(playlist?.items ?? [], '', order));
   const orderedPositions = $derived(new Map(ordered.map((entry,index)=>[entry.sourceIndex,index])));
@@ -114,11 +118,11 @@
       {#if error && playlist}<div class="inline-error" role="alert">{$t('windows.error.update', [resolveMessage(error, $language)])}<ControlButton onclick={onRetry}>{$t('sidebar.retry')}</ControlButton></div>{/if}
       {#if playlist.items.length}
         {#if playlist.continuation && (order!=='custom'||playlist.owned)}<div class="complete"><ControlButton size="utility" loading={loadingMore} disabled={mutationPending} onclick={()=>onComplete().catch(()=>{})}>{$t('windows.ui.loadTheFullCollectionToSortOrMoveSongs')}</ControlButton></div>{/if}
-        <AccountTrackTable items={projection.map(entry=>entry.track)} occurrenceIndices={projection.map(entry=>orderedPositions.get(entry.sourceIndex) ?? entry.sourceIndex)} occurrenceKeys={projection.map(entry=>entry.key)} source={{kind:'playlist',id:playlist.id}} detail {currentTrackId} {isPlaying} onPlay={(index) => onPlay(projection[index].sourceIndex, false, order)} onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} {likedIds} {pendingIds} onToggleLike={loggedIn ? onToggleLike : undefined} onToggleSaved={loggedIn ? onToggleSaved : undefined} onContextMenu={onTrackMenu} onRemoveTrack={playlist.owned ? onRemoveTrack : undefined} onMoveTrack={reorder ? onMoveTrack : undefined} canReorder={reorder} {mutationPending} />
+        <AccountTrackTable items={projection.map(entry=>entry.track)} occurrenceIndices={projection.map(entry=>orderedPositions.get(entry.sourceIndex) ?? entry.sourceIndex)} occurrenceKeys={projection.map(entry=>entry.key)} source={{kind:'playlist',id:playlist.id}} detail {currentTrackId} {isPlaying} tail={visibleTail} {onNeedRows} onPlay={(index) => index < projection.length ? onPlay(projection[index].sourceIndex, false, order) : onPlayAhead?.(index)} onOpenArtist={onOpenArtist} onOpenAlbum={onOpenAlbum} {likedIds} {pendingIds} onToggleLike={loggedIn ? onToggleLike : undefined} onToggleSaved={loggedIn ? onToggleSaved : undefined} onContextMenu={onTrackMenu} onRemoveTrack={playlist.owned ? onRemoveTrack : undefined} onMoveTrack={reorder ? onMoveTrack : undefined} canReorder={reorder} {mutationPending} />
         {#if !projection.length}<p class="no-tracks">{$t('windows.ui.noSongsMatchYourSearch')}</p>{/if}
       {:else if loadingMore}<div class="loading-inline" role="status">{$t('windows.ui.loadingSongs')}</div>
       {:else}<p class="no-tracks">{$t('windows.ui.thisPlaylistHasNoSongsAvailableYet')}</p>{/if}
-      <ContinuationLoader context={`playlist:${playlist.id}`} cursor={playlist.continuation} loading={loadingMore} disabled={loading || mutationPending} error={error} {onLoadMore} />
+      {#if !visibleTail.length}<ContinuationLoader context={`playlist:${playlist.id}`} cursor={playlist.continuation} loading={loadingMore} disabled={loading || mutationPending} error={error} {onLoadMore} />{/if}
       <div class="bottom-space" aria-hidden="true"></div>
     </div>
   {/if}

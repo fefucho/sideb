@@ -12,6 +12,7 @@
   import { createMenuHandlers } from '$lib/menu/hooks';
   import type { SongDto } from '$lib/types';
   import TrackArtwork from '../common/TrackArtwork.svelte';
+  import Hydrated from '../common/Hydrated.svelte';
   import FeaturedTrackTitle from '../FeaturedTrackTitle.svelte';
   import LikeIcon from '../common/LikeIcon.svelte';
   import DislikeIcon from '../common/DislikeIcon.svelte';
@@ -42,6 +43,7 @@
 </script>
 
 <article class="sb-rec-track" class:current data-sidebar-row={id} data-sidebar-track={index} oncontextmenu={context}>
+  <Hydrated>{#snippet place()}<span class="place" aria-hidden="true"></span>{/snippet}
   <button type="button" class="primary" aria-label={`${current && playing ? $t('player.pause') : $t('player.play')} ${song.title}`} aria-current={current ? 'true' : undefined} onclick={activate} onkeydown={menu.onKeyDown}></button>
   <TrackArtwork title={song.title} thumbnail={song.thumbnail} active={current} {playing} size={40} showPlayOverlay={false} onPlay={activate} />
   <div class="copy">
@@ -64,6 +66,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
     </button>
   </div>
+  </Hydrated>
 </article>
 
 <style>
@@ -73,6 +76,7 @@
   .primary { position: absolute; inset: 0; z-index: -1; width: 100%; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
   .primary:focus-visible { outline: 2px solid var(--sideb-highlight, #d06c70); outline-offset: -2px; }
   .copy { min-width: 0; flex: 1; pointer-events: none; }
+  .place { width: 40px; height: 40px; border-radius: var(--sideb-track-artwork-radius, 4px); background: rgb(255 255 255 / 6%); }
   .copy :global(button), .copy :global(a) { pointer-events: auto; }
   .title { overflow: hidden; white-space: nowrap; font-size: 13px; line-height: 17px; font-weight: 500; color: rgb(255 255 255 / 95%); }
   .credits { margin-top: 1px; overflow: hidden; white-space: nowrap; font-size: 11.5px; line-height: 15px; color: rgb(255 255 255 / 62%); }

@@ -116,6 +116,10 @@ export interface PlaylistDetailDto {
   collaborative: boolean;
   sort: string | null;
   sortEditable: boolean;
+  /** Songs the header announces, including the unavailable ones that never come as rows. */
+  trackCount?: number | null;
+  /** Row that follows the loaded songs; missing when this list can only be read in order. */
+  nextRow?: number | null;
 }
 
 export interface BackendStatusDto {

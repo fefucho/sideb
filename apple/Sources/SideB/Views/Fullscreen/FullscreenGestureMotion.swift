@@ -23,10 +23,19 @@ struct FullscreenGestureMotion: ViewModifier {
 struct GesturePageVisibility: ViewModifier {
     let presentation: WindowGesturePresentation
     let fullscreenPresented: Bool
+    /// La página se apaga recién cuando la pantalla completa ya la tapó, y vuelve antes de que se destape: fundirla a
+    /// la vez costaba componer las dos superficies enteras en cada cuadro.
+    @State private var isCovered = false
 
     func body(content: Content) -> some View {
         content
-            .opacity(!fullscreenPresented || presentation.revealUnderlying ? 1 : 0)
+            .opacity(!fullscreenPresented || !isCovered || presentation.revealUnderlying ? 1 : 0)
+            .animation(nil, value: fullscreenPresented)
+            .task(id: fullscreenPresented) {
+                guard fullscreenPresented else { isCovered = false; return }
+                do { try await Task.sleep(for: .seconds(SlidingSurfaceTiming.opening + 0.05)) } catch { return }
+                isCovered = true
+            }
             .environment(\.sideBGesturePreviewVisible, presentation.revealUnderlying)
             .allowsHitTesting(!fullscreenPresented)
             .accessibilityHidden(fullscreenPresented)

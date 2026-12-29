@@ -38,6 +38,14 @@ enum HomeCollectionCardMetrics {
         let offset: CGFloat
         let radius: CGFloat
         let opacity: Float
+
+        func path(in bounds: CGRect, isFlipped: Bool) -> CGPath {
+            var rect = bounds.insetBy(dx: inset, dy: inset)
+            // El eje Y de las capas de una vista volteada crece hacia abajo.
+            rect.origin.y += isFlipped ? offset : -offset
+            let radius = max(0, min(HomeCollectionCardMetrics.cornerRadius, min(rect.width, rect.height) / 2))
+            return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        }
     }
     /// `0 12px 30px -16px #000`.
     static let restShadow = Shadow(inset: 16, offset: 12, radius: 15, opacity: 1)

@@ -201,11 +201,15 @@ pub(crate) async fn get_library_songs(
     Ok(result)
 }
 
-#[tauri::command]
-pub(crate) async fn get_playlist_continuation(
-    state: tauri::State<'_, AppState>,
-    token: String,
-) -> Result<PlaylistContinuationDto, CommandError> {
+/// Runs a playlist read under the session that asked for it; an answer for another account is discarded.
+async fn read_playlist<T, F>(
+    state: &tauri::State<'_, AppState>,
+    token: &str,
+    read: impl FnOnce(std::sync::Arc<sideb_core::SideBCore>, String) -> F,
+) -> Result<T, CommandError>
+where
+    F: std::future::Future<Output = Result<T, sideb_core::SideBError>>,
+{
     let token = token.trim();
     if token.is_empty() {
         return Err(CommandError::new(
@@ -213,13 +217,12 @@ pub(crate) async fn get_playlist_continuation(
             "El token de continuación no puede estar vacío.",
         ));
     }
+    let session_changed =
+        || CommandError::new("SESSION_CHANGED", "La sesión cambió durante la operación.");
     let generation = state.auth_generation.load(Ordering::SeqCst);
     let _operation = state.auth_operation.read().await;
     if state.auth_generation.load(Ordering::SeqCst) != generation {
-        return Err(CommandError::new(
-            "SESSION_CHANGED",
-            "La sesión cambió durante la operación.",
-        ));
+        return Err(session_changed());
     }
     let core = state
         .core
@@ -232,23 +235,53 @@ pub(crate) async fn get_playlist_continuation(
                 "El motor de Side B no está listo. Reintentá la inicialización.",
             )
         })?;
-    let result = core
-        .get_playlist_continuation(token.to_owned())
-        .await
-        .map(PlaylistContinuationDto::from)
-        .map_err(|_| {
-            CommandError::new(
-                "CONTINUATION_FAILED",
-                "No se pudieron cargar más canciones.",
-            )
-        })?;
+    let result = read(core, token.to_owned()).await.map_err(|_| {
+        CommandError::new("CONTINUATION_FAILED", "No se pudieron cargar más canciones.")
+    })?;
     if state.auth_generation.load(Ordering::SeqCst) != generation {
-        return Err(CommandError::new(
-            "SESSION_CHANGED",
-            "La sesión cambió durante la operación.",
-        ));
+        return Err(session_changed());
     }
     Ok(result)
+}
+
+#[tauri::command]
+pub(crate) async fn get_playlist_continuation(
+    state: tauri::State<'_, AppState>,
+    token: String,
+) -> Result<PlaylistContinuationDto, CommandError> {
+    read_playlist(&state, &token, |core, token| async move {
+        core.get_playlist_continuation(token).await
+    })
+    .await
+    .map(PlaylistContinuationDto::from)
+}
+
+/// The rest of a playlist, several pages at a time when its total is known.
+#[tauri::command]
+pub(crate) async fn get_playlist_rest(
+    state: tauri::State<'_, AppState>,
+    token: String,
+    track_count: Option<u32>,
+) -> Result<PlaylistContinuationDto, CommandError> {
+    read_playlist(&state, &token, |core, token| async move {
+        core.get_playlist_rest(token, track_count).await
+    })
+    .await
+    .map(PlaylistContinuationDto::from)
+}
+
+/// Only the page being looked at. `None` when this list can only be paged in order.
+#[tauri::command]
+pub(crate) async fn get_playlist_page_at(
+    state: tauri::State<'_, AppState>,
+    token: String,
+    row: u32,
+) -> Result<Option<PlaylistContinuationDto>, CommandError> {
+    read_playlist(&state, &token, |core, token| async move {
+        core.get_playlist_page_at(token, row).await
+    })
+    .await
+    .map(|page| page.map(PlaylistContinuationDto::from))
 }
 
 #[tauri::command]

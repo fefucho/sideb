@@ -477,6 +477,12 @@ pub struct PlaylistDetailRecord {
     pub collaborative: bool,
     pub sort: Option<String>,
     pub sort_editable: bool,
+    /// Songs the header announces, including the unavailable ones that never come as rows.
+    #[uniffi(default = None)]
+    pub track_count: Option<u32>,
+    /// Position `continuation` starts from, counting the unavailable songs too.
+    #[uniffi(default = None)]
+    pub next_row: Option<u32>,
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
@@ -624,6 +630,19 @@ fn search_top_songs(items: &[innertube::BrowseItem]) -> Vec<SongItemRecord> {
 pub struct PlaylistContinuationRecord {
     pub items: Vec<SongItemRecord>,
     pub continuation: Option<String>,
+    /// Position `continuation` starts from, counting the unavailable songs too.
+    #[uniffi(default = None)]
+    pub next_row: Option<u32>,
+}
+
+impl From<innertube::PlaylistContinuation> for PlaylistContinuationRecord {
+    fn from(page: innertube::PlaylistContinuation) -> Self {
+        Self {
+            next_row: page.continuation.as_deref().and_then(innertube::paging::token_row),
+            items: page.items.into_iter().map(SongItemRecord::from).collect(),
+            continuation: page.continuation,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -843,10 +862,11 @@ impl SideBCore {
             message: "Metadata client missing".into(),
         })?;
         let page = self.it.library_songs(client).await?;
-        Ok(PlaylistContinuationRecord {
-            items: page.items.into_iter().map(SongItemRecord::from).collect(),
+        let page = innertube::PlaylistContinuation {
+            items: page.items,
             continuation: page.continuation,
-        })
+        };
+        Ok(page.into())
     }
 
     pub async fn get_library_artists(&self) -> Result<Vec<BrowseCardRecord>, SideBError> {
@@ -976,6 +996,7 @@ impl SideBCore {
             thumbnail: page.thumbnail,
             description: page.description,
             items: page.items.into_iter().map(SongItemRecord::from).collect(),
+            next_row: page.continuation.as_deref().and_then(innertube::paging::token_row),
             continuation: page.continuation,
             owned: page.owned,
             in_library: page.in_library,
@@ -987,6 +1008,7 @@ impl SideBCore {
                 .and_then(|m| m.selected)
                 .map(|s| format!("{s:?}").to_ascii_lowercase()),
             sort_editable: page.sort_menu.as_ref().is_some_and(|m| m.editable),
+            track_count: page.track_count,
         })
     }
 
@@ -1360,10 +1382,41 @@ impl SideBCore {
             .map_err(|e| SideBError::NetworkError {
             message: e.to_string(),
         })?;
-        Ok(PlaylistContinuationRecord {
-            items: cont.items.into_iter().map(SongItemRecord::from).collect(),
-            continuation: cont.continuation,
-        })
+        Ok(cont.into())
+    }
+
+    /// The rest of a playlist from `token`, several pages at a time when `track_count` is known.
+    /// Same contract as `get_playlist_continuation`: while there is a continuation, there is more.
+    pub async fn get_playlist_rest(
+        &self,
+        token: String,
+        track_count: Option<u32>,
+    ) -> Result<PlaylistContinuationRecord, SideBError> {
+        let client = self
+            .clients
+            .get(METADATA_CLIENT)
+            .ok_or_else(|| SideBError::Other { message: "Metadata client missing".into() })?;
+        Ok(self.it.playlist_rest(client, &token, track_count).await?.into())
+    }
+
+    /// The page of a playlist starting at any row, for a list scrolled past what is loaded. `None`
+    /// when this list can only be paged in order.
+    pub async fn get_playlist_page_at(
+        &self,
+        token: String,
+        row: u32,
+    ) -> Result<Option<PlaylistContinuationRecord>, SideBError> {
+        let client = self
+            .clients
+            .get(METADATA_CLIENT)
+            .ok_or_else(|| SideBError::Other { message: "Metadata client missing".into() })?;
+        Ok(self.it.playlist_page_at(client, &token, row).await?.map(|page| {
+            PlaylistContinuationRecord {
+                items: page.items.into_iter().map(SongItemRecord::from).collect(),
+                continuation: page.continuation,
+                next_row: page.next,
+            }
+        }))
     }
 
     /// Fetch YouTube Music Home Page with mood chips, sections, and continuation token.

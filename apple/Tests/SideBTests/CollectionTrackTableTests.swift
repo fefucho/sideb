@@ -57,6 +57,8 @@ func collectionDetailFixtureTrack(_ id: String = "song") -> SongItemRecord {
     #expect(coordinator.tableView(table, heightOfRow: 2) == 58)
     #expect(coordinator.tableView(table, viewFor: nil, row: 0) is NativeTrackFooterCellView)
     #expect(coordinator.tableView(table, viewFor: nil, row: 1) is NativeCollectionColumnsCellView)
+    #expect(coordinator.tableView(table, viewFor: nil, row: 2) is NativeTrackLightCellView)
+    coordinator.needsEveryControl = { true }
     #expect(coordinator.tableView(table, viewFor: nil, row: 2) is NativeCollectionTrackCellView)
 }
 

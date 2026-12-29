@@ -11,16 +11,12 @@ extension SidebarView {
             styledQuickLinks
             styledLibraryHeader
 
-            ScrollView(.vertical, showsIndicators: false) {
-                styledLibrary
-                    .padding(.top, SidebarListTopFade.height)
-                    .padding(.bottom, 10)
-            }
             // La lista se desvanece al llegar a las pestañas en vez de cortarse contra ellas; en reposo el margen
             // superior deja la primera fila fuera del desvanecimiento.
-            .mask(SidebarListTopFade())
-            .padding(.top, 6)
-            .accessibilityIdentifier("sidebar-collection-scroll")
+            styledLibrary
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .mask(SidebarListTopFade())
+                .padding(.top, 6)
         }
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
@@ -162,11 +158,17 @@ extension SidebarView {
     }
 
     @ViewBuilder private var styledLibrary: some View {
+        if accountViewModel.isLoggedIn, !currentListEmpty { styledCollection } else {
+            styledLibraryStatus.padding(.top, SidebarListTopFade.height)
+        }
+    }
+
+    @ViewBuilder private var styledLibraryStatus: some View {
         if !accountViewModel.isLoggedIn {
             styledLibraryMessage(L10n.text("sidebar.sign_in_to_view"))
-        } else if libraryViewModel.isLoading && currentListEmpty {
+        } else if libraryViewModel.isLoading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 14)
-        } else if let error = libraryViewModel.errorMessage, currentListEmpty {
+        } else if let error = libraryViewModel.errorMessage {
             VStack(spacing: 8) {
                 styledLibraryMessage(L10n.text("sidebar.load_failed"))
                 Button(L10n.text("sidebar.retry")) {
@@ -175,14 +177,8 @@ extension SidebarView {
                 .font(.system(size: 12)).foregroundStyle(Color.white).buttonStyle(.plain)
             }
             .help(error).frame(maxWidth: .infinity)
-        } else if currentListEmpty {
-            styledLibraryMessage(L10n.text(libraryViewModel.selectedTab == .playlists ? "sidebar.no_playlists" : "sidebar.no_saved_albums"))
-        } else if sidebarStyle == .covers {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-                      alignment: .leading, spacing: 18) { styledLibraryItems }
-                .padding(.horizontal, 8)
         } else {
-            LazyVStack(spacing: 2) { styledLibraryItems }
+            styledLibraryMessage(L10n.text(libraryViewModel.selectedTab == .playlists ? "sidebar.no_playlists" : "sidebar.no_saved_albums"))
         }
     }
 
@@ -201,130 +197,24 @@ extension SidebarView {
         return id
     }
 
-    @ViewBuilder private var styledLibraryItems: some View {
-        let isCover = sidebarStyle == .covers
-        switch libraryViewModel.selectedTab {
-        case .playlists:
-            let selectedId = selectedPlaylistBrowseId
-            ForEach(libraryViewModel.playlists, id: \.id) { playlist in
-                let item = SidebarCollectionCard(card: playlist, isCover: isCover,
-                    isSelected: selectedId == playlist.id) { navigate(to: .playlist(browseId: playlist.id)) }
-                    .equatable()
-                if let player = playerViewModel {
-                    item.playlistCardContextMenu(id: playlist.id, title: playlist.title, subtitle: playlist.subtitle,
-                        thumbnail: playlist.thumbnail, inLibrary: true, origin: .sidebar,
-                        player: player, router: router, core: rustCore)
-                } else { item }
-            }
-        case .albums:
-            let selectedId = selectedAlbumBrowseId
-            ForEach(libraryViewModel.albums, id: \.id) { album in
-                let item = SidebarCollectionCard(card: album, isCover: isCover,
-                    isSelected: selectedId == album.id) { navigate(to: .album(browseId: album.id)) }
-                    .equatable()
-                if let player = playerViewModel {
-                    item.albumCardContextMenu(browseId: album.id, playlistId: nil, title: album.title,
-                        artist: album.subtitle, thumbnail: album.thumbnail, inLibrary: true, origin: .sidebar,
-                        player: player, router: router, core: rustCore)
-                } else { item }
-            }
-        }
-    }
-}
-
-private struct SidebarCollectionCard: View, Equatable {
-    let card: BrowseCardRecord
-    let isCover: Bool
-    let isSelected: Bool
-    let action: () -> Void
-
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.card == rhs.card && lhs.isCover == rhs.isCover && lhs.isSelected == rhs.isSelected
-    }
-
-    private var cleanSubtitle: String? {
-        guard let subtitle = card.subtitle, !subtitle.isEmpty else { return nil }
-        return ProviderText.line(subtitle)
-    }
-
-    /// En cuadrícula no entran dueño y cantidad: queda la cantidad y el texto completo, en la ayuda (FIX-394).
-    private var visibleSubtitle: String? {
-        guard isCover, let subtitle = card.subtitle else { return cleanSubtitle }
-        return Self.songCount(in: subtitle).map { ProviderText.line($0) } ?? cleanSubtitle
-    }
-
-    nonisolated static func songCount(in subtitle: String) -> String? {
-        subtitle.components(separatedBy: "•").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { $0.range(of: #"^[\d.,]+\+?\s+(songs?|tracks?|canci(ón|ones))$"#, options: [.regularExpression, .caseInsensitive]) != nil }
-    }
-
-    private var accessibilitySummary: String {
-        if let sub = cleanSubtitle { return "\(card.displayTitle), \(sub)" }
-        return card.displayTitle
-    }
-
-    private var helpSummary: String {
-        if let sub = cleanSubtitle { return "\(card.displayTitle) — \(sub)" }
-        return card.displayTitle
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Group {
-                if isCover {
-                    VStack(alignment: .leading, spacing: 8) {
-                        artwork(edge: (ShellLayout.sidebarWidth - 52) / 2)
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
-                                isSelected ? Color.sidebAccentHighlight : Color.clear, lineWidth: 2))
-                        copy
-                            .frame(height: 30, alignment: .topLeading)
-                    }
-                } else {
-                    HStack(spacing: 10) {
-                        artwork(edge: 34)
-                        copy
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 9).padding(.vertical, 6)
-                    .frame(height: 46)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(SidebarHoverStyle(selected: !isCover && isSelected))
-        .accessibilityLabel(accessibilitySummary)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .help(helpSummary)
-    }
-
-    private var copy: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(card.displayTitle)
-                .font(.system(size: isCover ? 12 : 13, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? Color.sidebAccentHighlight : Color.white).lineLimit(1)
-            if let subtitle = visibleSubtitle {
-                Text(subtitle).font(.system(size: isCover ? 10.5 : 11))
-                    .foregroundStyle(Color.white.opacity(0.75)).lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func artwork(edge: CGFloat) -> some View {
-        CachedAsyncImage(url: ImageURLHelper.optimizedThumbnailURL(from: card.thumbnail, targetPixelSize: isCover ? 256 : 96),
-                         targetSize: CGSize(width: edge, height: edge)) { image in
-            image.resizable().aspectRatio(contentMode: .fill)
-        } placeholder: {
-            RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.10))
-                .overlay(Image(systemName: card.kind == "album" ? "opticaldisc" : "music.note.list")
-                    .font(.system(size: isCover ? 24 : 14)).foregroundStyle(Color.white.opacity(0.8)))
-        }
-        .frame(width: edge, height: edge)
-        .clipShape(RoundedRectangle(cornerRadius: isCover ? 6 : 4, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: isCover ? 6 : 4, style: .continuous)
-            .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5))
-        .accessibilityHidden(true)
+    private var styledCollection: some View {
+        let tab = libraryViewModel.selectedTab
+        return SidebarCollectionList(
+            cards: tab == .playlists ? libraryViewModel.playlists : libraryViewModel.albums,
+            isCover: sidebarStyle == .covers,
+            selectedID: tab == .playlists ? selectedPlaylistBrowseId : selectedAlbumBrowseId,
+            tab: tab,
+            onOpen: { card in navigate(to: tab == .playlists ? .playlist(browseId: card.id) : .album(browseId: card.id)) },
+            menuProvider: { card in
+                guard let player = playerViewModel else { return nil }
+                let factory = AppContextMenuFactory.shared
+                return tab == .playlists
+                    ? factory.buildPlaylistNSMenu(id: card.id, title: card.title, subtitle: card.subtitle, thumbnail: card.thumbnail,
+                                                  inLibrary: true, origin: .sidebar, player: player, router: router, core: rustCore)
+                    : factory.buildAlbumNSMenu(browseId: card.id, playlistId: nil, title: card.title, artist: card.subtitle,
+                                               thumbnail: card.thumbnail, inLibrary: true, origin: .sidebar,
+                                               player: player, router: router, core: rustCore)
+            })
     }
 }
 

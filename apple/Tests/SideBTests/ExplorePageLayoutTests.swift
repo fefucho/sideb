@@ -81,12 +81,12 @@ final class ExplorePageLayoutTests: XCTestCase {
             BrowseCardRecord(kind: "album", id: "layout-\(index)", title: "Album \(index)",
                              subtitle: nil, thumbnail: nil, duration: nil)
         }
-        let grid = ExploreCatalogGridView(cards: cards, route: .releases, sessionRevision: 1,
+        let grid = ExploreCatalogGridView(cards: cards, route: ExploreRoute.releases, sessionRevision: 1,
             header: AnyView(ExplorePageContent(bottomPadding: 16) {
                 ExplorePageHeading(route: .releases)
                     .background(ExploreLayoutProbe(identifier: "catalogue-heading"))
             }),
-            headerIdentity: .init(route: .releases, session: 1, loading: false, error: nil, empty: false),
+            headerIdentity: .init(route: ExploreRoute.releases, session: 1, loading: false, error: nil, empty: false),
             onOpen: { _ in }, onPlay: { _ in }, menuProvider: { _ in nil })
         let coordinator = grid.makeCoordinator()
         let scroll = grid.makeScrollView(coordinator: coordinator)
@@ -168,6 +168,27 @@ final class ExplorePageLayoutTests: XCTestCase {
         }
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(player.isPlaying)
+    }
+
+    /// La página se arma con el título a la vista, aunque la música llegue después y cambie el alto (FIX-444).
+    func testExploreStartsAtItsTitleWhenMusicArrivesLater() async throws {
+        let suite = "ExploreStart-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let player = PlayerViewModel(rustCore: nil, audioService: AudioPlayerService(preferences: defaults, preferencePrefix: "fixture"),
+                                     playbackStore: PlaybackStateStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(suite)))
+        let host = NSHostingView(rootView: ExploreView(route: .discover, rustCore: ExploreLayoutCore(), model: ExploreViewModel(),
+            playerViewModel: player, router: NavigationRouter(), sessionRevision: 1, topContentInset: 60).preferredColorScheme(.dark))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -3000, width: 1100, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.contentView = nil; window.close() }
+        for _ in 0..<60 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
+        let page = try XCTUnwrap(descendants(host).compactMap { $0 as? HomeFeedScrollView }.first { !($0 is RailScrollView) })
+        XCTAssertGreaterThan(page.documentView?.frame.height ?? 0, 900)
+        XCTAssertEqual(page.contentView.bounds.minY, 0)
     }
 
     private func probeFrame(_ identifier: String, in root: NSView) throws -> NSRect {

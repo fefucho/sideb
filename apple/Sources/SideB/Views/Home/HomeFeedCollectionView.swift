@@ -186,7 +186,11 @@ struct HomeFeedCollectionView: NSViewRepresentable {
                 }
                 guard let payload = self.itemByID[identifier] else { return nil }
                 let item = collection.makeItem(withIdentifier: HomeCollectionItem.identifier, for: indexPath) as! HomeCollectionItem
-                self.configure(item, payload: payload, style: payload.style)
+                let width = (collection.collectionViewLayout?.layoutAttributesForItem(at: indexPath)?.frame.width) ?? 140
+                item.hydrateCard(id: identifier, kind: payload.record.kind, compact: payload.style == .compactSong, width: width) { [weak self, weak item] _ in
+                    guard let self, let item else { return }
+                    self.configure(item, payload: payload, style: payload.style)
+                }
                 return item
             }
             source.supplementaryViewProvider = { [weak self] collection, kind, indexPath in
@@ -530,7 +534,7 @@ struct HomeFeedCollectionView: NSViewRepresentable {
             guard let collection else { return }
             for path in collection.indexPathsForVisibleItems() {
                 guard let item = collection.item(at: path) as? HomeCollectionItem else { continue }
-                item.content.setFeedVisible(!item.content.visibleRect.isEmpty)
+                item.loaded?.setFeedVisible(!item.view.visibleRect.isEmpty)
             }
             var next: HomeCollectionItem?
             var pointInItem: NSPoint?
@@ -670,12 +674,18 @@ final class HomeNativeCollectionView: NSCollectionView {
     }
 }
 
-final class HomeCollectionItem: NSCollectionViewItem {
+final class HomeCollectionItem: HydratedCollectionItem<HomeItemView> {
     static let identifier = NSUserInterfaceItemIdentifier("HomeFeedItem")
-    var content: HomeItemView { view as! HomeItemView }
-    override func loadView() { view = HomeItemView(frame: NSRect(x: 0, y: 0, width: 160, height: 254)) }
-    override var isSelected: Bool { didSet { content.isSelectedInFeed = isSelected } }
-    override func prepareForReuse() { super.prepareForReuse(); content.prepareForReuse() }
+    override func didTake(_ content: HomeItemView) { content.isSelectedInFeed = isSelected }
+    override var isSelected: Bool { didSet { loaded?.isSelectedInFeed = isSelected } }
+
+    /// Tarjeta común: carátula arriba (o a la izquierda en la fila compacta) y texto al lado.
+    func hydrateCard(id: String, kind: String, compact: Bool = false, width: CGFloat, keepsControls: Bool = false,
+                     sketch: ((CGSize) -> CardSketch?)? = nil, work: @escaping (HomeItemView) -> Void) {
+        let artwork = compact ? CGRect(x: 6, y: 6, width: 44, height: 44) : CGRect(x: 0, y: 0, width: width, height: width)
+        let radius = compact ? AppTheme.artworkThumbnailRadius : (kind == "artist" ? width / 2 : AppTheme.artworkCardRadius)
+        hydrate(id: id, artwork: artwork, radius: radius, keepsControls: keepsControls, sketch: sketch, work: work)
+    }
 }
 
 final class HomeSectionHeaderView: NSView, NSCollectionViewElement {
@@ -833,7 +843,13 @@ private final class HomeCardTitleLabel: NativeTrackActionField {
     override func hitTest(_ point:NSPoint)->NSView? { let hit = super.hitTest(point); return hit is NativeFeaturedArtistButton ? hit : nil }
 }
 
-final class HomeItemView: NSView {
+final class HomeItemView: NSView, HydratedCard {
+    var onIdle: (() -> Void)?
+    /// Nadie la usa ni muestra nada que se mueva: alcanza con su dibujo.
+    var isIdle: Bool { !hovered && !isSelectedInFeed && !loading && !isCurrent && !focusWithinCard }
+    func press() { cardPressed() }
+    func showMenu() { menuProvider?()?.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height), in: self) }
+
     // Dos líneas de título y detalle, más las separaciones. Compartido con el layout del estante.
     var featuredSong = false
     /// Tarjeta grande de colección: portada cuadrada y panel de texto claro debajo.
@@ -919,9 +935,9 @@ final class HomeItemView: NSView {
         if collection || (song && size != .small) { return (featuredLargeArtworkPixels, featuredLargeArtworkTarget) }
         return song ? (featuredArtworkPixels, featuredArtworkTarget) : nil
     }
-    private static let largeTitleFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
-    private static let largeMetadataFont = NSFont.systemFont(ofSize: 12, weight: .regular)
-    private static let compactArtistMeasureFont = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+    static let largeTitleFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
+    static let largeMetadataFont = NSFont.systemFont(ofSize: 12, weight: .regular)
+    static let compactArtistMeasureFont = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
 
     private struct Appearance: Equatable {
         let hovered: Bool
@@ -1123,7 +1139,7 @@ final class HomeItemView: NSView {
         }
     }
 
-    private static func displayedLines(for text: String, width: CGFloat, font: NSFont) -> CGFloat {
+    static func displayedLines(for text: String, width: CGFloat, font: NSFont) -> CGFloat {
         guard !text.isEmpty, width > 0 else { return 1 }
         if text.contains("\n") { return 2 }
         let textWidth = (text as NSString).size(withAttributes: [.font: font]).width
@@ -1259,7 +1275,7 @@ final class HomeItemView: NSView {
     // MARK: Celda de canción del mosaico
 
     private static let mosaicEase = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
-    private static let mosaicPlayIcon = NSColor(srgbRed: 17.0 / 255, green: 17.0 / 255, blue: 17.0 / 255, alpha: 1)
+    static let mosaicPlayIcon = NSColor(srgbRed: 17.0 / 255, green: 17.0 / 255, blue: 17.0 / 255, alpha: 1)
 
     var mosaicStyle: HomeMosaicCellStyle { .make(mosaicSize) }
 
@@ -1531,7 +1547,7 @@ final class HomeItemView: NSView {
         needsLayout = true
     }
 
-    private static let collectionArtistFont = NSFont.systemFont(ofSize: 14, weight: .medium)
+    static let collectionArtistFont = NSFont.systemFont(ofSize: 14, weight: .medium)
 
     /// Artista o creador: color del acabado; con puntero o foco, negro y subrayado como un enlace.
     private func applyCollectionArtistAppearance() {
@@ -1613,21 +1629,13 @@ final class HomeItemView: NSView {
         applyShadowModel(collectionLifted ? Metrics.liftedShadow : Metrics.restShadow)
     }
 
-    private func shadowPath(_ shadow: HomeCollectionCardMetrics.Shadow) -> CGPath {
-        var rect = bounds.insetBy(dx: shadow.inset, dy: shadow.inset)
-        // El eje Y de las capas de una vista volteada crece hacia abajo.
-        rect.origin.y += isFlipped ? shadow.offset : -shadow.offset
-        let radius = max(0, min(HomeCollectionCardMetrics.cornerRadius, min(rect.width, rect.height) / 2))
-        return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-    }
-
     private func applyShadowModel(_ shadow: HomeCollectionCardMetrics.Shadow) {
         guard let layer else { return }
         layer.shadowColor = NSColor.black.cgColor
         layer.shadowOffset = .zero
         layer.shadowOpacity = shadow.opacity
         layer.shadowRadius = shadow.radius
-        layer.shadowPath = shadowPath(shadow)
+        layer.shadowPath = shadow.path(in: bounds, isFlipped: isFlipped)
     }
 
     private func liftTransform(_ lifted: Bool) -> CATransform3D {
@@ -1980,7 +1988,7 @@ final class HomeItemView: NSView {
         } else { cover.image = image }
     }
 
-    private static func displayType(for record: HomeItemRecord) -> String {
+    static func displayType(for record: HomeItemRecord) -> String {
         if record.kind == "album", let prefix = Self.parseSubtitleComponents(record.subtitle).first?.lowercased() {
             switch prefix {
             case "single", "sencillo": return L10n.text("metadata.single")
@@ -2098,30 +2106,35 @@ final class HomeItemView: NSView {
         isPlaying: Bool,
         queueContext: QueueContext? = nil
     ) {
-        let isSongMatch = representedKind == "song" &&
-            MediaPlaybackIdentity.isRadioOrigin(videoID: representedID ?? "", context: queueContext)
-        let isAlbumMatch = representedKind == "album" &&
-            MediaPlaybackIdentity.isCollectionActive(kind: "album", id: representedID ?? "", context: queueContext)
-        let isPlaylistMatch = (representedKind == "playlist" || representedKind == "mix") &&
-            MediaPlaybackIdentity.isCollectionActive(kind: "playlist", id: representedID ?? "", context: queueContext)
-
-        isCurrent = isSongMatch || isAlbumMatch || isPlaylistMatch
+        isCurrent = Self.isCurrent(kind: representedKind, id: representedID ?? "", context: queueContext)
         playing = isCurrent && isPlaying
 
-        let typeName = representedRecord.map(Self.displayType(for:)) ?? typeLabel.stringValue
-        let metadata = [typeName, explicitBadge.isHidden ? nil : ContentRatingMetadata.label(explicitBadge.rating),
-                        rawArtistTitle.isEmpty ? nil : rawArtistTitle,
-                        rawAlbumTitle.isEmpty ? nil : rawAlbumTitle]
-            .compactMap { $0 }
-            .joined(separator: " · ")
-        let action = playing ? L10n.text("home.pause") : (representedKind == "song" ? L10n.text("home.play") : L10n.text("home.open"))
-        let actionLabel = L10n.text("home.card.accessibility", args: [action, title.stringValue, metadata])
+        let actionLabel = representedRecord.map { Self.spokenLabel(for: $0, playing: playing) } ?? ""
         cover.setAccessibilityLabel(actionLabel)
         cardButton.setAccessibilityLabel(actionLabel)
         playButton.setAccessibilityLabel(L10n.text(playing ? "home.pause_named" : "home.play_named", args: [title.stringValue]))
         cardButton.title = ""
         cardButton.isTransparent = true
         refreshAppearance()
+    }
+
+    static func isCurrent(kind: String, id: String, context: QueueContext?) -> Bool {
+        switch kind {
+        case "song": MediaPlaybackIdentity.isRadioOrigin(videoID: id, context: context)
+        case "album": MediaPlaybackIdentity.isCollectionActive(kind: "album", id: id, context: context)
+        case "playlist", "mix": MediaPlaybackIdentity.isCollectionActive(kind: "playlist", id: id, context: context)
+        default: false
+        }
+    }
+
+    /// Lo que lee VoiceOver, igual en la tarjeta y en su dibujo.
+    static func spokenLabel(for record: HomeItemRecord, playing: Bool) -> String {
+        let artist = cleanArtistName(from: record), type = displayType(for: record)
+        let metadata = [type, record.effectiveContentRating == .unknown ? nil : ContentRatingMetadata.label(record.effectiveContentRating),
+                        artist.isEmpty ? nil : artist, cleanAlbumName(from: record)]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let action = L10n.text(playing ? "home.pause" : (record.kind == "song" ? "home.play" : "home.open"))
+        return L10n.text("home.card.accessibility", args: [action, record.title.isEmpty ? type : record.title, metadata])
     }
 
     override func prepareForReuse() {
@@ -2402,6 +2415,7 @@ final class HomeItemView: NSView {
             syncGlassControls()
             applyCollectionArtistAppearance()
         }
+        if isIdle { onIdle?() }
     }
 
     @objc private func playButtonPressed() { onDirectPlay?() }

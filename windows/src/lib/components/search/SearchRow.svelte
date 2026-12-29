@@ -11,6 +11,7 @@
   import FeaturedTrackTitle from '../FeaturedTrackTitle.svelte';
   import ArtistCredits from '../ArtistCredits.svelte';
   import TrackActivity from '../common/TrackActivity.svelte';
+  import Hydrated from '../common/Hydrated.svelte';
   import MoreIcon from '../common/MoreIcon.svelte';
   import MenuIcon from '../menu/MenuIcon.svelte';
 
@@ -64,6 +65,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article class="search-row {density}" class:track={Boolean(track)} class:active oncontextmenu={menu.onContextMenu}>
+  <Hydrated>{#snippet place()}<span class="art" class:round={kind === 'artist'} aria-hidden="true"></span>{/snippet}
   <button type="button" class="primary" data-search-primary aria-label={$t(track ? 'search.play_card' : 'search.open_card', [title])} onclick={activate} onkeydown={menu.onKeyDown}></button>
   <span class="art" class:round={kind === 'artist'}>
     {#if image}<img src={image} alt="" loading="lazy" decoding="async" onerror={() => failed = [...failed, image]} />{:else}<MenuIcon name={kind === 'artist' ? 'person' : kind === 'playlist' ? 'music-list' : 'disc'} />{/if}
@@ -84,6 +86,7 @@
     {#if onRemove}<button type="button" class="remove" aria-label={removeLabel} title={removeLabel} onclick={onRemove}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg></button>{/if}
   </span>{/if}
   {#if !hideMenu}<button class="more" type="button" aria-label={$t('common.moreOptionsFor', [title])} onclick={menu.onContextMenu} onkeydown={menu.onKeyDown}><MoreIcon /></button>{/if}
+  </Hydrated>
 </article>
 
 <style>

@@ -128,7 +128,7 @@ import SideBCore
                 defer: false
             )
             let host = NSHostingView(rootView: FullscreenNowPlayingView(viewModel: player,
-                canvasSize: size, sidebarProgress: 1).frame(width: size.width, height: size.height)
+                canvasSize: size).frame(width: size.width, height: size.height)
                 .environment(\.colorScheme, .dark))
             host.frame = CGRect(origin: .zero, size: size)
             window.contentView = host
@@ -262,7 +262,7 @@ import SideBCore
 
     let size = CGSize(width: 380, height: 628)
     let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
-    let host = NSHostingView(rootView: FullscreenNowPlayingView(viewModel: player, canvasSize: size, sidebarProgress: 1, router: NavigationRouter())
+    let host = NSHostingView(rootView: FullscreenNowPlayingView(viewModel: player, canvasSize: size, router: NavigationRouter())
         .frame(width: size.width, height: size.height)
         .environment(\.colorScheme, .dark))
     host.frame = CGRect(origin: .zero, size: size)
@@ -297,49 +297,8 @@ import SideBCore
     #expect(horizontal.enclosingVerticalScrollView() === outer)
     #expect((horizontal.documentView?.frame.width ?? 0) > horizontal.contentView.bounds.width + 40)
 
-    // Verify axis-locked trackpad scroll routing on SidebarPassthroughHorizontalScrollView:
-    // vertical gestures (including diagonal drift + momentum) forward 100% to enclosing vertical NSScrollView,
-    // while horizontal gestures stay inside the artist shelf and never leak vertically.
-    final class RecordingVerticalScrollView: NSScrollView {
-        var forwardedDeltasY: [CGFloat] = []
-        override func scrollWheel(with event: NSEvent) {
-            forwardedDeltasY.append(event.scrollingDeltaY)
-        }
-    }
-    let spyOuter = RecordingVerticalScrollView(frame: NSRect(x: 0, y: 0, width: 380, height: 440))
-    let spyDoc = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 900))
-    let shelfUnderTest = SidebarArtistShelfScrollView(frame: NSRect(x: 0, y: 460, width: 380, height: 112))
-    let shelfDoc = NSView(frame: NSRect(x: 0, y: 0, width: 960, height: 112))
-    shelfUnderTest.documentView = shelfDoc
-    spyDoc.addSubview(shelfUnderTest)
-    spyOuter.documentView = spyDoc
-    #expect(shelfUnderTest.enclosingVerticalScrollView() === spyOuter)
-
-    func sendTrackpadEvent(to target: NSView, dy: Int32, dx: Int32, scrollPhase: Int64, momentumPhase: Int64 = 0) {
-        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
-        cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: scrollPhase)
-        cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentumPhase)
-        if let ns = NSEvent(cgEvent: cg) {
-            target.scrollWheel(with: ns)
-        }
-    }
-
-    // 1) Predominantly vertical gesture (.began -> diagonal .changed -> .ended -> momentum) forwards every event to outer
-    sendTrackpadEvent(to: shelfUnderTest, dy: -18, dx: 2, scrollPhase: 1)
-    sendTrackpadEvent(to: shelfUnderTest, dy: -42, dx: -9, scrollPhase: 2)
-    sendTrackpadEvent(to: shelfUnderTest, dy: 0, dx: 0, scrollPhase: 4)
-    sendTrackpadEvent(to: shelfUnderTest, dy: -24, dx: 0, scrollPhase: 0, momentumPhase: 2)
-    sendTrackpadEvent(to: shelfUnderTest, dy: 0, dx: 0, scrollPhase: 0, momentumPhase: 3)
-    #expect(spyOuter.forwardedDeltasY.count == 5)
-    #expect(shelfUnderTest.contentView.bounds.origin.x == 0)
-
-    // 2) Predominantly horizontal gesture (.began -> .changed -> .ended) never leaks to outer vertical scroll view
-    spyOuter.forwardedDeltasY.removeAll()
-    sendTrackpadEvent(to: shelfUnderTest, dy: 2, dx: -20, scrollPhase: 1)
-    sendTrackpadEvent(to: shelfUnderTest, dy: -6, dx: -44, scrollPhase: 2)
-    sendTrackpadEvent(to: shelfUnderTest, dy: 0, dx: 0, scrollPhase: 4)
-    #expect(spyOuter.forwardedDeltasY.isEmpty)
+    // El reparto de gestos entre la fila y la página está en `RailGestureTests`: un evento de desplazamiento frena el
+    // bucle principal y Swift Testing termina ahí sin avisar.
 
     // Scroll outer to 220pt and verify tab switch memory + zero promotion to queueManager.recommendationEntries
     outer.contentView.scroll(to: NSPoint(x: 0, y: 220))

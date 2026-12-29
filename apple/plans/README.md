@@ -1,5 +1,6 @@
 # Planes Apple
 
+- [PLAN-038: toda la app sabe cuántos ítems hay y arma sólo lo que se mira](PLAN-038-listas-virtuales.md) — FIX-438…447/PAR-079, Mac y Windows: una sola regla de carga, desplazamiento fluido y animaciones. Reglas para pantallas nuevas: [GUIA-UI-FLUIDA.md](../GUIA-UI-FLUIDA.md).
 - [PLAN-037: cambios reales del rework de Windows](PLAN-037-paridad-rework-windows.md) — FIX-427…430/PAR-071…077: textos en español, búsqueda, creador de listas, Configuración, duración antes de cargar y letras. Código escrito desde Windows; compila y pasa las pruebas en el CI de macOS, falta verlo en una Mac.
 
 - [PLAN-035: Inicio con mosaico y tarjetas grandes](PLAN-035-home-mosaic-collections.md) — FIX-328/PAR-054, port de FIX-320/321 de Windows: mosaico de Acceso rápido y tarjetas de colecciones con panel claro; 352 XCTest + 647 Swift Testing aprobadas, validación en la app pendiente.

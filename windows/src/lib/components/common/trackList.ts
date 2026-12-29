@@ -15,6 +15,13 @@ export function trackSegments(count: number, range: [number, number], pinned: nu
   }, []);
 }
 
+/** Rows drawn in full. While the list moves too fast to read, only the ones that were already drawn stay so. */
+export function readyRange(range: [number, number], ready: [number, number], fast: boolean): [number, number] {
+  if (!fast) return range;
+  const start = Math.max(range[0], ready[0]), end = Math.min(range[1], ready[1]);
+  return start < end ? [start, end] : [range[0], range[0]];
+}
+
 export function occurrenceKey(track: { videoId: string; setVideoId?: string | null }, index: number): string {
   return track.setVideoId ?? `${track.videoId}:${index}`;
 }

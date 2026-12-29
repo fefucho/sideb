@@ -756,6 +756,12 @@ pub struct PlaylistDetailDto {
     pub collaborative: bool,
     pub sort: Option<String>,
     pub sort_editable: bool,
+    /// Songs the header announces, including the unavailable ones that never come as rows.
+    #[serde(default)]
+    pub track_count: Option<u32>,
+    /// Row that follows `items`; `None` when this list can only be paged in order.
+    #[serde(default)]
+    pub next_row: Option<u32>,
 }
 impl From<sideb_core::PlaylistDetailRecord> for PlaylistDetailDto {
     fn from(r: sideb_core::PlaylistDetailRecord) -> Self {
@@ -773,6 +779,8 @@ impl From<sideb_core::PlaylistDetailRecord> for PlaylistDetailDto {
             collaborative: r.collaborative,
             sort: r.sort,
             sort_editable: r.sort_editable,
+            track_count: r.track_count,
+            next_row: r.next_row,
         }
     }
 }
@@ -820,12 +828,15 @@ impl CommandError {
 pub struct PlaylistContinuationDto {
     pub items: Vec<SongDto>,
     pub continuation: Option<String>,
+    #[serde(default)]
+    pub next_row: Option<u32>,
 }
 impl From<sideb_core::PlaylistContinuationRecord> for PlaylistContinuationDto {
     fn from(r: sideb_core::PlaylistContinuationRecord) -> Self {
         Self {
             items: r.items.into_iter().map(SongDto::from).collect(),
             continuation: r.continuation,
+            next_row: r.next_row,
         }
     }
 }

@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { resolveAheadPagesImport } from './helpers/ahead-pages-module.mjs';
 
 const source = await readFile(new URL('../src/lib/account/controller.ts', import.meta.url), 'utf8');
 const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { AccountController } = await import(`data:text/javascript;base64,${Buffer.from(output).toString('base64')}`);
+const { AccountController } = await import(`data:text/javascript;base64,${Buffer.from(resolveAheadPagesImport(output)).toString('base64')}`);
 const song = (videoId, setVideoId) => ({ videoId, setVideoId, title: videoId, artists: 'Artist', album: null, duration: null, thumbnail: null, isVideo: false, artistId: null, albumId: null });
 const playlist = (items, continuation = null) => ({ id: 'VLp', title: 'Playlist', items, continuation, thumbnail: null, subtitle: null, description: null, owned: true, inLibrary: false, privacy: 'PRIVATE', collaborative: false, sort: 'default', sortEditable: true });
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }

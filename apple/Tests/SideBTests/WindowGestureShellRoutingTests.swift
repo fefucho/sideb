@@ -19,7 +19,7 @@ final class WindowGestureShellRoutingTests: XCTestCase {
                 .windowGestureRegion(.content)
                 .modifier(GesturePageVisibility(presentation: presentation, fullscreenPresented: false))
 
-                FullscreenCanvas(viewModel: player, isSidebarExpanded: .constant(sidebar), router: nil)
+                FullscreenCanvas(viewModel: player, router: nil)
                     .windowGestureRegion(.content, active: false)
                     .modifier(FullscreenGestureMotion(presentation: presentation))
 

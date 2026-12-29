@@ -90,8 +90,16 @@ final class NativeSidebarArtistShelfCell: NSTableCellView, NSCollectionViewDataS
 
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let item = collectionView.makeItem(withIdentifier: NativeSidebarArtistShelfItem.reuseIdentifier, for: indexPath) as! NativeSidebarArtistShelfItem
-        configure(item, at: indexPath)
+        hydrate(item, at: indexPath)
         return item
+    }
+
+    private func hydrate(_ item: NativeSidebarArtistShelfItem, at indexPath: IndexPath) {
+        guard cards.indices.contains(indexPath.item) else { item.prepareForReuse(); return }
+        item.hydrate(id: cards[indexPath.item].id, artwork: CGRect(x: 10, y: 4, width: 72, height: 72), radius: 36) { [weak self, weak item] _ in
+            guard let self, let item else { return }
+            self.configure(item, at: indexPath)
+        }
     }
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
@@ -112,33 +120,39 @@ final class NativeSidebarArtistShelfCell: NSTableCellView, NSCollectionViewDataS
     private func configure(_ item: NativeSidebarArtistShelfItem, at indexPath: IndexPath) {
         guard cards.indices.contains(indexPath.item) else { item.prepareForReuse(); return }
         let card = cards[indexPath.item]
-        item.configure(card: card, menu: { [weak self] in self?.onMenu?(card) },
+        item.content.configure(card: card, menu: { [weak self] in self?.onMenu?(card) },
                        activate: { [weak self] in self?.onActivate?(card) })
     }
 
     private func refreshVisibleItems() {
         for indexPath in collectionView.indexPathsForVisibleItems() {
-            guard let item = collectionView.item(at: indexPath) as? NativeSidebarArtistShelfItem else { continue }
+            guard let item = collectionView.item(at: indexPath) as? NativeSidebarArtistShelfItem, !item.isWaiting else { continue }
             configure(item, at: indexPath)
         }
     }
 }
 
 @MainActor
-private final class NativeSidebarArtistShelfItem: NSCollectionViewItem {
+private final class NativeSidebarArtistShelfItem: HydratedCollectionItem<SidebarArtistCardView> {
     static let reuseIdentifier = NSUserInterfaceItemIdentifier("NativeSidebarArtistShelfItem")
+    override func prepareForReuse() { super.prepareForReuse(); loaded?.clear() }
+}
 
+@MainActor
+private final class SidebarArtistCardView: NSView {
+    var makeMenu: (() -> NSMenu?)?
+    var activate: (() -> Void)?
     private let artwork = NSImageView()
     private let titleLabel = NSTextField(wrappingLabelWithString: "")
     private var imageTask: Task<Void, Never>?
     private var requestIdentity: UUID?
 
-    override func loadView() {
-        let root = SidebarArtistCardView(frame: NSRect(x: 0, y: 0, width: 92, height: NativeSidebarArtistShelfCell.height))
-        root.setAccessibilityElement(true)
-        root.setAccessibilityRole(.button)
-        root.addSubview(artwork)
-        root.addSubview(titleLabel)
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        addSubview(artwork)
+        addSubview(titleLabel)
 
         artwork.translatesAutoresizingMaskIntoConstraints = false
         artwork.imageScaling = .scaleProportionallyUpOrDown
@@ -153,36 +167,35 @@ private final class NativeSidebarArtistShelfItem: NSCollectionViewItem {
         titleLabel.lineBreakMode = .byTruncatingTail
 
         NSLayoutConstraint.activate([
-            artwork.topAnchor.constraint(equalTo: root.topAnchor, constant: 4),
-            artwork.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            artwork.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            artwork.centerXAnchor.constraint(equalTo: centerXAnchor),
             artwork.widthAnchor.constraint(equalToConstant: 72),
             artwork.heightAnchor.constraint(equalToConstant: 72),
             titleLabel.topAnchor.constraint(equalTo: artwork.bottomAnchor, constant: 6),
-            titleLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            titleLabel.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
             titleLabel.heightAnchor.constraint(lessThanOrEqualToConstant: 36)
         ])
-        view = root
     }
+    required init?(coder: NSCoder) { fatalError("init(coder:) no se usa") }
 
-    override func prepareForReuse() {
-        super.prepareForReuse()
+    func clear() {
         imageTask?.cancel()
         imageTask = nil
         requestIdentity = nil
         artwork.image = nil
         titleLabel.stringValue = ""
-        (view as? SidebarArtistCardView)?.makeMenu = nil
-        (view as? SidebarArtistCardView)?.activate = nil
-        view.setAccessibilityLabel(nil)
+        makeMenu = nil
+        activate = nil
+        setAccessibilityLabel(nil)
     }
 
     func configure(card: BrowseCardRecord, menu: @escaping () -> NSMenu?, activate: @escaping () -> Void) {
-        prepareForReuse()
+        clear()
         titleLabel.stringValue = card.title
-        view.setAccessibilityLabel(card.title)
-        (view as? SidebarArtistCardView)?.makeMenu = menu
-        (view as? SidebarArtistCardView)?.activate = activate
+        setAccessibilityLabel(card.title)
+        makeMenu = menu
+        self.activate = activate
 
         guard let thumbnail = card.thumbnail,
               let url = ImageURLHelper.optimizedThumbnailURL(from: thumbnail, targetPixelSize: 144) else { return }
@@ -201,39 +214,11 @@ private final class NativeSidebarArtistShelfItem: NSCollectionViewItem {
             self.imageTask = nil
         }
     }
+    override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
+    override func accessibilityPerformPress() -> Bool { activate?(); return activate != nil }
 }
 
-@MainActor
-final class SidebarArtistShelfScrollView: NSScrollView {
-    private var lockedVerticalGesture: Bool?
-
-    override func scrollWheel(with event: NSEvent) {
-        let hasDelta = event.scrollingDeltaY != 0 || event.scrollingDeltaX != 0
-        if event.phase == .began || (event.phase.isEmpty && event.momentumPhase.isEmpty && hasDelta) || lockedVerticalGesture == nil {
-            lockedVerticalGesture = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
-        }
-        let routeVertically = lockedVerticalGesture == true
-        if event.momentumPhase == .ended || event.momentumPhase == .cancelled ||
-            (!event.hasPreciseScrollingDeltas && (event.phase == .ended || event.phase == .cancelled || event.phase.isEmpty)) {
-            lockedVerticalGesture = nil
-        }
-        if routeVertically {
-            if let outer = enclosingVerticalScrollView() { outer.scrollWheel(with: event) }
-            else { nextResponder?.scrollWheel(with: event) }
-            return
-        }
-        super.scrollWheel(with: event)
-    }
-
-    func enclosingVerticalScrollView() -> NSScrollView? {
-        var ancestor = superview
-        while let view = ancestor {
-            if let scroll = view as? NSScrollView, scroll !== self { return scroll }
-            ancestor = view.superview
-        }
-        return nil
-    }
-}
+final class SidebarArtistShelfScrollView: RailScrollView {}
 
 @MainActor
 private final class ArtistShelfCollectionView: NSCollectionView {
@@ -247,11 +232,4 @@ private final class ArtistShelfCollectionView: NSCollectionView {
         }
         super.keyDown(with: event)
     }
-}
-
-private final class SidebarArtistCardView: NSView {
-    var makeMenu: (() -> NSMenu?)?
-    var activate: (() -> Void)?
-    override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
-    override func accessibilityPerformPress() -> Bool { activate?(); return activate != nil }
 }

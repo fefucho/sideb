@@ -69,6 +69,7 @@ struct LibraryCollectionViewport: NSViewRepresentable {
         scroll.onViewportLayout = { [weak coordinator] in coordinator?.updateGeometry() }
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.boundsChanged(_:)), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.scrollRested), name: ScrollHydration.didRest, object: nil)
         scroll.isHidden = isObscured && !gesturePreviewVisible && !retainInactiveVisuals
         scroll.setAccessibilityHidden(isObscured)
         collection.reloadData(); coordinator.updateGeometry()
@@ -81,7 +82,7 @@ struct LibraryCollectionViewport: NSViewRepresentable {
             if !coordinator.isSuspended {
                 coordinator.updateHover(at: nil)
                 for case let item as LibraryCollectionItem in coordinator.collection?.visibleItems() ?? [] {
-                    item.cell.setVisible(false)
+                    item.loaded?.setVisible(false)
                 }
             }
             coordinator.isSuspended = true
@@ -114,7 +115,7 @@ struct LibraryCollectionViewport: NSViewRepresentable {
         }
         if resumed || old.isObscured != isObscured {
             coordinator.updateHover(at: nil)
-            for case let item as LibraryCollectionItem in collection.visibleItems() { item.cell.setVisible(!isObscured) }
+            for case let item as LibraryCollectionItem in collection.visibleItems() { item.loaded?.setVisible(!isObscured) }
         }
         coordinator.updateHeader()
         coordinator.updateGeometry()
@@ -124,7 +125,7 @@ struct LibraryCollectionViewport: NSViewRepresentable {
         (scroll as? HomeFeedScrollView)?.onViewportLayout = nil
         coordinator.updateHover(at: nil)
         if let collection = coordinator.collection {
-            for case let item as LibraryCollectionItem in collection.visibleItems() { item.cell.prepareForReuse() }
+            for case let item as LibraryCollectionItem in collection.visibleItems() { item.prepareForReuse() }
             collection.dataSource = nil; collection.delegate = nil
             collection.onActivateSelection = nil; collection.onHoverPosition = nil; collection.onViewportMoved = nil
         }
@@ -152,16 +153,35 @@ struct LibraryCollectionViewport: NSViewRepresentable {
         func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int { parent.cards.count }
         func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
             let item = collectionView.makeItem(withIdentifier: LibraryCollectionItem.identifier, for: indexPath) as! LibraryCollectionItem
-            configure(item, at: indexPath); return item
+            hydrate(item, at: indexPath); return item
         }
         func collectionView(_ collectionView: NSCollectionView, willDisplay item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
             guard let item = item as? LibraryCollectionItem else { return }
-            configure(item, at: indexPath)
+            item.view.isHidden = false
+            hydrate(item, at: indexPath)
         }
         func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
             guard let item = item as? LibraryCollectionItem else { return }
             if hoveredItem === item { updateHover(at: nil) }
-            item.cell.prepareForReuse()
+            item.prepareForReuse()
+            // AppKit deja montada la vista de una celda reciclada (FIX-437).
+            item.view.isHidden = true
+        }
+        private func hydrate(_ item: LibraryCollectionItem, at index: IndexPath) {
+            guard let card = card(at: index) else { return }
+            let width = layout?.itemSize.width ?? 160, isArtist = card.kind == "artist"
+            let artwork = parent.list ? CGRect(x: 8, y: 8, width: 52, height: 52) : CGRect(x: 0, y: 0, width: width, height: width)
+            let radius = isArtist ? artwork.width / 2 : (parent.list ? AppTheme.artworkThumbnailRadius : AppTheme.artworkCardRadius)
+            let list = parent.list
+            item.spareKind = list ? "fila" : "tarjeta"
+            item.hydrate(id: "\(list) \(LibraryPin.key(card))", artwork: artwork, radius: radius, keepsControls: keepsControls(card),
+                         sketch: { [weak self] size in
+                let pinned = self?.parent.pinned.contains(LibraryPin.key(card)) == true
+                return list ? LibraryCollectionRow.sketch(card, pinned: pinned, size: size) : LibraryCollectionCell.sketch(card, pinned: pinned, size: size)
+            }) { [weak self, weak item] _ in
+                guard let self, let item else { return }
+                self.configure(item, at: index)
+            }
         }
         private func card(at index: IndexPath) -> BrowseCardRecord? {
             guard index.section == 0, parent.cards.indices.contains(index.item) else { return nil }
@@ -183,8 +203,11 @@ struct LibraryCollectionViewport: NSViewRepresentable {
         func configureVisibleItems() {
             guard let collection else { return }
             for index in collection.indexPathsForVisibleItems() {
-                if let item = collection.item(at: index) as? LibraryCollectionItem { configure(item, at: index) }
+                if let item = collection.item(at: index) as? LibraryCollectionItem { hydrate(item, at: index) }
             }
+        }
+        private func keepsControls(_ card: BrowseCardRecord) -> Bool {
+            isLoading(card) || HomeItemView.isCurrent(kind: card.kind, id: card.id, context: parent.queueContext)
         }
         private func isLoading(_ card: BrowseCardRecord) -> Bool {
             if card.kind == "album" { return parent.loadingAlbumID.map(MenuIDNormalizer.normalize) == MenuIDNormalizer.normalize(card.id) }
@@ -197,13 +220,18 @@ struct LibraryCollectionViewport: NSViewRepresentable {
         func updateVisiblePlayback() {
             guard let collection else { return }
             for index in collection.indexPathsForVisibleItems() {
-                if let card = card(at: index), let item = collection.item(at: index) as? LibraryCollectionItem { updatePlayback(item.cell, card: card) }
+                if let card = card(at: index), let item = collection.item(at: index) as? LibraryCollectionItem {
+                    item.update(keepsControls: keepsControls(card)) { updatePlayback($0, card: card) }
+                }
             }
         }
         func updateVisiblePins() {
             guard let collection else { return }
             for index in collection.indexPathsForVisibleItems() {
-                if let card = card(at: index), let item = collection.item(at: index) as? LibraryCollectionItem { item.cell.updatePin(parent.pinned.contains(LibraryPin.key(card))) }
+                if let card = card(at: index), let item = collection.item(at: index) as? LibraryCollectionItem {
+                    item.redraw()
+                    item.loaded?.updatePin(parent.pinned.contains(LibraryPin.key(card)))
+                }
             }
         }
         func invalidateGeometry() { lastWidth = -1 }
@@ -257,11 +285,20 @@ struct LibraryCollectionViewport: NSViewRepresentable {
             guard !isSuspended else { return }
             updateGeometry(); scheduleHoverUpdate()
             guard !adjustingGeometry, pendingOffset == nil, let scroll, !isSuspended && !parent.isObscured else { return }
+            // Es estado de SwiftUI: publicarla en cada cuadro volvía a evaluar la página entera sesenta veces por segundo.
+            if !ScrollHydration.shared.isMoving { publishOffset(scroll) }
+        }
+        private func publishOffset(_ scroll: NSScrollView) {
             let offset = scroll.contentView.bounds.minY
             if abs(parent.scrollOffset - offset) > 0.5 { parent.scrollOffset = offset }
         }
+        @objc func scrollRested() {
+            guard !isSuspended, !parent.isObscured, pendingOffset == nil, let scroll else { return }
+            publishOffset(scroll)
+            scheduleHoverUpdate()
+        }
         func scheduleHoverUpdate() {
-            guard !hoverScheduled else { return }; hoverScheduled = true
+            guard !hoverScheduled, !ScrollHydration.shared.isMoving else { return }; hoverScheduled = true
             Task { @MainActor [weak self] in
                 await Task.yield(); guard let self else { return }; self.hoverScheduled = false
                 guard let collection = self.collection, let window = collection.window, !self.isSuspended && !self.parent.isObscured else { self.updateHover(at: nil); return }
@@ -269,11 +306,12 @@ struct LibraryCollectionViewport: NSViewRepresentable {
             }
         }
         func updateHover(at point: NSPoint?) {
+            guard point == nil || !ScrollHydration.shared.isMoving else { return }
             guard let collection, let point, !isSuspended && !parent.isObscured, collection.visibleRect.contains(point),
                   let index = collection.indexPathForItem(at: point), let item = collection.item(at: index) as? LibraryCollectionItem else {
-                hoveredItem?.cell.setHovered(false); hoveredItem = nil; return
+                hoveredItem?.loaded?.setHovered(false); hoveredItem = nil; return
             }
-            if hoveredItem !== item { hoveredItem?.cell.setHovered(false); hoveredItem = item }
+            if hoveredItem !== item { hoveredItem?.loaded?.setHovered(false); hoveredItem = item }
             item.cell.setHovered(true, point: item.cell.convert(point, from: collection))
         }
     }
@@ -309,7 +347,7 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
                 })
                 .onPreferenceChange(LibraryHeaderHeightKey.self) { [weak self] height in
                     // La altura es de la cabecera, no de una configuración: SwiftUI no la repite si el contenido nuevo
-                    // mide lo mismo, así que descartarla por vieja la perdía para siempre (FIX-431).
+                    // mide lo mismo, así que descartarla por vieja la perdía para siempre (FIX-449).
                     Task { @MainActor [weak self] in
                         guard let self, height > 0 else { return }
                         self.measuredHeight = height
@@ -320,17 +358,23 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
     }
 }
 
-@MainActor final class LibraryCollectionItem: NSCollectionViewItem {
+@MainActor final class LibraryCollectionItem: HydratedCollectionItem<LibraryCollectionCell> {
     static let identifier = NSUserInterfaceItemIdentifier("LibraryCollectionItem")
-    var cell: LibraryCollectionCell { view as! LibraryCollectionCell }
-    override func loadView() { view = LibraryCollectionCell() }
-    override func prepareForReuse() { super.prepareForReuse(); cell.prepareForReuse() }
-    override var isSelected: Bool { didSet { if isViewLoaded { cell.cardView.isSelectedInFeed = isSelected } } }
+    var cell: LibraryCollectionCell { content }
+    override func didTake(_ content: LibraryCollectionCell) { content.cardView.isSelectedInFeed = isSelected }
+    override var isSelected: Bool { didSet { loaded?.cardView.isSelectedInFeed = isSelected } }
 }
 
-@MainActor final class LibraryCollectionCell: NSView {
+@MainActor final class LibraryCollectionCell: NSView, HydratedCard {
     let cardView = HomeItemView()
     let pin = NSButton()
+    private var rowHovered = false
+    private var isPlaying: Bool { row?.isPlaying == true }
+    var onIdle: (() -> Void)? { didSet { cardView.onIdle = onIdle.map { [weak self] idle in { if self?.isIdle == true { idle() } } } } }
+    var isIdle: Bool { cardView.isIdle && !rowHovered && !isPlaying && !hasFocus }
+    private var hasFocus: Bool { (window?.firstResponder as? NSView)?.isDescendant(of: self) == true }
+    func press() { if let row { row.press() } else { cardView.press() } }
+    func showMenu() { if let row { row.showMenu() } else { cardView.showMenu() } }
     private(set) var row: LibraryCollectionRow?
     private var card: BrowseCardRecord?
     private var list = false
@@ -355,14 +399,16 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
         } else {
             row?.prepareForReuse(); row?.removeFromSuperview(); row = nil
             if cardView.superview == nil { addSubview(cardView, positioned: .below, relativeTo: pin) }
-            let record = HomeItemRecord(kind: card.kind, id: card.id, title: card.displayTitle, subtitle: card.subtitle,
-                thumbnail: card.thumbnail, duration: card.duration, artists: nil, artistId: nil, album: nil, albumId: nil, artistRuns: [], explicit: false, contentRating: card.contentRating)
-            cardView.configure(record: record, style: .largeCard, currentTrackID: nil, isPlaying: false,
+            cardView.configure(record: Self.record(card), style: .largeCard, currentTrackID: nil, isPlaying: false,
                 onCard: onOpen, onCover: onOpen, onTitle: onOpen, onArtist: {}, onAlbum: {},
                 onDirectPlay: card.kind == "artist" ? onOpen : onPlay, menuProvider: menuProvider)
             cardView.showsDirectPlayControl = card.kind != "artist"
         }
         updatePin(pinned); needsLayout = true
+    }
+    static func record(_ card: BrowseCardRecord) -> HomeItemRecord {
+        HomeItemRecord(kind: card.kind, id: card.id, title: card.displayTitle, subtitle: card.subtitle,
+            thumbnail: card.thumbnail, duration: card.duration, artists: nil, artistId: nil, album: nil, albumId: nil, artistRuns: [], explicit: false, contentRating: card.contentRating)
     }
     func updatePin(_ pinned: Bool) {
         guard let card else { return }
@@ -375,16 +421,31 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
         cardView.updatePlayback(currentTrackID: nil, isPlaying: isPlaying, queueContext: queueContext)
         cardView.setLoading(loading)
         row?.updatePlayback(isPlaying: isPlaying, queueContext: queueContext, loading: loading)
+        if isIdle { onIdle?() }
     }
     func setVisible(_ visible: Bool) { cardView.setFeedVisible(visible); row?.setVisible(visible) }
-    func setHovered(_ hovered: Bool, point: NSPoint? = nil) { cardView.setHovered(hovered, localPoint: point.map { cardView.convert($0, from: self) }) }
+    func setHovered(_ hovered: Bool, point: NSPoint? = nil) {
+        rowHovered = hovered
+        cardView.setHovered(hovered, localPoint: point.map { cardView.convert($0, from: self) })
+        if !hovered, isIdle { onIdle?() }
+    }
+    private static let pinHeight: CGFloat = 24
+    static func pinElement(_ pinned: Bool, _ frame: CGRect) -> TrackRowElement {
+        .symbol(TrackRowSymbol(name: pinned ? "pin.fill" : "pin", pointSize: 13, weight: .regular, opacity: 1,
+                               tint: pinned ? NSColor(AppTheme.accentHighlight) : .white, fraction: pinned ? 1 : 0.55), frame)
+    }
+    static func sketch(_ card: BrowseCardRecord, pinned: Bool, size: CGSize) -> CardSketch? {
+        var sketch = HomeItemView.sketch(record: record(card), style: .largeCard, width: size.width, linksArtists: false)
+        sketch?.elements.append(pinElement(pinned, CGRect(x: 0, y: size.height - pinHeight, width: 24, height: pinHeight)))
+        return sketch
+    }
     override func layout() {
         super.layout()
         if list { row?.frame = NSRect(x: 0, y: 0, width: max(0, bounds.width - 34), height: bounds.height); pin.frame = NSRect(x: bounds.width - 30, y: 22, width: 24, height: 24) }
         else { cardView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - 24)); pin.frame = NSRect(x: 0, y: bounds.height - 24, width: 24, height: 24) }
     }
     override func prepareForReuse() {
-        super.prepareForReuse(); cardView.prepareForReuse(); row?.prepareForReuse(); card = nil; onPin = nil
+        super.prepareForReuse(); cardView.prepareForReuse(); row?.prepareForReuse(); card = nil; onPin = nil; rowHovered = false
         // AppKit deja montada la vista de una celda reciclada: al achicarse la cuadrícula quedaba encimada (FIX-437).
         isHidden = true
     }
@@ -406,7 +467,38 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
     private var generation = 0
     private var feedVisible = true
     private var artworkLoaded = false
+    private(set) var isPlaying = false
     override var isFlipped: Bool { true }
+
+    /// La fila dibujada, con el pin que la celda pone al final. La fila es la dueña del diseño; una prueba compara las dos.
+    static func sketch(_ card: BrowseCardRecord, pinned: Bool, size: CGSize) -> CardSketch? {
+        guard let url = ImageURLHelper.optimizedThumbnailURL(from: card.thumbnail, targetPixelSize: 112) else { return nil }
+        let width = max(0, size.width - 34), isArtist = card.kind == "artist"
+        let subtitle = ProviderText.line(card.subtitle)
+        let trailing: CGFloat = isArtist ? 8 : 40
+        let hasBadge = card.contentRating != .unknown, side = ContentRatingBadgeMetrics.side(for: 11)
+        let badgeWidth: CGFloat = hasBadge ? side + ContentRatingBadgeMetrics.gap : 0
+        let space = max(0, width - 72 - trailing)
+        var elements: [TrackRowElement] = [
+            .text(card.displayTitle, titleStyle, CGRect(x: 70, y: (subtitle.isEmpty && !hasBadge ? 23 : 14) + 3, width: space + 4, height: 16)),
+            LibraryCollectionCell.pinElement(pinned, CGRect(x: size.width - 30, y: 22, width: 24, height: 24))
+        ]
+        if hasBadge { elements.append(.badge(card.contentRating, CGRect(x: 72, y: 38 + (16 - side) / 2, width: side, height: side))) }
+        if !subtitle.isEmpty {
+            elements.append(.text(subtitle, subtitleStyle, CGRect(x: 72 + badgeWidth, y: 38, width: max(0, space - badgeWidth), height: 16)))
+        }
+        if !isArtist { elements.append(.symbol(playSymbol, CGRect(x: width - 32, y: 22, width: 24, height: 24))) }
+        var sketch = CardSketch(artwork: CGRect(x: 8, y: 8, width: 52, height: 52), radius: isArtist ? 26 : AppTheme.artworkThumbnailRadius,
+                                url: url, target: CGSize(width: 52, height: 52), elements: elements,
+                                label: L10n.text("library.open_card", args: [card.displayTitle]))
+        sketch.plate = CGRect(x: 0, y: 0, width: width, height: size.height)
+        return sketch
+    }
+    private static let titleStyle = TrackRowTextStyle(font: .systemFont(ofSize: 13, weight: .semibold))
+    private static let subtitleStyle = TrackRowTextStyle(font: .systemFont(ofSize: 11))
+    private static let playSymbol = TrackRowSymbol(name: "play.fill", pointSize: 13, weight: .regular, opacity: 1, fraction: 0.55)
+    func press() { onOpen?() }
+    func showMenu() { menuProvider?()?.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height), in: self) }
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true; layer?.cornerRadius = 8; layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.04).cgColor
@@ -455,6 +547,7 @@ private struct LibraryHeaderHeightKey: PreferenceKey {
     func updatePlayback(isPlaying: Bool, queueContext: QueueContext?, loading: Bool) {
         guard let card else { return }
         let playing = MediaPlaybackIdentity.isCollectionActive(kind: card.kind, id: card.id, context: queueContext) && isPlaying
+        self.isPlaying = playing || loading
         play.image = NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill", accessibilityDescription: nil)
         play.setAccessibilityLabel(L10n.text(playing ? "player.pause" : "player.play")); play.isEnabled = !loading
     }

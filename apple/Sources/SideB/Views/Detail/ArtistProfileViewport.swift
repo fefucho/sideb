@@ -135,6 +135,7 @@ struct ArtistProfileViewport: NSViewRepresentable {
         }
         if changed {
             coordinator.sections = newSections
+            coordinator.contentRevision &+= 1
             coordinator.table?.setAccessibilityLabel(artist.name)
             coordinator.table?.reloadData()
         } else if old.isObscured != isObscured {
@@ -162,6 +163,9 @@ struct ArtistProfileViewport: NSViewRepresentable {
         private var headerHeight: CGFloat = 400
         private var lastWidth: CGFloat = -1
         private(set) var configuredShelves = 0
+        /// Estantes armados. Volver a pasar por uno no lo reconstruye; en páginas muy largas se reciclan los más lejanos.
+        private let shelves = RetainedRows<Int, ArtistProfileShelf>(limit: 16)
+        var contentRevision: UInt = 0
         init(parent: ArtistProfileViewport) {
             self.parent = parent
             sections = ArtistProfileViewport.resolvedSections(for: parent.artist).filter { !$0.items.isEmpty }
@@ -188,15 +192,20 @@ struct ArtistProfileViewport: NSViewRepresentable {
                 return header
             }
             guard row <= sections.count else { return NSView() }
-            let shelf = (tableView.makeView(withIdentifier: ArtistProfileShelf.identifier, owner: nil) as? ArtistProfileShelf)
-                ?? ArtistProfileShelf()
-            configure(shelf, row: row)
+            let index = row - 1
+            if sections.indices.contains(index), let place = ScrollHydration.shared.place(
+                in: tableView, kind: ArtistProfileShelf.place(sections[index]),
+                insets: NSEdgeInsets(top: 0, left: 32, bottom: 0, right: 32 + parent.trailingOverlap)) { return place }
+            let shelf = shelves.row(for: index) { ArtistProfileShelf() }
+            if !shelf.active || shelf.row != row || shelf.contentRevision != contentRevision { configure(shelf, row: row) }
             return shelf
         }
         private func configure(_ shelf: ArtistProfileShelf, row: Int) {
             let index = row - 1
             guard sections.indices.contains(index) else { return }
             configuredShelves += 1
+            shelf.contentRevision = contentRevision
+            shelf.row = row
             shelf.trailingOverlap = parent.trailingOverlap
             shelf.configure(section: sections[index], offset: offsets[index] ?? 0,
                 active: !parent.isObscured, makeCard: parent.makeCard,
@@ -204,9 +213,6 @@ struct ArtistProfileViewport: NSViewRepresentable {
                     guard let self, !self.parent.isObscured, self.sections.indices.contains(index) else { return }
                     self.parent.onMore(self.sections[index])
                 }, offsetChanged: { [weak self] in self?.offsets[index] = $0 })
-        }
-        func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
-            for case let shelf as ArtistProfileShelf in rowView.subviews { shelf.suspend() }
         }
         func refreshVisibleShelves() {
             guard let table else { return }
@@ -222,10 +228,7 @@ struct ArtistProfileViewport: NSViewRepresentable {
             }
         }
         func suspendVisibleShelves() {
-            guard let table else { return }
-            for row in 1..<(sections.count + 1) {
-                (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ArtistProfileShelf)?.suspend()
-            }
+            shelves.all.forEach { $0.suspend() }
         }
         func updateWidth() {
             guard let table, let scroll = table.enclosingScrollView else { return }
@@ -237,24 +240,9 @@ struct ArtistProfileViewport: NSViewRepresentable {
     }
 }
 
-private final class ArtistProfileHorizontalScroll: NSScrollView, HorizontalNavigationGestureOwner {
-    var ownsHorizontalNavigationGesture: Bool { true }
-    override func scrollWheel(with event: NSEvent) {
-        if abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-            var ancestor = superview
-            while let view = ancestor {
-                if let scroll = view as? NSScrollView { scroll.scrollWheel(with: event); return }
-                ancestor = view.superview
-            }
-        }
-        super.scrollWheel(with: event)
-    }
-}
-
 @MainActor final class ArtistProfileShelf: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate {
-    static let identifier = NSUserInterfaceItemIdentifier("artist-shelf")
     let collection = NSCollectionView()
-    private let scroll = ArtistProfileHorizontalScroll()
+    private let scroll = RailScrollView()
     private let flow = NSCollectionViewFlowLayout()
     private let title = NSTextField(labelWithString: "")
     private let more = NSButton()
@@ -263,7 +251,9 @@ private final class ArtistProfileHorizontalScroll: NSScrollView, HorizontalNavig
     private var onMore: (() -> Void)?
     private var offsetChanged: ((CGFloat) -> Void)?
     private var pendingOffset: CGFloat?
-    private var active = false
+    private(set) var active = false
+    var contentRevision: UInt = 0
+    var row = 0
     var trailingOverlap: CGFloat = 0 {
         didSet {
             guard oldValue != trailingOverlap else { return }
@@ -277,13 +267,26 @@ private final class ArtistProfileHorizontalScroll: NSScrollView, HorizontalNavig
     static func cardSize(_ card: BrowseCardRecord) -> NSSize {
         card.kind.lowercased() == "video" ? NSSize(width: 200, height: 156) : NSSize(width: 144, height: 188)
     }
+    private static func artworkShape(_ card: BrowseCardRecord) -> (size: NSSize, radius: CGFloat) {
+        switch card.kind.lowercased() {
+        case "video": (NSSize(width: 200, height: 112), AppTheme.artworkCardRadius)
+        case "artist": (NSSize(width: 144, height: 144), 72)
+        default: (NSSize(width: 144, height: 144), AppTheme.artworkCardRadius)
+        }
+    }
+    /// Lo que se ve al pasar rápido por un estante que todavía no se armó.
+    static func place(_ section: ArtistCarouselRecord) -> ArtworkPlaceholderView.Kind? {
+        section.items.first.map { card in
+            let shape = artworkShape(card)
+            return .strip(side: shape.size.width, spacing: 16, top: 38, isRound: card.kind.lowercased() == "artist")
+        }
+    }
     static func height(for section: ArtistCarouselRecord) -> CGFloat {
         let cardHeight: CGFloat = section.items.allSatisfy { $0.kind.lowercased() == "video" } ? 156 : 188
         return cardHeight + 24 + 14 + 32
     }
     override init(frame: NSRect) {
         super.init(frame: frame)
-        identifier = Self.identifier
         title.font = .systemFont(ofSize: 20, weight: .bold)
         title.lineBreakMode = .byTruncatingTail
         addSubview(title)
@@ -361,10 +364,13 @@ private final class ArtistProfileHorizontalScroll: NSScrollView, HorizontalNavig
         guard active, let section, section.items.indices.contains(path.item), let makeCard else { return }
         configuredCards += 1
         let card = section.items[path.item]
-        item.configure { makeCard(card) }
+        let shape = Self.artworkShape(card)
+        item.hydrate(id: "\(path.item):\(card.id)", artwork: CGRect(origin: .zero, size: shape.size), radius: shape.radius) { [weak item] _ in
+            item?.show { makeCard(card) }
+        }
     }
     func collectionView(_ collectionView: NSCollectionView, willDisplay item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
-        guard let item = item as? ArtistProfileCardItem, !item.hasContent else { return }
+        guard let item = item as? ArtistProfileCardItem, !item.hasContent, !item.isWaiting else { return }
         configure(item, at: indexPath)
     }
     func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
@@ -392,16 +398,25 @@ extension ArtistProfileShelf: NSCollectionViewDelegateFlowLayout {
     }
 }
 
-@MainActor final class ArtistProfileCardItem: NSCollectionViewItem {
+@MainActor final class ArtistProfileCardItem: HydratedCollectionItem<NSHostingView<AnyView>> {
     static let identifier = NSUserInterfaceItemIdentifier("artist-card")
-    private let host = NSHostingView(rootView: AnyView(EmptyView()))
     private(set) var hasContent = false
-    override func loadView() { host.sizingOptions = []; view = host }
-    func configure(content: @escaping () -> AnyView) {
+    override var sketchesItself: Bool { true }
+    override func makeContent() -> NSHostingView<AnyView> {
+        let host = NSHostingView(rootView: AnyView(EmptyView()))
+        host.sizingOptions = []
+        return host
+    }
+    func show(_ card: @escaping () -> AnyView) {
         hasContent = true
-        host.rootView = AnyView(ArtistProfileHostedContent(content: content).preferredColorScheme(.dark)
+        content.rootView = AnyView(ArtistProfileHostedContent(content: card).environment(\.isCardSketch, isSketch).preferredColorScheme(.dark)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
     }
-    func suspend() { hasContent = false; host.rootView = AnyView(EmptyView()) }
+    func suspend() {
+        release()
+        guard hasContent else { return }
+        hasContent = false
+        loaded?.rootView = AnyView(EmptyView())
+    }
     override func prepareForReuse() { super.prepareForReuse(); suspend() }
 }

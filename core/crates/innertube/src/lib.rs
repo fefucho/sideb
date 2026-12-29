@@ -8,6 +8,7 @@ pub mod blocklist;
 pub mod clients;
 pub mod endpoints;
 pub mod models;
+pub mod paging;
 pub mod rustypipe_fallback;
 pub mod transport;
 

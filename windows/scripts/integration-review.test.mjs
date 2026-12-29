@@ -3,10 +3,11 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import ts from 'typescript';
+import { resolveAheadPagesImport } from './helpers/ahead-pages-module.mjs';
 const load=async path=>{
   const source=await readFile(new URL(path,import.meta.url),'utf8');
   const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-  return import(`data:text/javascript;base64,${Buffer.from(resolveContentRatingImport(js)).toString('base64')}`);
+  return import(`data:text/javascript;base64,${Buffer.from(resolveAheadPagesImport(resolveContentRatingImport(js))).toString('base64')}`);
 };
 const {AccountController}=await load('../src/lib/account/controller.ts');
 const {projectTracks,projectedPlayback}=await load('../src/lib/detail/projection.ts');

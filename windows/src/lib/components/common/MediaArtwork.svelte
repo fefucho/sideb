@@ -21,12 +21,17 @@
   let mounted = $state(false);
   onMount(() => { mounted = true; });
   $effect(() => {
-    if (!mounted || !foreground) { awake = false; visible = false; return; }
+    if (!mounted || !foreground) return;
+    const resize = new ResizeObserver(measure); if(root)resize.observe(root); measure();
+    return () => resize.disconnect();
+  });
+  // Only the playing cover has bars to stop while it is out of view: the others watch nothing.
+  $effect(() => {
+    if (!mounted || !foreground || !active) { awake = false; visible = false; return; }
     const sync = () => awake = !document.hidden && document.hasFocus(); sync();
     const observer = new IntersectionObserver(([entry]) => { if (foreground) visible = entry.isIntersecting; });
-    const resize = new ResizeObserver(measure); if(root)resize.observe(root); measure();
     if (root) observer.observe(root); document.addEventListener('visibilitychange', sync); window.addEventListener('focus', sync); window.addEventListener('blur', sync);
-    return () => { observer.disconnect(); resize.disconnect(); document.removeEventListener('visibilitychange', sync); window.removeEventListener('focus', sync); window.removeEventListener('blur', sync); };
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync); window.removeEventListener('focus', sync); window.removeEventListener('blur', sync); };
   });
 </script>
 {#snippet imageAttempt(key: string, url: string)}<img src={url} alt="" loading="lazy" decoding="async" onerror={event => { if (event.currentTarget.parentElement === root) reject(key, event.currentTarget.getAttribute('src') ?? url); }} />{/snippet}

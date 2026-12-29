@@ -619,7 +619,7 @@ struct SearchView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(cards.prefix(12), id: \.id) { card in
-                        browseCardItem(card: card)
+                        HydratedContent(card: kind == "artist" ? 130 : 144, textHeight: 40, isRound: kind == "artist") { browseCardItem(card: card) }
                     }
                 }
                 .padding(.vertical, 4)
@@ -643,7 +643,7 @@ struct SearchView: View {
                 
                 LazyVGrid(columns: columns, spacing: 24) {
                     ForEach(cards, id: \.id) { card in
-                        browseCardItem(card: card)
+                        HydratedContent(card: kind == "artist" ? 130 : 144, textHeight: 40, isRound: kind == "artist") { browseCardItem(card: card) }
                     }
                 }
                 .padding(.horizontal, 38.4)

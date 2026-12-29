@@ -488,7 +488,7 @@ extension View {
         playlistContext: (playlistId: String, isOwned: Bool)? = nil,
         onRemoveFromPlaylist: (@MainActor @Sendable () -> Void)? = nil
     ) -> some View {
-        self.contextMenu {
+        self.cardContextMenu {
             SongMenuItems(
                 song: song,
                 player: player,

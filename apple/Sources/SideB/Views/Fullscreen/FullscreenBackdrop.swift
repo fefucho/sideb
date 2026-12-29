@@ -5,7 +5,7 @@ import SwiftUI
 struct FullscreenCanvas: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var viewModel: PlayerViewModel
-    @Binding var isSidebarExpanded: Bool
+    let sidebarSpace: PageWidthHold?
     let router: NavigationRouter?
     /// Ancho del panel lateral (dinamico) y limite superior que admite la ventana.
     var lateralWidth: CGFloat = PlaybackSidebarLayout.width
@@ -14,9 +14,8 @@ struct FullscreenCanvas: View {
     var resizeModel: PlaybackPanelResizeModel?
 
     @State private var retainedMode: PlaybackPresentation?
-    @State private var surfaceVisible = false
 
-    init(viewModel: PlayerViewModel, isSidebarExpanded: Binding<Bool>, router: NavigationRouter?,
+    init(viewModel: PlayerViewModel, sidebarSpace: PageWidthHold? = nil, router: NavigationRouter?,
          lateralWidth: CGFloat = PlaybackSidebarLayout.width, lateralMaximum: CGFloat = PlaybackSidebarLayout.maximumWidth,
          onResizeLateral: ((CGFloat, Bool) -> Void)? = nil, resizeModel: PlaybackPanelResizeModel? = nil) {
         self.resizeModel = resizeModel
@@ -24,11 +23,10 @@ struct FullscreenCanvas: View {
         self.lateralMaximum = lateralMaximum
         self.onResizeLateral = onResizeLateral
         self.viewModel = viewModel
-        _isSidebarExpanded = isSidebarExpanded
+        self.sidebarSpace = sidebarSpace
         self.router = router
         let mode = viewModel.playbackPresentation.mode
         _retainedMode = State(initialValue: mode == .bar ? nil : mode)
-        _surfaceVisible = State(initialValue: mode == .fullscreen)
     }
 
     var body: some View {
@@ -38,21 +36,23 @@ struct FullscreenCanvas: View {
             let height = lateral ? max(0, proxy.size.height - PlaybackSidebarLayout.inset * 2) : proxy.size.height
             ZStack(alignment: .trailing) {
                 if let retainedMode {
-                    FullscreenNowPlayingView(viewModel: viewModel,
-                        canvasSize: CGSize(width: width, height: height),
-                        sidebarProgress: isSidebarExpanded ? 1 : 0, router: router,
-                        presentationMode: retainedMode)
-                        .frame(width: width, height: height)
-                        .overlay(alignment: .leading) {
-                            if lateral, let onResizeLateral {
-                                PlaybackSidebarResizeHandle(width: width, maximum: lateralMaximum, resize: resizeModel ?? PlaybackPanelResizeModel(), onResize: onResizeLateral)
-                                    .padding(.vertical, 20) // no tapa las esquinas redondeadas
+                    SlidingSurface(isPresented: viewModel.isPlaybackSurfaceVisible,
+                                   travel: lateral ? CGSize(width: 24, height: 0) : CGSize(width: 0, height: 24),
+                                   identity: retainedMode) {
+                        FullscreenNowPlayingView(viewModel: viewModel,
+                            canvasSize: CGSize(width: width, height: height),
+                            sidebarSpace: sidebarSpace, router: router,
+                            presentationMode: retainedMode)
+                            .frame(width: width, height: height)
+                            .overlay(alignment: .leading) {
+                                if lateral, let onResizeLateral {
+                                    PlaybackSidebarResizeHandle(width: width, maximum: lateralMaximum, resize: resizeModel ?? PlaybackPanelResizeModel(), onResize: onResizeLateral)
+                                        .padding(.vertical, 20) // no tapa las esquinas redondeadas
+                                }
                             }
-                        }
-                        .padding(.trailing, lateral ? PlaybackSidebarLayout.inset : 0)
-                        .offset(x: !surfaceVisible && lateral && !reduceMotion ? 24 : 0,
-                                y: !surfaceVisible && !lateral && !reduceMotion ? 24 : 0)
-                        .opacity(surfaceVisible ? 1 : 0)
+                    }
+                    .frame(width: width, height: height)
+                    .padding(.trailing, lateral ? PlaybackSidebarLayout.inset : 0)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
@@ -60,25 +60,17 @@ struct FullscreenCanvas: View {
         .ignoresSafeArea(.container, edges: .top)
         .windowGestureRegion(.volumeExcluded, active: viewModel.isFullscreenPresented)
         .onHover { if !$0 { viewModel.volumeScroll.cancel() } }
-        .allowsHitTesting(viewModel.isPlaybackSurfaceVisible && surfaceVisible)
-        .accessibilityHidden(!viewModel.isPlaybackSurfaceVisible || !surfaceVisible)
+        .allowsHitTesting(viewModel.isPlaybackSurfaceVisible)
+        .accessibilityHidden(!viewModel.isPlaybackSurfaceVisible)
+        // Sus medidas cambian de una vez; el movimiento es de la capa.
+        .animation(nil, value: viewModel.playbackPresentation.mode)
         .task(id: viewModel.playbackPresentation.mode) {
             let requested = viewModel.playbackPresentation.mode
-            if requested == .bar {
-                withAnimation(.easeInOut(duration: 0.28)) { surfaceVisible = false }
-                do { try await Task.sleep(for: .milliseconds(280)) } catch { return }
-                guard !Task.isCancelled, viewModel.playbackPresentation.mode == .bar else { return }
-                retainedMode = nil
-            } else {
-                let inserting = retainedMode == nil
-                retainedMode = requested
-                if inserting && requested == .sidebar {
-                    // Let the bottom bar leave before revealing the lateral surface.
-                    do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-                }
-                guard !Task.isCancelled, viewModel.playbackPresentation.mode == requested else { return }
-                withAnimation(.easeInOut(duration: 0.28)) { surfaceVisible = true }
-            }
+            guard requested == .bar else { retainedMode = requested; return }
+            // Sigue armada hasta que termina de irse.
+            do { try await Task.sleep(for: .seconds(SlidingSurfaceTiming.closing + 0.05)) } catch { return }
+            guard !Task.isCancelled, viewModel.playbackPresentation.mode == .bar else { return }
+            retainedMode = nil
         }
     }
 }

@@ -126,7 +126,7 @@ private final class LibraryScrollingCore: SideBCore, @unchecked Sendable {
                 XCTAssertEqual(table.numberOfRows, 181) // One header and 180 virtual rows.
                 XCTAssertLessThan(fixture.descendants(table).compactMap { $0 as? NativeTrackCellView }.count, 30)
             }
-            // FIX-431: las categorías arrancan en el mismo margen que la búsqueda, no pegadas a la barra lateral.
+            // FIX-449: las categorías arrancan en el mismo margen que la búsqueda, no pegadas a la barra lateral.
             let field = try XCTUnwrap(fixture.descendants().compactMap { $0 as? NSTextField }.first { $0.isEditable })
             let chipsEdge = try fixture.leadingEdge(at: marker.convert(marker.bounds, to: fixture.host).midY)
             let searchEdge = try fixture.leadingEdge(at: field.convert(field.bounds, to: fixture.host).midY)
@@ -172,7 +172,7 @@ private final class LibraryScrollingCore: SideBCore, @unchecked Sendable {
         }
     }
 
-    /// FIX-431: si la página se volvía a evaluar antes de que llegara la medida, la cabecera quedaba en su alto inicial,
+    /// FIX-449: si la página se volvía a evaluar antes de que llegara la medida, la cabecera quedaba en su alto inicial,
     /// centrada y corrida hacia arriba, hasta que terminaba de cargar.
     func testHeaderHeightArrivesWhenThePageIsReconfiguredBeforeItIsMeasured() async throws {
         let header = LibraryCollectionHeaderView(frame: NSRect(x: 0, y: 0, width: 600, height: 220))

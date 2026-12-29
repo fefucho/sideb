@@ -42,7 +42,7 @@ import XCTest
         for presented in [true, false] {
             let probe = Probe()
             let window = await host(ReserveProbe(probe: probe).modifier(PlaybackPageReserve(model: PlaybackPanelResizeModel(),
-                storedWidth: 380, windowWidth: 1400, presented: presented)), size: NSSize(width: 1400, height: 200))
+                storedWidth: 380, windowWidth: 1400, mode: presented ? .sidebar : .bar)), size: NSSize(width: 1400, height: 200))
             defer { window.contentView = nil; window.close() }
             let reserve = PlaybackSidebarLayout.contentReserve(windowWidth: 1400, leftReserve: 0, presented: presented, panelWidth: 380)
             XCTAssertEqual(probe.overlap, presented ? PlaybackSidebarLayout.pageOverlap : 0)

@@ -324,7 +324,7 @@ export class PlaybackController {
   async moveQueueEntry(entryId: string, beforeEntryId: string | null): Promise<PlaybackStateDto> {
     return this.queueCommandState('move_queue_entry', { entryId, beforeEntryId });
   }
-  async beginProgressiveSource(source: {kind: 'playlist' | 'library' | 'search' | 'search-radio'; id: string | null; continuation: string | null}) {
+  async beginProgressiveSource(source: {kind: 'playlist' | 'library' | 'search' | 'search-radio'; id: string | null; continuation: string | null; trackCount?: number | null}) {
     return this.queueCommand('begin_queue_source', { ...source, expectedGeneration: this.state.generation });
   }
   async revealQueueWindow(startIndex: number, generation = this.state.generation) {

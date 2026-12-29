@@ -53,30 +53,24 @@ struct ExploreView: View {
     private var isCategoryRoute: Bool { if case .category = route { return true }; return false }
 
     private var scrollContent: some View {
-        ScrollViewReader { scroll in
-            ScrollView {
-                ExplorePageContent(bottomPadding: 140, topInset: topContentInset) {
-                    VStack(alignment: .leading, spacing: 30) {
-                        header
-                        tabs
-                        switch route {
-                        case .discover:
-                            music(title: L10n.text("explore.section.new_albums_singles"), preview: true)
-                            categories(ExploreCategory.moods, title: L10n.text("explore.section.for_every_moment"), destination: .moods)
-                            categories(Array(ExploreCategory.genres.prefix(8)), title: L10n.text("explore.section.explore_genres"), destination: .genres)
-                        case .releases: music(title: L10n.text("explore.section.new_albums_singles"))
-                        case .charts, .chartCountry: chartContents
-                        case .genres: categories(ExploreCategory.genres, title: L10n.text("explore.section.all_genres"))
-                        case .moods: categories(ExploreCategory.moods, title: L10n.text("explore.section.choose_moment"))
-                        case .category: music(title: L10n.text("explore.section.playlists_to_explore"))
-                        }
+        PageScroll(resetIdentity: route, trailingOverlap: trailingOverlap) {
+            ExplorePageContent(bottomPadding: 140, topInset: topContentInset) {
+                VStack(alignment: .leading, spacing: 30) {
+                    header
+                    tabs
+                    switch route {
+                    case .discover:
+                        music(title: L10n.text("explore.section.new_albums_singles"), preview: true)
+                        categories(ExploreCategory.moods, title: L10n.text("explore.section.for_every_moment"), destination: .moods)
+                        categories(Array(ExploreCategory.genres.prefix(8)), title: L10n.text("explore.section.explore_genres"), destination: .genres)
+                    case .releases: music(title: L10n.text("explore.section.new_albums_singles"))
+                    case .charts, .chartCountry: chartContents
+                    case .genres: categories(ExploreCategory.genres, title: L10n.text("explore.section.all_genres"))
+                    case .moods: categories(ExploreCategory.moods, title: L10n.text("explore.section.choose_moment"))
+                    case .category: music(title: L10n.text("explore.section.playlists_to_explore"))
                     }
                 }
-                // El ancla cubre el margen superior: volver arriba deja la cabecera debajo de la barra, no detrás.
-                .id("explore-top")
             }
-            .contentMargins(.trailing, trailingOverlap, for: .scrollIndicators)
-            .onChange(of: route) { _, _ in scroll.scrollTo("explore-top", anchor: .top) }
         }
     }
 
@@ -119,7 +113,7 @@ struct ExploreView: View {
     private func categories(_ items: [ExploreCategory], title: String, destination: ExploreRoute? = nil) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             sectionHeader(title, destination: destination)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 14)], spacing: 14) {
+            TileGrid(minimum: 190) {
                 ForEach(items) { category in
                     Button { navigate(.category(category.id)) } label: {
                         VStack(alignment: .leading, spacing: 0) {
@@ -208,7 +202,7 @@ struct ExploreView: View {
                     if section.cards.isEmpty {
                         ContentUnavailableView(L10n.text("explore.charts.empty_title"), systemImage: "chart.line.uptrend.xyaxis", description: Text(L10n.text("explore.charts.empty_description")))
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 230), spacing: 20)], alignment: .leading, spacing: 26) {
+                        TileGrid(minimum: 160, maximum: 230, spacing: 20, lineSpacing: 26) {
                             ForEach(section.cards, id: \.exploreIdentity) { mediaCard($0) }
                         }
                     }

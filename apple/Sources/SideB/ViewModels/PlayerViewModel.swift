@@ -862,17 +862,17 @@ public final class PlayerViewModel {
     
     /// Normal playback starts from the loaded occurrence; the remaining catalog fills in without resetting audio.
     /// Initial shuffle still waits for the whole catalog so every source occurrence can be selected.
-    public func playPlaylist(browseId: String, title: String, tracks: [SongItemRecord], startingAt: Int = 0, continuation: String? = nil, shuffle: Bool = false) {
+    public func playPlaylist(browseId: String, title: String, tracks: [SongItemRecord], startingAt: Int = 0, continuation: String? = nil,
+                             trackCount: UInt32? = nil, shuffle: Bool = false) {
         guard !tracks.isEmpty else { return }
-        if deferForJamExit(subject: title, { [weak self] in self?.playPlaylist(browseId: browseId, title: title, tracks: tracks, startingAt: startingAt, continuation: continuation, shuffle: shuffle) }) { return }
+        if deferForJamExit(subject: title, { [weak self] in self?.playPlaylist(browseId: browseId, title: title, tracks: tracks, startingAt: startingAt, continuation: continuation, trackCount: trackCount, shuffle: shuffle) }) { return }
         cancelInFlightRadioTasks()
         guard let continuation, !continuation.isEmpty else {
             beginPlaylist(browseId: browseId, title: title, tracks: tracks, startingAt: startingAt, shuffle: shuffle)
             return
         }
-        if let cached = playlistCatalog.cached(id: browseId),
-           tracks == Array(cached.items.prefix(tracks.count)) {
-            beginPlaylist(browseId: browseId, title: title, tracks: cached.items, startingAt: startingAt, shuffle: shuffle)
+        if let complete = playlistCatalog.cached(id: browseId)?.items.continuing(tracks) {
+            beginPlaylist(browseId: browseId, title: title, tracks: complete, startingAt: startingAt, shuffle: shuffle)
             return
         }
         guard let core = rustCore else {
@@ -881,18 +881,76 @@ public final class PlayerViewModel {
         }
         let initial = PlaylistDetailRecord(id: browseId, title: title, subtitle: nil, thumbnail: nil,
             description: nil, items: tracks, continuation: continuation, owned: false, inLibrary: false,
-            privacy: nil, collaborative: false, sort: nil, sortEditable: false)
-        let request = playlistRequest
-        let generation = accountGeneration
+            privacy: nil, collaborative: false, sort: nil, sortEditable: false, trackCount: trackCount)
         if !shuffle {
             beginPlaylist(browseId: browseId, title: title, tracks: tracks, startingAt: startingAt,
                           shuffle: false, continuation: continuation)
         }
-        let queueToken = queueManager.queueToken
         let playbackToken = currentPlaybackToken
+        loadWholePlaylist(initial, core: core, extendsActiveQueue: !shuffle) { [weak self] complete in
+            guard let self else { return }
+            if shuffle {
+                guard self.currentPlaybackToken == playbackToken else { return }
+                self.beginPlaylist(browseId: browseId, title: title, tracks: complete.items,
+                                   startingAt: startingAt, shuffle: true)
+            } else {
+                guard complete.items.continuing(tracks) != nil else { return }
+                // Only append unseen source positions: moves/removals/manual insertions in the loaded prefix remain intact.
+                self.queueManager.completePlaylistSource(Array(complete.items.dropFirst(tracks.count)))
+                self.resumeAfterQueueExtension()
+            }
+        }
+    }
+
+    /// Plays from a page read on its own, further down than `playlist` is loaded: the queue starts with that page and the
+    /// rest of the playlist fills in on both sides without touching the audio.
+    func playPlaylistPage(_ page: [SongItemRecord], startingAt index: Int, near position: Int, of playlist: PlaylistDetailRecord) {
+        guard page.indices.contains(index) else { return }
+        if deferForJamExit(subject: playlist.title, { [weak self] in
+            self?.playPlaylistPage(page, startingAt: index, near: position, of: playlist)
+        }) { return }
+        cancelInFlightRadioTasks()
+        if let cached = playlistCatalog.cached(id: playlist.id),
+           let start = Self.position(of: page, near: position - index, in: cached.items) {
+            beginPlaylist(browseId: playlist.id, title: playlist.title, tracks: cached.items, startingAt: start + index, shuffle: false)
+            return
+        }
+        guard let core = rustCore else {
+            errorDescriptor = AppMessage(key: "player.error.completePlaylistCoreUnavailable")
+            return
+        }
+        beginPlaylist(browseId: playlist.id, title: playlist.title, tracks: page, startingAt: index, shuffle: false,
+                      continuation: playlist.continuation)
+        loadWholePlaylist(playlist, core: core, extendsActiveQueue: true) { [weak self] complete in
+            guard let self else { return }
+            guard let start = Self.position(of: page, near: position - index, in: complete.items) else {
+                // The playlist changed in between: keep playing what was chosen instead of guessing the order.
+                self.errorDescriptor = PlaylistCatalogError.invalidated.appMessage
+                return
+            }
+            self.queueManager.completePlaylistSource(Array(complete.items.dropFirst(start + page.count)),
+                                                     before: Array(complete.items.prefix(start)))
+            self.resumeAfterQueueExtension()
+        }
+    }
+
+    /// Where a run of songs sits in the whole list. The hint is approximate and songs may repeat, so the closest match wins.
+    static func position(of page: [SongItemRecord], near hint: Int, in tracks: [SongItemRecord]) -> Int? {
+        guard let first = page.first, tracks.count >= page.count else { return nil }
+        return (0...(tracks.count - page.count)).filter { start in
+            tracks[start].videoId == first.videoId && page.indices.allSatisfy { tracks[start + $0].videoId == page[$0].videoId }
+        }.min { abs($0 - hint) < abs($1 - hint) }
+    }
+
+    /// Loads every song of a playlist and hands it over only if the same request, account and queue are still current.
+    private func loadWholePlaylist(_ initial: PlaylistDetailRecord, core: SideBCore, extendsActiveQueue: Bool,
+                                   apply: @escaping (PlaylistDetailRecord) -> Void) {
+        let request = playlistRequest
+        let generation = accountGeneration
+        let queueToken = queueManager.queueToken
         isLoadingPlaylistContinuation = true
-        isCompletingActivePlaylistSource = !shuffle
-        if shuffle { errorMessage = nil }
+        isCompletingActivePlaylistSource = extendsActiveQueue
+        if !extendsActiveQueue { errorMessage = nil }
         playlistPlaybackTask = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -903,21 +961,14 @@ public final class PlayerViewModel {
                 }
             }
             do {
-                let complete = try await playlistCatalog.load(id: browseId, core: core, initial: initial)
+                let complete = try await playlistCatalog.load(id: initial.id, core: core, initial: initial)
                 guard !Task.isCancelled, self.playlistRequest == request,
                       self.accountGeneration == generation, self.queueManager.queueToken == queueToken else { return }
-                if shuffle {
-                    guard self.currentPlaybackToken == playbackToken else { return }
-                    self.beginPlaylist(browseId: browseId, title: title, tracks: complete.items,
-                                       startingAt: startingAt, shuffle: true)
-                } else {
+                if extendsActiveQueue {
                     guard case .playlist(let activeID, _) = self.queueManager.context,
-                          MenuIDNormalizer.canonicalPlaylistId(activeID) == MenuIDNormalizer.canonicalPlaylistId(browseId),
-                          tracks == Array(complete.items.prefix(tracks.count)) else { return }
-                    // Only append unseen source positions: moves/removals/manual insertions in the loaded prefix remain intact.
-                    self.queueManager.completePlaylistSource(Array(complete.items.dropFirst(tracks.count)))
-                    self.resumeAfterQueueExtension()
+                          MenuIDNormalizer.canonicalPlaylistId(activeID) == MenuIDNormalizer.canonicalPlaylistId(initial.id) else { return }
                 }
+                apply(complete)
             } catch {
                 guard !Task.isCancelled, self.playlistRequest == request,
                       self.accountGeneration == generation, self.queueManager.queueToken == queueToken else { return }

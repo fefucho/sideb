@@ -128,7 +128,7 @@ extension View {
         core: SideBCore?,
         resolve: @escaping @MainActor () -> (target: MenuTarget, origin: MenuOrigin, facts: MenuFacts)
     ) -> some View {
-        self.contextMenu {
+        self.cardContextMenu {
             let resolved = resolve()
             let sections = MenuPolicy.resolveSections(target: resolved.target, origin: resolved.origin, facts: resolved.facts)
             let executor = MenuActionExecutor(player: player, router: router, core: core, origin: resolved.origin)

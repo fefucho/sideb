@@ -12,13 +12,11 @@ struct LibraryView: View {
     var topContentInset: CGFloat = 0
 
     @Environment(\.sideBMenuContext) private var menuContext
-    @State private var collectionPosition = ScrollPosition(y: 0)
     @State private var cardProjection = LibraryCardProjectionCache()
     @State private var needsRefresh = false
     @State private var songsHeaderHeight: CGFloat = 220
     @Environment(\.sideBPageIsActive) private var pageIsActive
     @Environment(\.sideBTrailingOverlap) private var trailingOverlap
-    private let columns = [GridItem(.adaptive(minimum: 160, maximum: 220), spacing: 18)]
 
     var body: some View {
         let _ = L10n.revision
@@ -54,11 +52,9 @@ struct LibraryView: View {
                 await reloadSelectedTab()
             } else { await libraryViewModel.ensureSelectedPageTab(core: rustCore) }
         }
-        .onChange(of: libraryViewModel.accountRevision) { _, _ in collectionPosition.scrollTo(y: 0) }
         .onChange(of: libraryViewModel.libraryQuery) { _, _ in libraryViewModel.cancelLibrarySearch() }
         .onChange(of: libraryViewModel.selectedPageTab) { _, _ in
             libraryViewModel.cancelLibrarySearch()
-            collectionPosition.scrollTo(y: libraryViewModel.collectionScrollOffsets[libraryViewModel.selectedPageTab.rawValue] ?? 0)
         }
         .onChange(of: accountViewModel.isLoggedIn) { _, isLoggedIn in
             if isLoggedIn {
@@ -249,7 +245,7 @@ struct LibraryView: View {
     private func libraryCard(_ card: BrowseCardRecord, icon: String) -> some View {
         let isArtist = card.kind == "artist"
         let kind = card.kind == "album" ? "album" : "playlist"
-        return VStack(alignment: .leading, spacing: 7) {
+        return HydratedContent(card: nil, textHeight: 70, isRound: isArtist) { VStack(alignment: .leading, spacing: 7) {
             if isArtist {
                 Button { openLibraryCard(card) } label: {
                     libraryArtwork(card, icon: icon, isArtist: true)
@@ -284,7 +280,7 @@ struct LibraryView: View {
         .contentShape(Rectangle())
         .mediaCardActivation(label: L10n.text("library.open_card", args: [card.displayTitle])) { openLibraryCard(card) }
         .mediaCardSurface()
-        .browseCardContextMenu(card: card, player: playerViewModel, router: router, core: rustCore, origin: .library)
+        .browseCardContextMenu(card: card, player: playerViewModel, router: router, core: rustCore, origin: .library) }
     }
 
     private func libraryArtwork(_ card: BrowseCardRecord, icon: String, isArtist: Bool) -> some View {
@@ -586,7 +582,9 @@ private extension LibraryView {
     }
 
     var overviewContent: some View {
-        ScrollView {
+        let offset = libraryScrollOffset(for: "Todo")
+        return PageScroll(resetIdentity: libraryViewModel.accountRevision, trailingOverlap: trailingOverlap,
+                          initialOffset: offset.wrappedValue, onRest: { offset.wrappedValue = $0 }) {
             VStack(alignment: .leading, spacing: 0) {
                 libraryPageHeader
                 VStack(alignment: .leading, spacing: 24) {
@@ -613,10 +611,6 @@ private extension LibraryView {
             }
             .padding(.trailing, trailingOverlap)
         }
-        .contentMargins(.trailing, trailingOverlap, for: .scrollIndicators)
-        .scrollPosition($collectionPosition)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in libraryViewModel.collectionScrollOffsets["Todo"] = offset }
-        .onAppear { collectionPosition.scrollTo(y: libraryViewModel.collectionScrollOffsets["Todo"] ?? 0) }
     }
     @ViewBuilder func overviewSection(_ tab: LibraryPageTab, cards: [BrowseCardRecord], icon: String) -> some View {
         let matching = libraryViewModel.presentedCards(cards)
@@ -640,25 +634,25 @@ private extension LibraryView {
         if libraryViewModel.collectionList {
             cardsLayout(cards, icon: icon)
         } else {
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 18) {
+            PageScroll(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 18) {
                     ForEach(cards, id: \.libraryIdentity) { card in
                         libraryCard(card, icon: icon).frame(width: 180)
                     }
                 }
                 .padding(.vertical, 4)
-                .padding(.horizontal, 38.4)
+                .padding(.leading, 38.4)
+                .padding(.trailing, 38.4 + trailingOverlap)
             }
             // Llega a ambos bordes del área de páginas y se corta ahí (FIX-362).
             .horizontalBleed(38.4)
-            .scrollIndicators(.hidden)
             .windowGestureRegion(.horizontalContent, active: pageIsActive && !playerViewModel.isFullscreenPresented)
         }
     }
     @ViewBuilder func cardsLayout(_ cards: [BrowseCardRecord], icon: String) -> some View {
         if libraryViewModel.collectionList {
-            LazyVStack(spacing: 8) {
-                ForEach(cards, id: \.libraryIdentity) { card in
+            VStack(spacing: 8) {
+                ForEach(cards, id: \.libraryIdentity) { card in HydratedContent(row: 52, height: 68, leading: 8, isRound: card.kind == "artist") {
                     HStack(spacing: 12) {
                         libraryArtwork(card, icon: icon, isArtist: card.kind == "artist").frame(width: 52, height: 52)
                         Button { openLibraryCard(card) } label: {
@@ -673,10 +667,10 @@ private extension LibraryView {
                         pinControls(card)
                     }.padding(8).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
                     .browseCardContextMenu(card: card, player: playerViewModel, router: router, core: rustCore, origin: .library)
-                }
+                } }
             }
         } else {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
+            TileGrid(minimum: 160, maximum: 220, spacing: 18, lineSpacing: 24) {
                 ForEach(cards, id: \.libraryIdentity) { card in libraryCard(card, icon: icon) }
             }
         }

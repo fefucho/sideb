@@ -245,7 +245,7 @@ private struct PageProbe: NSViewRepresentable {
     func testHiddenCatalogsDeferDataAndRestoreLatestSnapshotOnTheSameNativeView() throws {
         let cards = (0..<4).map { BrowseCardRecord(kind: "album", id: "\($0)", title: "Album \($0)", subtitle: nil, thumbnail: nil, duration: nil) }
         func explore(_ cards: [BrowseCardRecord], hidden: Bool) -> ExploreCatalogGridView {
-            ExploreCatalogGridView(cards: cards, route: .releases, sessionRevision: 1,
+            ExploreCatalogGridView(cards: cards, route: ExploreRoute.releases, sessionRevision: 1,
                 isObscured: hidden, onOpen: { _ in }, onPlay: { _ in }, menuProvider: { _ in nil })
         }
         let initial = explore(Array(cards.prefix(2)), hidden: false)

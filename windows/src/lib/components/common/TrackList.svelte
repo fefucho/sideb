@@ -11,7 +11,9 @@
   import MoreIcon from './MoreIcon.svelte';
   import TrackArtwork from './TrackArtwork.svelte';
   import TrackActivity from './TrackActivity.svelte';
-  import { occurrenceKey, selectionFor, trackSegments, visibleTrackRange } from './trackList';
+  import { occurrenceKey, readyRange, selectionFor, trackSegments, visibleTrackRange } from './trackList';
+  import { locateTail, type TrackSpan } from '$lib/detail/aheadPages';
+  import { ListMotion, REST_DELAY } from '$lib/scroll/listMotion';
 
   interface Props {
     active?: boolean; items: SongDto[]; source?: { kind: string; id: string }; indexOffset?: number; occurrenceIndices?: number[]; occurrenceKeys?: string[];
@@ -26,11 +28,15 @@
     likedIds?: Set<string>; pendingIds?: Set<string>; onToggleLike?: (track: SongDto) => void;
     /** Album and artist detail: a column with each song's abbreviated play count, when the provider sends it. */
     showPlayCount?: boolean;
+    /** Songs the list knows it has after `items`: empty places, or pages read out of order. */
+    tail?: TrackSpan<SongDto>[];
+    /** The visible rows (first, last) include songs that were never requested. */
+    onNeedRows?: (first: number, last: number) => void;
   }
   let { active=true, items, source, indexOffset = 0, currentTrackId, isPlaying, onPlay, onOpenArtist, onOpenAlbum,
     hideAlbumColumn = false, showAlbumInSubtitle = false, numbered = true, flush = false, origin = {},
     onContextMenu, onRemoveTrack, onMoveTrack, canReorder = false, mutationPending = false, occurrenceIndices, occurrenceKeys,
-    detail = false, likedIds, pendingIds, onToggleLike, showPlayCount = false }: Props = $props();
+    detail = false, likedIds, pendingIds, onToggleLike, showPlayCount = false, tail = [], onNeedRows }: Props = $props();
   const media = getContext<MediaService | undefined>(MEDIA_CONTEXT);
   const menu = getContext<MenuService | undefined>(MENU_CONTEXT);
   let root: HTMLDivElement;
@@ -42,22 +48,34 @@
   let awake = $state(false);
   let range = $state<[number, number]>([0, 40]);
   let visibleRange = $state<[number, number]>([0, 0]);
+  let ready = $state<[number, number]>([0, 40]);
   /** Table width, not window width: the playback sidebar takes room the window size does not show (LAT-03). 0 = not measured yet. */
   let tableWidth = $state(0);
   let measure = () => {};
   const keys = $derived(occurrenceKeys ?? items.map(occurrenceKey));
   const rowHeight = $derived(detail ? 58 : 52);
+  const count = $derived(items.length + tail.reduce((sum, span) => sum + span.count, 0));
+  function trackAt(index: number): SongDto | null {
+    if (index < items.length) return items[index];
+    const found = locateTail(tail, index - items.length);
+    return found?.span.items?.[found.offset] ?? null;
+  }
+  const keyAt = (index: number) => keys[index] ?? `row:${index}`;
   function sourceIndex(index: number) { return occurrenceIndices?.[index] ?? index + indexOffset; }
   const anchor = $derived(Math.max(0, anchorKey === null ? 0 : keys.indexOf(anchorKey)));
-  const focusedIndex = $derived(focusedKey === null ? -1 : keys.indexOf(focusedKey));
+  const focusedIndex = $derived(focusedKey === null ? -1 : focusedKey.startsWith('row:') ? Number(focusedKey.slice(4)) : keys.indexOf(focusedKey));
   const draggingIndex = $derived(draggingKey === null ? -1 : keys.indexOf(draggingKey));
   const fallbackActiveIndex = $derived(items.findIndex(track => track.videoId === currentTrackId));
   function rowActive(index: number) {
     // An explicit occurrence decision takes precedence over the ID-only fallback.
-    return media ? media.rowActive(items[index], sourceIndex(index), source) : index === fallbackActiveIndex;
+    const track = trackAt(index);
+    if (!track) return false;
+    return media ? media.rowActive(track, sourceIndex(index), source) : index === fallbackActiveIndex;
   }
-  const virtual = $derived(items.length > 160);
-  const segments = $derived(trackSegments(items.length, virtual ? range : [0, items.length], [focusedIndex, draggingIndex]));
+  const virtual = $derived(count > 160);
+  const segments = $derived(trackSegments(count, virtual ? range : [0, count], [focusedIndex, draggingIndex]));
+  /** Too fast to read: the row keeps its place and is drawn when the list slows down. */
+  const drawn = (index: number) => !virtual || index >= ready[0] && index < ready[1] || index === focusedIndex || index === draggingIndex;
   const albumFits = $derived(tableWidth === 0 || tableWidth >= 700);
   const hasAlbum = $derived(!hideAlbumColumn && !showAlbumInSubtitle && albumFits && items.some(track => Boolean(track.album)));
   /** From 1100 px of table the artist gets its own column, like Mac; below that it stays under the title (GEN-12). */
@@ -72,6 +90,7 @@
   const entries = $derived(segments.flatMap(([start, end], segmentIndex) => Array.from({ length: end - start }, (_, localIndex) => ({ index: start + localIndex, gap: localIndex === 0 ? start - (segments[segmentIndex - 1]?.[1] ?? 0) : 0 }))));
 
   function activate(index: number, event: MouseEvent) {
+    if (index >= items.length) { selected = new Set(); onPlay(index); return; }
     const selection = selectionFor(keys, selected, index, anchor, event.shiftKey, event.ctrlKey || event.metaKey);
     selected = selection.activate ? new Set() : selection.selected; anchorKey = keys[selection.anchor];
     if (!selection.activate) return;
@@ -107,7 +126,8 @@
     draggingSetVideoId = null; draggingKey = null;
   }
   async function keydown(event: KeyboardEvent, index: number) {
-    const track = items[index];
+    const track = trackAt(index);
+    if (!track) return;
     if (event.key === 'Tab' && virtual) {
       const row = event.currentTarget as HTMLTableRowElement;
       const buttons = [...row.querySelectorAll<HTMLElement>(focusable)];
@@ -132,9 +152,10 @@
     }
     if (event.ctrlKey || event.metaKey || event.altKey || !['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : Math.max(0, Math.min(items.length - 1, index + (event.key === 'ArrowUp' ? -1 : 1)));
-    if (event.shiftKey) selected = selectionFor(keys, selected, next, anchor, true, false).selected;
-    const nextKey = keys[next]; focusedKey = nextKey;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : Math.max(0, Math.min(count - 1, index + (event.key === 'ArrowUp' ? -1 : 1)));
+    if (!trackAt(next)) return;
+    if (event.shiftKey && next < items.length) selected = selectionFor(keys, selected, next, anchor, true, false).selected;
+    const nextKey = keyAt(next); focusedKey = nextKey;
     await tick();
     const button = findRow(nextKey)?.querySelector<HTMLElement>('.title-text');
     button?.focus({ preventScroll: true }); button?.scrollIntoView({ block: 'nearest' });
@@ -148,7 +169,8 @@
     while (parent && !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) parent = parent.parentElement;
     const scroller = parent;
     const target = scroller ?? window;
-    let frame = 0;
+    let frame = 0, rest: ReturnType<typeof setTimeout> | undefined;
+    const motion = new ListMotion();
     const update = () => {
       const box = node.getBoundingClientRect();
       const view = scroller?.getBoundingClientRect();
@@ -157,17 +179,24 @@
       tableWidth = node.clientWidth;
       const relativeTop = Math.max(0, top - box.top);
       const intersection = Math.max(0, Math.min(top + height, box.bottom) - Math.max(top, box.top));
-      range = visibleTrackRange(items.length, relativeTop, height, rowHeight);
-      visibleRange = intersection > 0 ? visibleTrackRange(items.length, relativeTop, intersection, rowHeight, 0) : [0, 0];
+      range = visibleTrackRange(count, relativeTop, height, rowHeight);
+      ready = readyRange(range, ready, motion.fast);
+      visibleRange = intersection > 0 ? visibleTrackRange(count, relativeTop, intersection, rowHeight, 0) : [0, 0];
+      if (onNeedRows && !motion.fast && visibleRange[1] > items.length && Array.from({ length: visibleRange[1] - visibleRange[0] }, (_, offset) => visibleRange[0] + offset).some(index => !trackAt(index))) onNeedRows(...visibleRange);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); }); };
+    const scrolled = () => {
+      motion.moved(scroller ? scroller.scrollTop : window.scrollY, performance.now());
+      clearTimeout(rest); rest = setTimeout(() => { motion.rest(); schedule(); }, REST_DELAY);
+      schedule();
+    };
     measure = schedule;
     const resize = new ResizeObserver(schedule); resize.observe(node); if (scroller) resize.observe(scroller);
-    target.addEventListener('scroll', schedule, { passive: true }); window.addEventListener('resize', schedule); update();
-    const destroy = () => { cancelAnimationFrame(frame); resize.disconnect(); target.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); measure = () => {}; };
+    target.addEventListener('scroll', scrolled, { passive: true }); window.addEventListener('resize', schedule); update();
+    const destroy = () => { cancelAnimationFrame(frame); clearTimeout(rest); resize.disconnect(); target.removeEventListener('scroll', scrolled); window.removeEventListener('resize', schedule); measure = () => {}; };
     return { update(next:boolean) { if(!next) { destroy(); const suspended=viewport(node,false); this.destroy=suspended.destroy; this.update=suspended.update; } }, destroy };
   }
-  $effect(() => { items; rowHeight; if(active)measure(); });
+  $effect(() => { items; tail; rowHeight; if(active)measure(); });
   $effect(() => { currentTrackId; selected = new Set(); });
   let mounted=$state(false);
   onMount(() => { mounted=true; });
@@ -184,23 +213,26 @@
 <div bind:this={root} use:viewport={active} class="table-scroll" class:flush class:detail style={`--row-height:${rowHeight}px`} tabindex="0" role="region" aria-label={$t('search.filter.songs')}
   onfocusin={event => focusedKey = (event.target as HTMLElement).closest<HTMLElement>('[data-occurrence-key]')?.dataset.occurrenceKey ?? null}
   onfocusout={event => { if (!(event.relatedTarget instanceof Node) || !root.contains(event.relatedTarget)) focusedKey = null; }}>
-  <table aria-label={$t('search.filter.songs')} aria-rowcount={items.length} class:with-album={hasAlbum} class:with-artist={hasArtist} class:reorderable={canReorder} style={`--track-actions-width:${actionWidth}px`}>
+  <table aria-label={$t('search.filter.songs')} aria-rowcount={count} class:with-album={hasAlbum} class:with-artist={hasArtist} class:reorderable={canReorder} style={`--track-actions-width:${actionWidth}px`}>
     <colgroup><col class="index-column" /><col />{#if hasArtist}<col class="artist-column" />{/if}{#if hasAlbum}<col class="album-column" />{/if}{#if hasPlays}<col class="plays-column" />{/if}{#if hasDuration}<col class="duration-column" />{/if}<col class="actions-column" /></colgroup>
     {#if detail}<thead><tr><th class="index"></th><th class="track-cell">{$t('windows.ui.songArtist')}</th>{#if hasArtist}<th class="artist-cell">{$t('windows.track.artist')}</th>{/if}{#if hasAlbum}<th class="album-cell">{$t('metadata.album')}</th>{/if}
       {#if hasPlays}<th class="plays" title={$t('windows.track.plays')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5.5v9l7-4.5z" /></svg><span class="sr-only">{$t('windows.track.plays')}</span></th>{/if}
       {#if hasDuration}<th class="duration" title={$t('detail.track.duration')}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.2V10l2.6 1.7" /></svg><span class="sr-only">{$t('detail.track.duration')}</span></th>{/if}<th class="actions"></th></tr></thead>{/if}
     <tbody>
-      {#each entries as entry (keys[entry.index])}
+      {#each entries as entry (keyAt(entry.index))}
           {@const index = entry.index}
-          {@const track = items[index]}
+          {@const track = drawn(index) ? trackAt(index) : null}
           {#if entry.gap > 0}<tr class="spacer" aria-hidden="true"><td colspan={columnCount} style={`height:${entry.gap * rowHeight}px`}></td></tr>{/if}
+          {#if !track}
+          <tr class="placeholder" data-index={index} aria-rowindex={index + 1} aria-hidden="true"><td class="index"></td><td class="track-cell" colspan={columnCount - 1}><div class="track-content"><i style={`width:${detail ? 44 : 40}px;height:${detail ? 44 : 40}px`}></i></div></td></tr>
+          {:else}
           {@const active = rowActive(index)}
           {@const movable = canReorder && Boolean(track.setVideoId) && !mutationPending}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <tr class="track-row" class:active class:selected={selected.has(keys[index])} class:dragging={draggingSetVideoId !== null && draggingSetVideoId === track.setVideoId}
-            data-index={index} data-occurrence-key={keys[index]} aria-rowindex={index + 1} onclick={event => rowClick(event, index)} onkeydown={event => keydown(event, index)}
+          <tr class="track-row" class:active class:selected={selected.has(keyAt(index))} class:dragging={draggingSetVideoId !== null && draggingSetVideoId === track.setVideoId}
+            data-index={index} data-occurrence-key={keyAt(index)} aria-rowindex={index + 1} onclick={event => rowClick(event, index)} onkeydown={event => keydown(event, index)}
             oncontextmenu={event => openMenu(event, track, index)} draggable={movable}
-            ondragstart={event => { if ((event.target as HTMLElement).closest('[role=link]') || !canReorder || !track.setVideoId || mutationPending) { event.preventDefault(); return; } draggingKey = keys[index]; draggingSetVideoId = track.setVideoId; event.dataTransfer?.setData('text/plain', track.setVideoId); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }}
+            ondragstart={event => { if ((event.target as HTMLElement).closest('[role=link]') || !canReorder || !track.setVideoId || mutationPending) { event.preventDefault(); return; } draggingKey = keyAt(index); draggingSetVideoId = track.setVideoId; event.dataTransfer?.setData('text/plain', track.setVideoId); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; }}
             ondragend={() => { draggingKey = null; draggingSetVideoId = null; }}
             ondragover={event => { if (draggingSetVideoId) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'; } }} ondrop={event => dropOn(event, index)}>
             <td class="index" class:movable><span class="position"><TrackActivity {active} playing={isPlaying} number={numbered ? index + 1 : undefined} awake={awake && index >= visibleRange[0] && index < visibleRange[1]} /></span>
@@ -220,8 +252,9 @@
               <button class="action-button track-menu" type="button" aria-label={$t('common.moreOptionsFor', [track.title])} title={$t('menu.more_options')} onclick={event => openMenu(event, track, index)}><MoreIcon /></button>
             </div></td>
           </tr>
+          {/if}
       {/each}
-      {#if lastEnd < items.length}<tr class="spacer" aria-hidden="true"><td colspan={columnCount} style={`height:${(items.length - lastEnd) * rowHeight}px`}></td></tr>{/if}
+      {#if lastEnd < count}<tr class="spacer" aria-hidden="true"><td colspan={columnCount} style={`height:${(count - lastEnd) * rowHeight}px`}></td></tr>{/if}
     </tbody>
   </table>
 </div>
@@ -253,5 +286,6 @@
   .action-group { display:flex; align-items:center; justify-content:flex-end; gap:4px; }
   .action-button { display:grid; place-items:center; flex:none; width:28px; height:28px; padding:0; border:0; border-radius:6px; background:transparent; color:#aaaab1; cursor:pointer; opacity:0; }
   .track-row:hover .action-button,.track-row:focus-within .action-button,.action-button.liked { opacity:1; } .action-button:hover:not(:disabled) { background:var(--sideb-surface-hover); color:white; } .action-button:disabled { cursor:wait; color:#777; }
+  .placeholder i { display:block; flex:none; border-radius:4px; background:#ffffff0f; }
   button:focus-visible { outline:2px solid var(--sideb-highlight); outline-offset:1px; opacity:1; } .spacer td { padding:0; border:0; }
 </style>

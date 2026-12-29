@@ -107,6 +107,8 @@ final class CollectionBackgroundController {
             canvas.addSubview(created)
         }
         guard let host else { return }
+        // Fuera de la vista no hay nada que mover: se acomoda cuando vuelve a entrar.
+        if !refreshContent, !isVisible, visible == false { return }
         if host.frame != frame { host.frame = frame }
         host.isHidden = !enabled
         if refreshContent || visible != isVisible {

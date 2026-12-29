@@ -5,6 +5,7 @@
   import {SHELF_GAP,shelfCards} from '$lib/horizontal/shelf';
   import {titleWidth} from '$lib/horizontal/titleWidth';
   import HorizontalNavigation from '../common/HorizontalNavigation.svelte';
+  import Hydrated from '../common/Hydrated.svelte';
   import {t} from '$lib/i18n';
   interface Props {items:BrowseCardDto[];children:Snippet<[BrowseCardDto]>;horizontal?:boolean;active?:boolean;scrollSelector?:string;rowExtra?:number;bleed?:string;rail?:RailControls;label?:string}
   let {items,children,horizontal=false,active=true,scrollSelector='.explore-scroll',rowExtra=78,bleed,rail,label}:Props=$props();
@@ -42,7 +43,7 @@
     {#each visible as item,index (`${item.kind}:${item.id}`)}
       {@const ordinal=(horizontal?start:start*columns)+index}
       <div class="cell" style:width={`${cellWidth}px`} style:left={`${horizontal?ordinal*stride:(ordinal%columns)*(cellWidth+gap)}px`} style:top={`${horizontal?0:Math.floor(ordinal/columns)*rowHeight}px`}>
-        {@render children(item)}
+        <Hydrated>{@render children(item)}</Hydrated>
       </div>
     {/each}
   </div>

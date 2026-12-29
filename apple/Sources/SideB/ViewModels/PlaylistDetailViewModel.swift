@@ -30,6 +30,17 @@ final class PlaylistDetailViewModel {
     @ObservationIgnored private var projectionCacheQuery: String?
     @ObservationIgnored private var projectionCacheOrder: DetailTrackOrder?
     @ObservationIgnored private var cachedDisplayedEntries: [DetailTrackEntry] = []
+    @ObservationIgnored private var cachedDisplayedTracks: [SongItemRecord] = []
+    /// Lo que se cargó salteado mientras la lista completa todavía no está.
+    private var aheadPages = PlaylistAheadPages()
+    @ObservationIgnored private var aheadRequests: Set<Int> = []
+    /// Lo último que se estuvo mirando: cada pedido que termina, bien o mal, vuelve a fijarse si ahí falta algo.
+    @ObservationIgnored private var visiblePositions: Range<Int>?
+    @ObservationIgnored private var failedRequests = 0
+    @ObservationIgnored private var warnedAboutLoading = false
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    /// Espera antes de volver a pedir lo que falló. Las pruebas la achican.
+    @ObservationIgnored var retryDelay: Duration = .milliseconds(600)
 
     private var sourceTracks: [SongItemRecord] {
         guard let playlist, catalogPlaylistID == playlist.id, let catalogTracks else { return playlist?.items ?? [] }
@@ -46,9 +57,27 @@ final class PlaylistDetailViewModel {
         projectionCacheQuery = searchQuery
         projectionCacheOrder = selectedOrder
         cachedDisplayedEntries = result
+        cachedDisplayedTracks = result.map(\.track)
         return result
     }
-    var displayedTracks: [SongItemRecord] { displayedEntries.map(\.track) }
+    var displayedTracks: [SongItemRecord] { _ = displayedEntries; return cachedDisplayedTracks }
+
+    /// Hasta dónde llega lo cargado y cuántas canciones hay, si la lista se ve en su propio orden y falta una parte.
+    private var knownExtent: (nextRow: Int, total: Int)? {
+        guard let playlist, catalogTracks == nil, playlist.continuation?.isEmpty == false,
+              let next = playlist.nextRow, let total = playlist.trackCount, total > next,
+              searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        switch selectedOrder {
+        case .custom, .recentlyAdded, .oldestAdded: return (Int(next), Int(total))
+        case .title, .artist, .album, .duration: return nil
+        }
+    }
+
+    /// Lo que sigue a `displayedTracks`: lugares reservados y, si se saltó hasta ahí, las canciones ya pedidas.
+    var displayedTail: [TrackTableSpan] {
+        guard let extent = knownExtent else { return [] }
+        return aheadPages.tail(after: extent.nextRow, total: extent.total, last: playlist?.items.last)
+    }
     var canReorderDisplayedTracks: Bool {
         guard let playlist, playlist.owned, playlist.sortEditable,
               MenuIDNormalizer.canonicalPlaylistId(playlist.id) != "LM",
@@ -81,9 +110,19 @@ final class PlaylistDetailViewModel {
         loadGeneration &+= 1; projectionGeneration &+= 1
         playlist = nil; catalogTracks = nil; catalogPlaylistID = nil
         searchQuery = ""; selectedOrder = .custom; errorMessage = nil
+        forgetAheadPages()
         isCompletingCatalog = false; isLoadingMore = false; inLibrary = false
         isChangingOrder = false; orderMutationID = nil
         isMovingTrack = false; moveMutationID = nil
+    }
+
+    private func forgetAheadPages() {
+        aheadPages.removeAll()
+        aheadRequests = []
+        visiblePositions = nil
+        failedRequests = 0
+        retry?.cancel()
+        retry = nil
     }
 
     func loadPlaylist(core: SideBCore, playlistId: String, forceRefresh: Bool = false) async {
@@ -96,6 +135,7 @@ final class PlaylistDetailViewModel {
         catalogPlaylistID = nil
         isCompletingCatalog = false
         isLoadingMore = false
+        forgetAheadPages()
         if forceRefresh { playlistCatalog.invalidate(playlistId) }
         loadGeneration &+= 1
         let generation = loadGeneration
@@ -125,6 +165,8 @@ final class PlaylistDetailViewModel {
                 }
             }
             self.playlist = detail
+            // Ya se trajo entera (Me gusta al iniciar, o una que se reprodujo): no hay lugares que esperar.
+            if let complete = playlistCatalog.cached(id: detail.id) { adopt(complete, replacing: detail) }
         } catch {
             guard generation == loadGeneration else { return }
             print("[PlaylistDetailViewModel] Error al cargar playlist \(playlistId): \(error)")
@@ -175,14 +217,115 @@ final class PlaylistDetailViewModel {
                current.id == playlistID, current.continuation == continuation {
                 current.items.append(contentsOf: res.items)
                 current.continuation = res.continuation
+                current.nextRow = res.nextRow
                 self.playlist = current
+                failedRequests = 0
+                if warnedAboutLoading { errorDescriptor = nil; warnedAboutLoading = false }
+                isLoadingMore = false
+                loadMissing(core: core)
             }
         } catch {
             guard generation == loadGeneration, playlist?.id == playlistID else { return }
             print("[PlaylistDetailViewModel] Error al cargar continuación: \(error)")
-            errorDescriptor = AppMessage(key: "detail.playlist.loadMoreError", args: [error.localizedDescription])
+            // Un corte breve se resuelve reintentando; sólo se avisa si insiste.
+            if failedRequests >= 2 {
+                warnedAboutLoading = true
+                errorDescriptor = AppMessage(key: "detail.playlist.loadMoreError", args: [error.localizedDescription])
+            }
+            isLoadingMore = false
+            retryMissing(core: core)
         }
     }
+
+    /// Faltan canciones a la vista. Si siguen a lo cargado, es la página siguiente de siempre; si no, se pide justo la que
+    /// se está mirando. El resto de la lista sólo se trae si alguien lo necesita: reproducir, mezclar, buscar u ordenar.
+    func loadVisible(_ positions: Range<Int>, core: SideBCore) async {
+        visiblePositions = positions
+        await requestMissing(core: core)
+    }
+
+    private func loadMissing(core: SideBCore) {
+        guard visiblePositions != nil else { return }
+        Task { await requestMissing(core: core) }
+    }
+
+    /// Un pedido falló: se insiste solo, cada vez más espaciado, mientras alguien siga mirando ese lugar.
+    private func retryMissing(core: SideBCore) {
+        failedRequests += 1
+        guard retry == nil, failedRequests <= Self.automaticRetries else { return }
+        let delay = retryDelay * (1 << min(failedRequests - 1, 3))
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            self.retry = nil
+            await self.requestMissing(core: core)
+        }
+    }
+
+    private func requestMissing(core: SideBCore) async {
+        guard retry == nil, let playlist, let token = playlist.continuation else { return }
+        guard let positions = visiblePositions, let extent = knownExtent else {
+            if failedRequests > 0 { await loadMore(core: core) }
+            return
+        }
+        // Si ya se trajo entera para la cola, no hay nada que pedir. Si no se puede usar, se pide igual que siempre:
+        // salir sin hacer nada dejaba la lista vacía para siempre.
+        if let complete = playlistCatalog.cached(id: playlist.id), adopt(complete, replacing: playlist) { return }
+        let loaded = displayedTracks.count
+        // Primero lo que se ve y después lo que sigue, para que al avanzar ya esté.
+        let wanted = [positions, positions.upperBound..<positions.upperBound + Self.rowsAhead]
+        let missing = wanted.lazy.joined().filter { $0 >= loaded }.compactMap { position -> (row: Int, gap: Range<Int>)? in
+            guard case .missing(let row, let gap) =
+                    self.aheadPages.location(at: position - loaded, after: extent.nextRow, total: extent.total, last: playlist.items.last),
+                  !self.aheadRequests.contains(where: { $0 <= row && row < $0 + Self.pageRows }) else { return nil }
+            return (row, gap)
+        }.first
+        guard let missing else { return }
+        if missing.row - extent.nextRow < Self.pageRows, !isCompletingCatalog {
+            await loadMore(core: core)
+            return
+        }
+        // Unas filas antes, para que subir un poco no muestre otra vez un hueco.
+        let start = max(missing.gap.lowerBound, missing.row - Self.rowsBefore)
+        guard aheadRequests.count < Self.parallelRequests else { return }
+        aheadRequests.insert(start)
+        let generation = loadGeneration
+        let page: PlaylistContinuationRecord?
+        do {
+            page = try await core.getPlaylistPageAt(token: token, row: UInt32(start))
+        } catch {
+            page = nil
+        }
+        guard generation == loadGeneration, self.playlist?.id == playlist.id else { return }
+        aheadRequests.remove(start)
+        guard knownExtent != nil else { return }
+        guard let page, !page.items.isEmpty else { retryMissing(core: core); return }
+        failedRequests = 0
+        aheadPages.insert(start: start, next: page.nextRow.map(Int.init) ?? max(extent.total, start + page.items.count), items: page.items)
+        await requestMissing(core: core)
+    }
+
+    /// Pasa a mostrar la lista entera, si sigue siendo la misma que estaba cargada en parte. Devuelve si pudo.
+    @discardableResult
+    private func adopt(_ complete: PlaylistDetailRecord, replacing snapshot: PlaylistDetailRecord) -> Bool {
+        guard var current = playlist, current.id == snapshot.id, !isLoadingMore, current.continuation == snapshot.continuation,
+              complete.trackCount == nil || snapshot.trackCount == nil || complete.trackCount == snapshot.trackCount,
+              let items = complete.items.continuing(snapshot.items) else { return false }
+        current.items = items
+        current.continuation = nil
+        playlist = current
+        catalogTracks = items
+        catalogPlaylistID = snapshot.id
+        aheadPages.removeAll()
+        return true
+    }
+
+    private static let pageRows = 100
+    private static let rowsBefore = 20
+    private static let rowsAhead = 40
+    private static let automaticRetries = 8
+    /// Los pedidos de lugares que ya quedaron atrás no demoran el de donde se frenó.
+    private static let parallelRequests = 6
 
     func toggleLibrary(core: SideBCore) async {
         guard let pl = playlist else { return }
@@ -294,16 +437,8 @@ final class PlaylistDetailViewModel {
         do {
             let complete = try await playlistCatalog.load(id: snapshot.id, core: core, initial: snapshot)
             guard !Task.isCancelled, generation == projectionGeneration,
-                  expectedLoad == loadGeneration, playlist?.id == snapshot.id,
-                  !isLoadingMore, playlist?.continuation == snapshot.continuation,
-                  snapshot.items == Array(complete.items.prefix(snapshot.items.count)) else { return }
-            if var current = playlist {
-                current.items = complete.items
-                current.continuation = nil
-                playlist = current
-            }
-            catalogTracks = complete.items
-            catalogPlaylistID = snapshot.id
+                  expectedLoad == loadGeneration else { return }
+            adopt(complete, replacing: snapshot)
         } catch {
             guard !Task.isCancelled, generation == projectionGeneration,
                   expectedLoad == loadGeneration, playlist?.id == snapshot.id else { return }
@@ -313,7 +448,14 @@ final class PlaylistDetailViewModel {
     }
 
     func playDisplayedTrack(at index: Int, player: PlayerViewModel) {
-        guard let entry = displayedEntries[safe: index], let pl = playlist else { return }
+        guard let pl = playlist else { return }
+        guard let entry = displayedEntries[safe: index] else {
+            // Más allá de lo cargado: suena desde esa página y la cola se completa sola.
+            guard let extent = knownExtent, case .loaded(let page, let song) =
+                    aheadPages.location(at: index - displayedTracks.count, after: extent.nextRow, total: extent.total, last: playlist?.items.last) else { return }
+            player.playPlaylistPage(page, startingAt: song, near: index, of: pl)
+            return
+        }
         guard !needsCompletePlaybackOrder, !isChangingOrder else {
             errorDescriptor = AppMessage(key: "detail.playlist.completingForOrder")
             return
@@ -321,7 +463,7 @@ final class PlaylistDetailViewModel {
         let entries = playbackEntries
         guard let sourceIndex = entries.firstIndex(where: { $0.originalIndex == entry.originalIndex }) else { return }
         player.playPlaylist(browseId: pl.id, title: pl.title, tracks: entries.map(\.track),
-                            startingAt: sourceIndex, continuation: pl.continuation)
+                            startingAt: sourceIndex, continuation: pl.continuation, trackCount: pl.trackCount)
     }
 
     func moveDisplayedTrack(from source: Int, to destination: Int, core: SideBCore) async throws {
@@ -394,6 +536,11 @@ final class PlaylistDetailViewModel {
         guard generation == loadGeneration, self.playlist?.id == playlistID else { return }
         playlistCatalog.invalidate(pl.id)
         pl.items.removeAll { $0.setVideoId == setVideoId }
+        if pl.continuation?.isEmpty == false {
+            pl.trackCount = pl.trackCount.map { $0 == 0 ? 0 : $0 - 1 }
+            pl.nextRow = pl.nextRow.map { $0 == 0 ? 0 : $0 - 1 }
+        }
+        forgetAheadPages()
         self.playlist = pl
         catalogTracks = nil
         catalogPlaylistID = nil
@@ -407,19 +554,19 @@ final class PlaylistDetailViewModel {
         guard let pl = playlist, !needsCompletePlaybackOrder, !isChangingOrder else { return }
         let tracks = playbackEntries.map(\.track)
         guard !tracks.isEmpty else { return }
-        player.playPlaylist(browseId: pl.id, title: pl.title, tracks: tracks, startingAt: 0, continuation: pl.continuation)
+        player.playPlaylist(browseId: pl.id, title: pl.title, tracks: tracks, startingAt: 0, continuation: pl.continuation, trackCount: pl.trackCount)
     }
 
     func shuffle(player: PlayerViewModel) {
         guard let pl = playlist, !needsCompletePlaybackOrder, !isChangingOrder else { return }
         let tracks = playbackEntries.map(\.track)
         guard !tracks.isEmpty else { return }
-        player.playPlaylist(browseId: pl.id, title: pl.title, tracks: tracks, startingAt: 0, continuation: pl.continuation, shuffle: true)
+        player.playPlaylist(browseId: pl.id, title: pl.title, tracks: tracks, startingAt: 0, continuation: pl.continuation, trackCount: pl.trackCount, shuffle: true)
     }
 
     func playTrack(at index: Int, player: PlayerViewModel) {
         guard let items = playlist?.items, index >= 0, index < items.count, let pl = playlist else { return }
-        player.playPlaylist(browseId: pl.id, title: pl.title, tracks: items, startingAt: index, continuation: pl.continuation)
+        player.playPlaylist(browseId: pl.id, title: pl.title, tracks: items, startingAt: index, continuation: pl.continuation, trackCount: pl.trackCount)
     }
 
 }

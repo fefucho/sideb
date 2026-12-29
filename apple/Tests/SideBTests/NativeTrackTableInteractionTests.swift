@@ -184,6 +184,7 @@ struct NativeTrackTableInteractionTests {
 
     let standardView = NativeTrackTableView(tracks: [track], onPlayTrack: { played.append($0) })
     let standardCoordinator = standardView.makeCoordinator()
+    standardCoordinator.needsEveryControl = { true }
     let standard = standardCoordinator.tableView(table, viewFor: nil, row: 0)
     #expect(standard is NativeTrackCellView)
     #expect(standard?.identifier == NSUserInterfaceItemIdentifier("NativeTrackCellView"))

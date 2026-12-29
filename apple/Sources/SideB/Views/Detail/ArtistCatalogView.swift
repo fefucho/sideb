@@ -19,51 +19,53 @@ struct ArtistCatalogView: View {
     @State private var order = ArtistCatalogView.rememberedOrder
     /// Se conserva mientras la app está abierta: volver de un álbum encuentra la página como estaba.
     @MainActor private static var rememberedOrder = ArtistReleases.Order.newest
+    @Environment(\.sideBPageIsActive) private var pageIsActive
 
     private var artistId: String? { ArtistReleases.artistId(catalog: browseId) }
     private var canOrder: Bool { artistId != nil && ArtistReleases.canOrder(cards) }
 
     var body: some View {
+        // El orden queda en el estado de la página: cambiarlo no vuelve a pedir nada, sólo reacomoda la cuadrícula.
         let displayed = canOrder ? ArtistReleases.ordered(cards, by: order) : cards
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                heading
-
-                if isLoading {
-                    ProgressView(L10n.text("common.loading"))
-                        .frame(maxWidth: .infinity, minHeight: 200)
-                } else if let errorMessage {
-                    VStack(spacing: 12) {
-                        Text(L10n.text("detail.artistCatalog.loadFailed"))
-                            .font(.headline)
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button(L10n.text("common.retry")) { Task { await load() } }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 200)
-                } else if cards.isEmpty {
-                    ContentUnavailableView(L10n.text("detail.artistCatalog.empty"), systemImage: "square.stack")
-                        .frame(maxWidth: .infinity, minHeight: 200)
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 18)], alignment: .leading, spacing: 24) {
-                        ForEach(displayed, id: \.id) { card in
-                            CatalogCardView(
-                                card: card,
-                                rustCore: rustCore,
-                                playerViewModel: playerViewModel,
-                                router: router,
-                                artistBrowseId: artistId ?? browseId
-                            )
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 32)
-            .padding(.top, 28 + topContentInset)
-            .padding(.bottom, 120)
-        }
+        let name = artistId.flatMap { ArtistNameDirectory.name(for: $0) }
+        ExploreCatalogGridView(
+            cards: displayed, route: "\(browseId)|\(params ?? "")|\(order.rawValue)", sessionRevision: 0,
+            label: L10n.providerHeading(title),
+            header: AnyView(VStack(alignment: .leading, spacing: 20) { heading; status }
+                .padding(.horizontal, 28).padding(.top, 28 + topContentInset).padding(.bottom, 20)),
+            headerIdentity: .init(route: [browseId, title, name, order.rawValue, "\(canOrder)", "\(L10n.revision)"], session: 0,
+                                  loading: isLoading, error: errorMessage, empty: cards.isEmpty, topInset: topContentInset),
+            isObscured: !pageIsActive || playerViewModel.isFullscreenPresented,
+            queueContext: playerViewModel.queueManager.context, isPlaying: playerViewModel.isPlaying,
+            loadingAlbumID: playerViewModel.loadingRecommendedAlbumID,
+            loadingPlaylistID: playerViewModel.loadingRecommendedPlaylistID,
+            onOpen: { cardView($0).open() }, onPlay: { cardView($0).play() }, menuProvider: { cardView($0).menu() }
+        )
         .task(id: "\(browseId)|\(params ?? "")") { await load() }
+    }
+
+    private func cardView(_ card: BrowseCardRecord) -> CatalogCardView {
+        CatalogCardView(card: card, rustCore: rustCore, playerViewModel: playerViewModel, router: router, artistBrowseId: artistId ?? browseId)
+    }
+
+    @ViewBuilder private var status: some View {
+        if isLoading {
+            ProgressView(L10n.text("common.loading"))
+                .frame(maxWidth: .infinity, minHeight: 200)
+        } else if let errorMessage {
+            VStack(spacing: 12) {
+                Text(L10n.text("detail.artistCatalog.loadFailed"))
+                    .font(.headline)
+                Text(errorMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button(L10n.text("common.retry")) { Task { await load() } }
+            }
+            .frame(maxWidth: .infinity, minHeight: 200)
+        } else if cards.isEmpty {
+            ContentUnavailableView(L10n.text("detail.artistCatalog.empty"), systemImage: "square.stack")
+                .frame(maxWidth: .infinity, minHeight: 200)
+        }
     }
 
     private var heading: some View {
@@ -130,6 +132,10 @@ struct CatalogCardView: View {
     var origin: MenuOrigin? = nil
 
     var body: some View {
+        HydratedContent(card: nil, textHeight: 53, isRound: card.kind.lowercased() == "artist") { cardContent }
+    }
+
+    @ViewBuilder private var cardContent: some View {
         let isArtist = card.kind.lowercased() == "artist"
         let isCollection = ["album", "playlist"].contains(card.kind.lowercased())
         let isActive = MediaPlaybackIdentity.isCollectionActive(
@@ -213,6 +219,22 @@ struct CatalogCardView: View {
         )
     }
 
+    func menu() -> NSMenu? {
+        switch card.kind.lowercased() {
+        case "album", "playlist": collectionMenu()
+        case "artist":
+            AppContextMenuFactory.shared.buildArtistNSMenu(channelId: card.id, name: card.title, thumbnail: card.thumbnail,
+                radioPlaylistId: nil, origin: cardMenuOrigin, player: playerViewModel, router: router, core: rustCore)
+        default: songMenu()
+        }
+    }
+
+    func play() {
+        if ["album", "playlist"].contains(card.kind.lowercased()) {
+            playerViewModel.activateMediaCollection(id: card.id, kind: card.kind)
+        } else { open() }
+    }
+
     private func collectionMenu() -> NSMenu? {
         let factory = AppContextMenuFactory.shared
         if card.kind.lowercased() == "album" {
@@ -255,7 +277,7 @@ struct CatalogCardView: View {
             .overlay(Image(systemName: "opticaldisc").foregroundStyle(.secondary))
     }
 
-    private func open() {
+    func open() {
         switch card.kind {
         case "album": router?.navigate(to: .album(browseId: card.id))
         case "artist": router?.navigate(to: .artist(browseId: card.id))

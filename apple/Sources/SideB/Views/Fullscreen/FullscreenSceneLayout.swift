@@ -47,19 +47,18 @@ struct FullscreenSceneMetrics {
     }
 }
 
-/// The canvas stays window-sized. Only its foreground reservation changes with
-/// sidebar progress, so the background cannot acquire a later, narrower proposal.
+/// The canvas stays window-sized. Only its foreground reservation follows the
+/// sidebar, so the background cannot acquire a later, narrower proposal.
 struct FullscreenSidebarGeometry {
     let canvasSize: CGSize
-    let progress: CGFloat
+    /// Lo que tapa la barra lateral desde el borde izquierdo.
+    let reserve: CGFloat
 
-    init(canvasSize: CGSize, progress: CGFloat) {
+    init(canvasSize: CGSize, reserve: CGFloat) {
         self.canvasSize = canvasSize
-        self.progress = max(0, min(1, progress))
+        self.reserve = max(0, reserve)
     }
 
-    var contentOffset: CGFloat { ShellLayout.sidebarReserveWidth(expanded: true) * progress }
-    var contentSize: CGSize { CGSize(width: max(100, canvasSize.width - contentOffset), height: canvasSize.height) }
+    var contentSize: CGSize { CGSize(width: max(100, canvasSize.width - reserve), height: canvasSize.height) }
     var metrics: FullscreenSceneMetrics { FullscreenSceneMetrics(viewport: contentSize) }
-    var isTransitioning: Bool { progress > 0 && progress < 1 }
 }

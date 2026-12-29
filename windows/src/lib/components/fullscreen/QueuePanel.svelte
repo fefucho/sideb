@@ -6,6 +6,7 @@
   import { JAM_QUEUE_SOURCE_KIND } from '$lib/jam/types';
   import TrackArtwork from '$lib/components/common/TrackArtwork.svelte';
   import TrackActivity from '$lib/components/common/TrackActivity.svelte';
+  import Hydrated from '$lib/components/common/Hydrated.svelte';
   import { visibleTrackRange, trackSegments } from '$lib/components/common/trackList';
   import type { PlaybackStateDto, QueueEntryDto } from '$lib/types';
   import ArtistCredits from '$lib/components/ArtistCredits.svelte';
@@ -457,6 +458,7 @@
         {@const proposal = row.section === 'recommendations'}
         {@const current = index !== null && index === playback.queue.currentIndex}
         <div class="queue-row track-row" data-entry-id={entry.entryId} style={`top:${row.slot * rowPitch}px`} role="group" aria-label={$t('common.moreOptionsFor', [entry.title])} class:current class:proposal class:votes={!!onDislike} class:previous={row.section === 'previous'} class:dragging={draggingId === entry.entryId} class:drop-before={draggingId && dropId === entry.entryId && !dropAfter} class:drop-after={draggingId && dropId === entry.entryId && dropAfter} draggable={!movePending} ondragstart={(event) => { if (event.target === event.currentTarget) startDrag(event, entry); }} ondragend={resetDrag} oncontextmenu={(event) => handleContextMenu(event, entry)} ondragover={(event) => overRow(event, entry)} ondrop={(event) => dropOnRow(event, entry)}>
+          <Hydrated>{#snippet place()}<span aria-hidden="true"></span><span class="queue-art place" aria-hidden="true"></span>{/snippet}
           <button type="button" class="queue-select" aria-current={current ? 'true' : undefined} aria-label={`${current && playback.isPlaying ? $t('player.pause') : $t('player.play')} ${entry.title}`} disabled={current && playback.isLoading} onkeydown={(event) => contextMenuFromKeyboard(event, entry)} onclick={() => activateEntry(entry)}></button>
           <span class="queue-index" aria-hidden="true">{#if index !== null}<TrackActivity active={current} playing={playback.isPlaying} number={index + 1} {awake} presentation="queue" />{:else}<span>•</span>{/if}</span>
           <span class="queue-art"><TrackArtwork title={entry.title} thumbnail={entry.thumbnail} active={current} playing={playback.isPlaying} pending={current && playback.isLoading} size={36} showPlayOverlay={false} onPlay={() => activateEntry(entry)} /></span>
@@ -485,6 +487,7 @@
             </button>
           {/if}
           </span>
+          </Hydrated>
         </div>
         {/if}
       {/each}
@@ -528,6 +531,7 @@
   .queue-select:disabled { cursor: wait; }
   .queue-index { display: grid; place-items: center; pointer-events: none; }
   .queue-art { position: relative; z-index: 1; display: block; width: 36px; height: 36px; margin-left: 10px; }
+  .queue-art.place { border-radius: var(--sideb-track-artwork-radius, 4px); background: rgb(255 255 255 / 6%); }
   .queue-meta { position: relative; z-index: 1; display: flex; min-width: 0; margin: 0 6px 0 12px; flex-direction: column; gap: 3px; pointer-events: none; }
   /* Same order as every song table: time, then heart (CON-08). Only those two hold space. «No me gusta» shows over the end of the text, which fades out under it (FUL-02). */
   .votes:is(:hover, :focus-within) .queue-meta { mask-image: linear-gradient(to left, transparent 28px, #000 60px); }

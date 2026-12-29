@@ -7,6 +7,7 @@
   import { overlayScrollbar } from "$lib/scroll/overlayScrollbar";
   import { t, language, translateOwnText, resolveMessage } from '$lib/i18n';
   import { captureTrackOccurrence, findTrackOccurrence, projectedPlayback, type TrackOrder } from '$lib/detail/projection';
+  import { findRun, locateTail } from '$lib/detail/aheadPages';
   import { albumTrackWithCredit } from '$lib/detail/metadata';
   import ExploreView from '$lib/components/explore/ExploreView.svelte';
   import { ExploreController, emptyExploreData, type ExploreData } from '$lib/explore/controller';
@@ -153,7 +154,8 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
   const nativeWindow = new WindowController();
   const updater = new UpdaterController();
   let updaterModalOpen = $state(false);
-  let accountData = $state(emptyAccountData());
+  /** Raw: the controller publishes new objects, and tracking thousands of songs one by one makes every update slow. */
+  let accountData = $state.raw(emptyAccountData());
   const account = new AccountController((command, args) => invoke(command, args), data => { accountData = data; });
   let lastPlaylistId = $state<string | null>(null);
 
@@ -841,7 +843,23 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       const projected=projectedPlayback(tracks,findTrackOccurrence(tracks,selectedOccurrence),order);
       if(projected.index<0)throw new Error('Esta canción ya no está disponible.');
       await playCollection(projected.items,projected.index,{kind:'playlist',id:playlist.id,title:playlist.title},shuffle,playlist.thumbnail);
-      if(valid()&&!complete&&playlist.continuation)void player.beginProgressiveSource({kind:'playlist',id:playlist.id,continuation:playlist.continuation}).catch(()=>{});
+      if(valid()&&!complete&&playlist.continuation)void player.beginProgressiveSource({kind:'playlist',id:playlist.id,continuation:playlist.continuation,trackCount:playlist.trackCount}).catch(()=>{});
+    }catch(error){if(valid())shellError=extractErrorMessage(error,'No se pudo reproducir esta playlist.');}
+  }
+
+  /** A song from a page read out of order: its queue is the whole playlist, starting at that occurrence. */
+  async function playAheadSong(index:number) {
+    const playlist=accountData.playlist;if(!playlist)return;
+    const found=locateTail(accountData.playlistTail,index-playlist.items.length);
+    if(!found?.span.items)return;
+    const {span,offset}=found,revision=++collectionPlayRevision,session=sessionRevision;
+    const valid=()=>revision===collectionPlayRevision&&session===sessionRevision;
+    try {
+      const tracks=await account.resolvePlaylistTracks(playlist.id,valid,true);
+      if(!valid())return;
+      const start=findRun(tracks,span.items!,index-offset);
+      if(start<0)throw new Error('Esta canción ya no está disponible.');
+      await playCollection(tracks,start+offset,{kind:'playlist',id:playlist.id,title:playlist.title},false,playlist.thumbnail);
     }catch(error){if(valid())shellError=extractErrorMessage(error,'No se pudo reproducir esta playlist.');}
   }
 
@@ -966,7 +984,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
       if(!valid())return;
       const revision=collectionPlayRevision,session=sessionRevision;
       await playCollection(playlist.items,0,{kind:'playlist',id:playlist.id,title:playlist.title},false,playlist.thumbnail);
-      if(revision===collectionPlayRevision&&session===sessionRevision&&playlist.continuation)void player.beginProgressiveSource({kind:'playlist',id:playlist.id,continuation:playlist.continuation}).catch(()=>{});
+      if(revision===collectionPlayRevision&&session===sessionRevision&&playlist.continuation)void player.beginProgressiveSource({kind:'playlist',id:playlist.id,continuation:playlist.continuation,trackCount:playlist.trackCount}).catch(()=>{});
     },
     sourceRadio:(tracks,source,playlistId,continuation)=>player.startSourceRadio(tracks,source,playlistId,0,continuation),
     radio: song => player.startRadio(song), enqueue: (tracks, position) => player.enqueue(tracks, position),
@@ -1383,6 +1401,7 @@ import { promotedEntryId } from "$lib/components/fullscreen/queueProjection";
         currentTrackId={playbackState.currentTrack?.videoId ?? null} isPlaying={playbackState.isPlaying}
         likedIds={accountData.likedIds} pendingIds={accountData.pendingIds}
         onRetry={() => lastPlaylistId && account.refreshPlaylist(lastPlaylistId)} onLoadMore={() => account.loadMorePlaylist()}
+        tail={accountData.playlistTail} onNeedRows={(first, last) => void account.loadVisiblePlaylist(first, last)} onPlayAhead={playAheadSong}
         onPlay={playPlaylistSong} onComplete={()=>account.completeVisiblePlaylist()} onToggleLike={(song) => account.toggleLike(song)} onToggleSaved={(song) => account.toggleSaved(song)}
         onOpenMenu={openPlaylistMenu} onTrackMenu={openPlaylistTrackMenu} onOpenDescription={openDescription}
         mutationPending={menuActionPending || [...accountData.pendingIds].some(id => id.startsWith('playlist:'))}

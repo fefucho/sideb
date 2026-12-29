@@ -3,15 +3,14 @@ import XCTest
 @testable import SideB
 
 final class FullscreenSceneLayoutTests: XCTestCase {
-    func testSidebarProgressKeepsCanvasFixedAndForegroundRightEdgeAnchoredDuringReversal() {
+    func testTheSidebarKeepsCanvasFixedAndForegroundRightEdgeAnchoredDuringReversal() {
         let canvas = CGSize(width: 1440, height: 900)
-        let initial = FullscreenSidebarGeometry(canvasSize: canvas, progress: 0).metrics
-        for progress: CGFloat in [0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0] {
-            let geometry = FullscreenSidebarGeometry(canvasSize: canvas, progress: progress)
+        let initial = FullscreenSidebarGeometry(canvasSize: canvas, reserve: 0).metrics
+        for reserve: CGFloat in [0, 65, 130, 195, 260, 195, 130, 0] {
+            let geometry = FullscreenSidebarGeometry(canvasSize: canvas, reserve: reserve)
             let frame = geometry.metrics
             XCTAssertEqual(geometry.canvasSize, canvas)
-            XCTAssertEqual(geometry.isTransitioning, progress > 0 && progress < 1)
-            XCTAssertEqual(geometry.contentOffset + frame.viewport.width, canvas.width, accuracy: 0.001)
+            XCTAssertEqual(geometry.reserve + frame.viewport.width, canvas.width, accuracy: 0.001)
             XCTAssertEqual(frame.leftWidth + frame.rightWidth + frame.columnSpacing + frame.horizontalPadding * 2,
                            frame.viewport.width, accuracy: 0.001)
             XCTAssertLessThanOrEqual(frame.artworkBlockHeight, frame.availableContentHeight)
@@ -19,7 +18,7 @@ final class FullscreenSceneLayoutTests: XCTestCase {
             XCTAssertEqual(frame.metadataSpacing, initial.metadataSpacing)
             XCTAssertEqual(frame.metadataHeight, initial.metadataHeight)
         }
-        let restored = FullscreenSidebarGeometry(canvasSize: canvas, progress: 0).metrics
+        let restored = FullscreenSidebarGeometry(canvasSize: canvas, reserve: 0).metrics
         XCTAssertEqual(restored.artworkSize, initial.artworkSize)
         XCTAssertEqual(restored.leftWidth, initial.leftWidth)
     }

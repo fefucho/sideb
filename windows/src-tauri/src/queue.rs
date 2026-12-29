@@ -1682,19 +1682,14 @@ impl QueueStateDto {
         }
         let added_len = added.len();
         if shuffled {
-            // Preserve the shuffled prefix and every manual slot. Only new suffix
-            // occurrences are randomized; canonical ranks retain reversibility.
+            // The new songs mix with every pending one, so a long playlist does not play its
+            // first page before the rest. The next song (maybe on screen already), what was
+            // heard and every manual slot stay; canonical ranks retain reversibility.
             let mut seed = SHUFFLE_COUNTER.fetch_add(1, Ordering::Relaxed)
                 ^ SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_nanos() as u64;
-            for index in (1..added.len()).rev() {
-                seed ^= seed << 13;
-                seed ^= seed >> 7;
-                seed ^= seed << 17;
-                added.swap(index, seed as usize % (index + 1));
-            }
             let insertion = self
                 .items
                 .iter()
@@ -1707,7 +1702,26 @@ impl QueueStateDto {
                     )
                 })
                 .map_or(self.items.len(), |(index, _)| index);
+            let pending = self
+                .current_index
+                .or(self.resume_index)
+                .map_or(insertion, |index| index + 1);
+            let mut slots = (pending..insertion)
+                .filter(|&index| {
+                    self.source_ranks
+                        .contains_key(&self.items[index].entry_id)
+                })
+                .skip(1)
+                .collect::<Vec<_>>();
             self.items.splice(insertion..insertion, added);
+            slots.extend(insertion..insertion + added_len);
+            for index in (1..slots.len()).rev() {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                self.items
+                    .swap(slots[index], slots[seed as usize % (index + 1)]);
+            }
             if let Some(resume) = self.resume_index.as_mut() {
                 if insertion <= *resume {
                     *resume += added_len;
@@ -2403,6 +2417,29 @@ mod tests {
                 vec!["same", "next", "third", "same", "fourth", "end"]
             );
         }
+    }
+    #[test]
+    fn a_long_playlist_shuffles_as_a_whole_when_the_rest_arrives() {
+        let mut queue = QueueStateDto::default();
+        queue.replace((0..100).map(|index| item(&format!("{index}"))).collect(), 0, source());
+        queue.shuffle_after_current_with_seed(9);
+        queue.enqueue(vec![item("manual")], true);
+        queue.enqueue(vec![item("end")], false);
+        let (active, next) = (queue.items[0].entry_id.clone(), queue.items[2].entry_id.clone());
+        queue.append_source((100..1000).map(|index| item(&format!("{index}"))).collect(), true);
+        assert_eq!(queue.items.len(), 1002);
+        assert_eq!(queue.current().unwrap().entry_id, active);
+        assert_eq!(queue.items[1].video_id, "manual");
+        assert_eq!(queue.items[2].entry_id, next, "the next song does not change under the listener");
+        assert_eq!(queue.items.last().unwrap().video_id, "end");
+        let from_the_rest = queue.items[3..103]
+            .iter()
+            .filter(|entry| entry.video_id.parse::<usize>().unwrap() >= 100)
+            .count();
+        assert!(from_the_rest > 60, "{from_the_rest} of the next 100 come from the other 900");
+        queue.restore_original_order();
+        let sources = queue.items.iter().filter_map(|entry| entry.video_id.parse::<usize>().ok());
+        assert!(sources.eq(0..1000));
     }
     #[test]
     fn disliked_radio_filter_keeps_manual_occurrences_and_active_entry() {

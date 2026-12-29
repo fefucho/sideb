@@ -210,6 +210,8 @@ struct HomeFeedTableView: NSViewRepresentable {
             name: NSView.boundsDidChangeNotification,
             object: scroll.contentView
         )
+        NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.scrollRested),
+                                               name: ScrollHydration.didRest, object: nil)
         table.reloadData()
         scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
         scroll.reflectScrolledClipView(scroll.contentView)
@@ -356,6 +358,7 @@ struct HomeFeedTableView: NSViewRepresentable {
         private var publishedFeaturedActivity = true
         private var hostedContentGeneration: UInt64 = 0
         private var measuredFeaturedHeight: CGFloat = -1
+        private var measuredWidth: CGFloat = -1
         var rows: HomeFeedRows {
             HomeFeedRows(sectionCount: parent.sections.count, hasHeader: parent.headerContent != nil,
                          hasMore: parent.hasPaginationFooter, hasFeatured: parent.hasFeatured)
@@ -371,6 +374,7 @@ struct HomeFeedTableView: NSViewRepresentable {
         }
 
         func updateLocalization() {
+            shelfStateRevision &+= 1
             guard let table else { return }
             let visibleRows = table.rows(in: table.visibleRect)
             guard visibleRows.location != NSNotFound else { return }
@@ -414,6 +418,8 @@ struct HomeFeedTableView: NSViewRepresentable {
             }
         }
         private var horizontalOffsets: [String: CGFloat] = [:]
+        private let shelves = RetainedRows<String, HomeShelfRowView>(limit: 20)
+        private var shelfStateRevision: UInt = 0
         private weak var hoveredShelf: HomeShelfRowView?
         private var hoverUpdateScheduled = false
         fileprivate var lastQueueContext: QueueContext?
@@ -458,6 +464,7 @@ struct HomeFeedTableView: NSViewRepresentable {
             headerHost?.rootView = AnyView(EmptyView())
             featuredHost = nil
             headerHost = nil
+            shelves.removeAll()
         }
 
         deinit { NotificationCenter.default.removeObserver(self) }
@@ -512,8 +519,11 @@ struct HomeFeedTableView: NSViewRepresentable {
 
             guard let index = rows.sectionIndex(forRow: row) else { return nil }
             let section = parent.sections[index]
-            let view = (tableView.makeView(withIdentifier: HomeShelfRowView.identifier, owner: nil) as? HomeShelfRowView)
-                ?? HomeShelfRowView()
+            // Un estante ya armado vuelve enseguida, también rápido: son dibujos.
+            if !shelves.contains(section.id), let place = ScrollHydration.shared.place(
+                in: tableView, kind: HomeShelfRowView.place(section, compactWidth: wasCompact),
+                insets: NSEdgeInsets(top: 0, left: 28, bottom: 0, right: 28 + parent.trailingOverlap)) { return place }
+            let view = shelves.row(for: section.id) { HomeShelfRowView() }
             view.trailingOverlap = parent.trailingOverlap
             view.configure(
                 section: section,
@@ -521,12 +531,29 @@ struct HomeFeedTableView: NSViewRepresentable {
                 onHorizontalOffset: { [weak self, id = section.id] offset in self?.horizontalOffsets[id] = offset },
                 onMore: { [weak self, id = section.id] in self?.navigateMore(sectionID: id) },
                 onActivate: { [weak self] item in self?.activate(itemID: item.id, fromCover: true) },
-                onConfigure: { [weak self] cell, item in self?.configure(cell, item: item) }
+                onConfigure: { [weak self] cell, item in self?.configure(cell, item: item) },
+                isCurrent: { [weak self] record in
+                    HomeItemView.isCurrent(kind: record.kind, id: record.id, context: self?.parent.queueContext)
+                }
             )
+            // Un estante guardado pudo perderse un cambio de reproducción o de idioma mientras no estaba a la vista.
+            if view.stateRevision != shelfStateRevision {
+                view.stateRevision = shelfStateRevision
+                view.refreshLocalization()
+            }
             return view
         }
 
+        func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+            for case let shelf as HomeShelfRowView in rowView.subviews { shelf.clearHover(); shelf.setFeedVisible(false) }
+        }
+        func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+            guard !isObscured else { return }
+            for case let shelf as HomeShelfRowView in rowView.subviews { shelf.setFeedVisible(true) }
+        }
+
         func updateVisiblePlayback() {
+            shelfStateRevision &+= 1
             guard !isObscured else { return }
             lastQueueContext = parent.queueContext
             guard let table else { return }
@@ -580,12 +607,19 @@ struct HomeFeedTableView: NSViewRepresentable {
             parent.onLoadMore()
         }
 
+        /// Pasa en cada cuadro de un desplazamiento: sólo un cambio de ancho tiene algo para hacer acá.
         @objc func boundsChanged(_ notification: Notification) {
             guard !isObscured else { return }
-            updateFeatured()
-            updateRowHeightsIfCompactModeChanged()
+            let width = viewportWidth
+            if width != measuredWidth {
+                measuredWidth = width
+                updateFeatured()
+                updateRowHeightsIfCompactModeChanged()
+            }
             scheduleHoverUpdate()
         }
+
+        @objc func scrollRested() { scheduleHoverUpdate() }
 
         private func updateRowHeightsIfCompactModeChanged() {
             guard let table,
@@ -599,7 +633,7 @@ struct HomeFeedTableView: NSViewRepresentable {
         }
 
         func scheduleHoverUpdate() {
-            guard !isObscured, !hoverUpdateScheduled else { return }
+            guard !isObscured, !hoverUpdateScheduled, !ScrollHydration.shared.isMoving else { return }
             hoverUpdateScheduled = true
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -739,33 +773,17 @@ struct HomeFeedTableView: NSViewRepresentable {
 }
 
 @MainActor
-private final class HomeShelfScrollView: HomeFeedScrollView, HorizontalNavigationGestureOwner {
-    // The collection viewport, including its edges, owns the whole contact.
-    // The shelf header and the outer vertical feed remain available to history.
-    var ownsHorizontalNavigationGesture: Bool { true }
-
-    override func scrollWheel(with event: NSEvent) {
-        if abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-            var ancestor = superview
-            while let view = ancestor {
-                if let outerScroll = view as? NSScrollView,
-                   outerScroll.documentView is NSTableView {
-                    outerScroll.scrollWheel(with: event)
-                    return
-                }
-                ancestor = view.superview
-            }
-        }
-        super.scrollWheel(with: event)
-    }
-}
-
-@MainActor
 final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
-    static let identifier = NSUserInterfaceItemIdentifier("HomeShelfRow")
+    /// Lo que se ve al pasar rápido por un estante que todavía no se armó.
+    static func place(_ section: HomeSectionPresentation, compactWidth: Bool) -> ArtworkPlaceholderView.Kind {
+        section.style == .compactSong
+            ? .grid(columns: 3, rows: 4, rowHeight: 57, spacing: 16, side: 44)
+            : .strip(side: compactWidth ? 120 : 140, spacing: 16, top: 38, isRound: section.items.first?.record.kind == "artist")
+    }
 
+    var stateRevision: UInt = 0
     private let header = HomeSectionHeaderView()
-    private let scroll = HomeShelfScrollView()
+    private let scroll = RailScrollView()
     private let collection = HomeNativeCollectionView()
     private let flow = NSCollectionViewFlowLayout()
     private var section: HomeSectionPresentation?
@@ -774,6 +792,7 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
     private var onHorizontalOffset: ((CGFloat) -> Void)?
     private var onActivate: ((HomeItemPresentation) -> Void)?
     private var onConfigure: ((HomeCollectionItem, HomeItemPresentation) -> Void)?
+    private var isCurrent: ((HomeItemRecord) -> Bool)?
     private weak var hoveredItem: HomeCollectionItem?
     private var feedVisible = true
     var trailingOverlap: CGFloat = 0 {
@@ -788,7 +807,6 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        identifier = Self.identifier
         addSubview(header)
         flow.scrollDirection = .horizontal
         flow.minimumInteritemSpacing = 1
@@ -852,7 +870,8 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
         onHorizontalOffset: @escaping (CGFloat) -> Void,
         onMore: @escaping () -> Void,
         onActivate: @escaping (HomeItemPresentation) -> Void,
-        onConfigure: @escaping (HomeCollectionItem, HomeItemPresentation) -> Void
+        onConfigure: @escaping (HomeCollectionItem, HomeItemPresentation) -> Void,
+        isCurrent: @escaping (HomeItemRecord) -> Bool = { _ in false }
     ) {
         let changed = self.section != section
         let changedIdentity = self.section?.id != section.id
@@ -860,6 +879,7 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
         self.onHorizontalOffset = onHorizontalOffset
         self.onActivate = onActivate
         self.onConfigure = onConfigure
+        self.isCurrent = isCurrent
         header.configure(title: L10n.providerHeading(section.title), showsMore: section.isNavigableMore,
                          showsArrows: false,
                          previous: { [weak self] in self?.scrollShelf(direction: -1) },
@@ -883,9 +903,10 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
         header.setLocalizedTitle(L10n.providerHeading(section.title))
         header.refreshLocalization()
         for path in collection.indexPathsForVisibleItems() {
-            guard section.items.indices.contains(path.item),
-                  let cell = collection.item(at: path) as? HomeCollectionItem else { continue }
-            onConfigure?(cell, section.items[path.item])
+            guard section.items.indices.contains(path.item), let cell = collection.item(at: path) as? HomeCollectionItem else { continue }
+            let item = section.items[path.item]
+            cell.redraw()
+            cell.update(keepsControls: isCurrent?(item.record) == true) { _ in onConfigure?(cell, item) }
         }
     }
 
@@ -896,9 +917,16 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let cell = collectionView.makeItem(withIdentifier: HomeCollectionItem.identifier, for: indexPath) as! HomeCollectionItem
         if let section, section.items.indices.contains(indexPath.item) {
-            onConfigure?(cell, section.items[indexPath.item])
+            let item = section.items[indexPath.item]
+            let width = flow.itemSize.width
+            cell.hydrateCard(id: item.id, kind: item.record.kind, compact: item.style == .compactSong, width: width,
+                             keepsControls: isCurrent?(item.record) == true,
+                             sketch: { HomeItemView.sketch(record: item.record, style: item.style, width: $0.width, linksArtists: true) }) { [weak self, weak cell] content in
+                guard let self, let cell else { return }
+                self.onConfigure?(cell, item)
+                content.setFeedVisible(self.feedVisible && !content.visibleRect.isEmpty)
+            }
         }
-        cell.content.setFeedVisible(feedVisible && !cell.content.visibleRect.isEmpty)
         return cell
     }
 
@@ -909,27 +937,33 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
         isPlaying: Bool,
         queueContext: QueueContext?
     ) {
-        for path in collection.indexPathsForVisibleItems() {
-            (collection.item(at: path) as? HomeCollectionItem)?.content.updatePlayback(
-                currentTrackID: trackID,
-                currentAlbumBrowseId: albumBrowseId,
-                currentPlaylistBrowseId: playlistBrowseId,
-                isPlaying: isPlaying,
-                queueContext: queueContext
-            )
+        guard let section else { return }
+        for path in collection.indexPathsForVisibleItems() where section.items.indices.contains(path.item) {
+            let record = section.items[path.item].record
+            (collection.item(at: path) as? HomeCollectionItem)?.update(
+                keepsControls: HomeItemView.isCurrent(kind: record.kind, id: record.id, context: queueContext)
+            ) {
+                $0.updatePlayback(
+                    currentTrackID: trackID,
+                    currentAlbumBrowseId: albumBrowseId,
+                    currentPlaylistBrowseId: playlistBrowseId,
+                    isPlaying: isPlaying,
+                    queueContext: queueContext
+                )
+            }
         }
     }
 
     func setFeedVisible(_ visible: Bool) {
         feedVisible = visible
         for path in collection.indexPathsForVisibleItems() {
-            guard let content = (collection.item(at: path) as? HomeCollectionItem)?.content else { continue }
+            guard let content = (collection.item(at: path) as? HomeCollectionItem)?.loaded else { continue }
             content.setFeedVisible(visible && !content.visibleRect.isEmpty)
         }
     }
 
     func clearHover() {
-        hoveredItem?.content.setHovered(false, localPoint: nil)
+        hoveredItem?.loaded?.setHovered(false, localPoint: nil)
         hoveredItem = nil
     }
 
@@ -940,8 +974,10 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
     }
 
     private func updateHover(at point: NSPoint?) {
+        // En movimiento pasarían por debajo del puntero todas las tarjetas, una por una.
+        guard point == nil || !ScrollHydration.shared.isMoving else { return }
         for path in collection.indexPathsForVisibleItems() {
-            guard let content = (collection.item(at: path) as? HomeCollectionItem)?.content else { continue }
+            guard let content = (collection.item(at: path) as? HomeCollectionItem)?.loaded else { continue }
             content.setFeedVisible(feedVisible && !content.visibleRect.isEmpty)
         }
         var next: HomeCollectionItem?
@@ -964,7 +1000,7 @@ final class HomeShelfRowView: NSView, NSCollectionViewDataSource {
     @objc private func horizontalBoundsChanged(_ notification: Notification) {
         guard section != nil, !isApplyingSection else { return }
         onHorizontalOffset?(scroll.contentView.bounds.minX)
-        updateHoverAtPointer()
+        if !ScrollHydration.shared.isMoving { updateHoverAtPointer() }
     }
 
     private func scrollShelf(direction: Int) {

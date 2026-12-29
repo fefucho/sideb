@@ -220,6 +220,9 @@ pub struct PlaylistPage {
     pub cover: Option<String>,
     pub items: Vec<SongItem>,
     pub continuation: Option<String>,
+    /// How many songs the header announces, so a list can size itself before loading them. Counts
+    /// the unavailable ones, which never come as rows. `None` when the header does not say.
+    pub track_count: Option<u32>,
     /// True only when the signed-in user owns this playlist (rename/delete allowed). YouTube wraps
     /// the header in `musicEditablePlaylistDetailHeaderRenderer` exactly for owned playlists.
     pub owned: bool,
@@ -476,6 +479,7 @@ pub fn parse_playlist(root: &Value) -> PlaylistPage {
     let in_library = owned
         || library_toggle(header)
             .is_some_and(|t| t.get("isToggled").and_then(Value::as_bool).unwrap_or(false));
+    let track_count = subtitle.as_deref().and_then(announced_track_count);
     PlaylistPage {
         title,
         subtitle,
@@ -485,11 +489,27 @@ pub fn parse_playlist(root: &Value) -> PlaylistPage {
         cover: None, // the app fills this in from its own store
         items,
         continuation: shelf_continuation(root),
+        track_count,
         owned,
         collaborative,
         in_library,
         sort_menu: sort_menu(root),
     }
+}
+
+/// The song count out of a header line such as "3.2K views • 3,219 tracks • 200+ hours". Only the
+/// segment that names songs counts: views and hours are numbers too.
+fn announced_track_count(line: &str) -> Option<u32> {
+    const NOUNS: [&str; 7] = ["song", "track", "canci", "pista", "tema", "faixa", "música"];
+    line.split('•').find_map(|segment| {
+        let segment = segment.trim().to_lowercase();
+        let end = segment.find(|c: char| !(c.is_ascii_digit() || " .,'\u{a0}\u{202f}".contains(c)))?;
+        let (number, noun) = segment.split_at(end);
+        if !NOUNS.iter().any(|known| noun.starts_with(known)) {
+            return None;
+        }
+        number.chars().filter(char::is_ascii_digit).collect::<String>().parse().ok()
+    })
 }
 
 /// The track shelf's sort menu. Scoped to that shelf for the same reason `shelf_continuation` is:
@@ -526,18 +546,28 @@ fn selected_sort(item: &Value) -> Option<PlaylistSort> {
 
 /// Parse a browse continuation response (more playlist tracks). context/08.
 pub fn parse_playlist_continuation(root: &Value) -> PlaylistContinuation {
+    parse_playlist_rows(root).0
+}
+
+/// The page plus the occurrence id of each of its rows. `SongItem::set_video_id` cannot stand in for
+/// it: it is only set on rows the user may remove, so on anyone else's playlist it is always empty.
+pub(crate) fn parse_playlist_rows(root: &Value) -> (PlaylistContinuation, Vec<Option<String>>) {
     // Shallow find: on an owned/editable playlist each track row embeds a nested copy of its own
     // renderer (an add-suggestion edit command), so a deep find_all would return every track twice.
-    let items = find_all_shallow(root, "musicResponsiveListItemRenderer")
+    let (items, row_ids) = find_all_shallow(root, "musicResponsiveListItemRenderer")
         .into_iter()
-        .filter_map(parse_list_item)
-        .collect();
+        .filter_map(|node| {
+            let id = node.pointer("/playlistItemData/playlistSetVideoId").and_then(Value::as_str);
+            Some((parse_list_item(node)?, id.map(str::to_owned)))
+        })
+        .unzip();
     // A continuation response is mostly shelf already; the sweep stays as the fallback for the
     // `…ShelfContinuation` shapes that carry no `…ShelfRenderer` node to scope to.
-    PlaylistContinuation {
+    let page = PlaylistContinuation {
         items,
         continuation: shelf_continuation(root).or_else(|| continuation_token(root)),
-    }
+    };
+    (page, row_ids)
 }
 
 /// Categorized results for an unfiltered search: a mix of a "top result" set plus the per-type
@@ -1349,6 +1379,23 @@ pub(crate) fn continuation_token(root: &Value) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_header_announces_how_many_songs_there_are() {
+        for (line, expected) in [
+            ("3.2K views • 3,219 tracks • 200+ hours", Some(3_219)),
+            ("2 songs • 7 min", Some(2)),
+            ("1 song • 3 minutes", Some(1)),
+            ("138 vistas • 1.096 canciones • 7 h", Some(1_096)),
+            ("Other creator • 2\u{a0}000 songs • 4 hours", Some(2_000)),
+            ("1.2K songs • 90 hours", None),
+            ("200+ hours", None),
+            ("Playlist • Someone • 2024", None),
+            ("", None),
+        ] {
+            assert_eq!(super::announced_track_count(line), expected, "{line}");
+        }
+    }
+
     #[test]
     fn chart_regions_keep_selected_country_and_labels_without_duplicate_entries() {
         let response = serde_json::json!({

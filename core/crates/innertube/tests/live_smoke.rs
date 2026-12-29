@@ -532,3 +532,54 @@ fn find_rows<'a>(root: &'a serde_json::Value, key: &str) -> Vec<&'a serde_json::
     walk(root, key, &mut out);
     out
 }
+
+/// Asking for a long list several pages at a time must give the very same queue as paging it in
+/// order: same songs, same order. Public list, signed out.
+#[tokio::test]
+async fn a_long_playlist_loads_in_parallel_with_the_same_order() {
+    let it = InnerTube::new(Session::default(), None).unwrap();
+    let clients = Clients::bundled();
+    let client = clients.get("WEB_REMIX").unwrap();
+    let first = it.playlist(client, "VLPLLfkSzrk0xfs", None).await.unwrap();
+    let total = first.track_count.expect("the header announces the total");
+    let token = first.continuation.clone().expect("more than one page");
+    eprintln!("total {total}, first page {} rows", first.items.len());
+    let ids = |items: &[innertube::SongItem]| {
+        items.iter().map(|song| song.video_id.clone()).collect::<Vec<_>>()
+    };
+
+    let parallel = async {
+        let started = std::time::Instant::now();
+        let (mut items, mut next, mut calls) = (Vec::new(), Some(token.clone()), 0);
+        while let Some(token) = next {
+            let page = it.playlist_rest(client, &token, Some(total)).await.unwrap();
+            items.extend(page.items);
+            next = page.continuation;
+            calls += 1;
+        }
+        eprintln!("parallel: {} songs, {calls} calls, {:.1?}", items.len(), started.elapsed());
+        items
+    }
+    .await;
+    // Enough pages in order to cross several boundaries, without making the check take a minute.
+    let started = std::time::Instant::now();
+    let (mut ordered, mut next, mut pages) = (Vec::new(), Some(token.clone()), 0);
+    while let Some(token) = next.filter(|_| pages < 12) {
+        let page = it.playlist_continuation(client, &token).await.unwrap();
+        ordered.extend(page.items);
+        next = page.continuation;
+        pages += 1;
+    }
+    eprintln!("in order: {} songs, {pages} pages, {:.1?}", ordered.len(), started.elapsed());
+    let (parallel, ordered) = (ids(&parallel), ids(&ordered));
+    assert_eq!(parallel[..ordered.len()], ordered[..]);
+    // Only the unavailable songs are missing, and nothing came twice.
+    let missing = total as usize - first.items.len() - parallel.len();
+    eprintln!("{missing} unavailable");
+    assert!(missing < 50, "{missing}");
+
+    let far = it.playlist_page_at(client, &token, 2_000).await.unwrap().unwrap();
+    let far = ids(&far.items);
+    let at = parallel.windows(far.len()).position(|window| window == far).unwrap();
+    eprintln!("raw row 2000 is loaded song {}", at + first.items.len());
+}

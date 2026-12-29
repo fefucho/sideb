@@ -22,6 +22,7 @@ struct MediaArtworkControls<Artwork: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mediaCardIsHovered) private var cardHovered
     @Environment(\.mediaCardIsFocused) private var cardFocused
+    @Environment(\.isCardSketch) private var isSketch
 
     private var revealsControls: Bool { hovered || cardHovered || cardFocused || focused != nil || isLoading }
     private var playbackLabel: String {
@@ -29,6 +30,10 @@ struct MediaArtworkControls<Artwork: View>: View {
     }
 
     var body: some View {
+        if isSketch, !isActive { artwork().frame(maxWidth: .infinity, maxHeight: .infinity) } else { controls }
+    }
+
+    private var controls: some View {
         GeometryReader { geometry in
             let compact = geometry.size.width < 64
             let playSize: CGFloat = compact ? 16 : 32
@@ -122,7 +127,11 @@ extension EnvironmentValues {
 private struct MediaCardSurface: ViewModifier {
     @State private var hovered = false
     @State private var focusedControls: Set<UUID> = []
+    @Environment(\.isCardSketch) private var isSketch
     func body(content: Content) -> some View {
+        if isSketch { content } else { interactive(content) }
+    }
+    private func interactive(_ content: Content) -> some View {
         content.environment(\.mediaCardIsHovered, hovered)
             .environment(\.mediaCardIsFocused, !focusedControls.isEmpty)
             .environment(\.mediaCardFocusReporter) { id, isFocused in
@@ -146,7 +155,11 @@ private struct MediaCardFocusControl: ViewModifier {
     @State private var identity = UUID()
     @FocusState private var focused: Bool
     @Environment(\.mediaCardFocusReporter) private var reportFocus
+    @Environment(\.isCardSketch) private var isSketch
     func body(content: Content) -> some View {
+        if isSketch { content } else { interactive(content) }
+    }
+    private func interactive(_ content: Content) -> some View {
         content.focused($focused)
             .onChange(of: focused) { _, value in reportFocus?(identity, value) }
             .onDisappear { reportFocus?(identity, false) }
@@ -160,8 +173,12 @@ private struct MediaCardActivation: ViewModifier {
     let action: () -> Void
     @FocusState private var focused: Bool
     @Environment(\.mediaCardIsFocused) private var cardFocused
+    @Environment(\.isCardSketch) private var isSketch
 
     func body(content: Content) -> some View {
+        if isSketch { content } else { interactive(content) }
+    }
+    private func interactive(_ content: Content) -> some View {
         content.environment(\.mediaCardIsFocused, focused || cardFocused)
             .background {
                 Button(action: action) {

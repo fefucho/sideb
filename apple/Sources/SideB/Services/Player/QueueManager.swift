@@ -361,13 +361,24 @@ public final class QueueManager {
 
     /// Añade ocurrencias de playlist preservando duplicados y el orden de origen.
     public func appendPlaylistTracks(_ tracks: [SongItemRecord], nextContinuation: String? = nil) {
+        extendPlaylistSource(with: tracks, leading: 0, nextContinuation: nextContinuation, mixesPublished: false)
+    }
+
+    /// Las primeras `leading` canciones van antes de todo lo que ya estaba en la playlist; el resto, después.
+    /// Con shuffle, `mixesPublished` vuelve a sortear también lo que ya se veía como próximo.
+    private func extendPlaylistSource(with tracks: [SongItemRecord], leading: Int, nextContinuation: String?, mixesPublished: Bool) {
         guard !isSessionLocked else { return }
         beginMutation(); defer { endMutation() }
         let endManuals = occurrenceIDs.indices.filter { $0 > currentIndex && placements[occurrenceIDs[$0]] == .end }
         let insertion = endManuals.first ?? queue.count
         let oldVisible = visibleCount
-        let publishedIDs = Set(occurrenceIDs.prefix(oldVisible))
+        let publishedIDs = mixesPublished ? [] : Set(occurrenceIDs.prefix(oldVisible))
+        if leading > 0 {
+            for id in Array(sourceRanks.keys) { sourceRanks[id, default: 0] += leading }
+            nextSourceRank += leading
+        }
         appendSourceItems(tracks)
+        for (rank, id) in occurrenceIDs.suffix(tracks.count).prefix(leading).enumerated() { sourceRanks[id] = rank }
         if insertion < queue.count {
             let newRange = (queue.count - tracks.count)..<queue.count
             let newItems = Array(queue[newRange]); let newIDs = Array(occurrenceIDs[newRange])
@@ -390,8 +401,9 @@ public final class QueueManager {
     }
 
     /// Completes a partially loaded source without replacing occurrences, manual placements or playback.
-    func completePlaylistSource(_ remaining: [SongItemRecord]) {
-        appendPlaylistTracks(remaining, nextContinuation: nil)
+    /// With shuffle on, what comes next is drawn from the whole playlist, not only from the part that was loaded first.
+    func completePlaylistSource(_ remaining: [SongItemRecord], before: [SongItemRecord] = []) {
+        extendPlaylistSource(with: before + remaining, leading: before.count, nextContinuation: nil, mixesPublished: true)
     }
 
     public func playNext(_ track: SongItemRecord) { playNext([track]) }

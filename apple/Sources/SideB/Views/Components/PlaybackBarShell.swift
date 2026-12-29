@@ -48,7 +48,7 @@ struct PlaybackBarShell<Content: View>: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
             .offset(y: visible || reduceMotion ? 0 : 12)
             .opacity(visible ? 1 : 0)
-            .animation(.easeInOut(duration: 0.12).delay(visible ? 0.18 : 0), value: visible)
+            .animation(.easeOut(duration: 0.12).delay(visible ? 0.08 : 0), value: visible)
             .allowsHitTesting(visible && barInteractive)
             .accessibilityHidden(!visible || !barInteractive)
         }

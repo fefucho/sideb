@@ -9,11 +9,14 @@ struct TrackArtistLinks: View {
     let hoverColor: Color
     let onNavigate: (String?, String) -> Void
     @State private var hoveredIndex: Int?
+    @Environment(\.isCardSketch) private var isSketch
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(track.displayArtistRuns.enumerated()), id: \.offset) { index, run in
-                if let id = run.id, !id.isEmpty {
+                if isSketch {
+                    Text(run.text).foregroundStyle(color)
+                } else if let id = run.id, !id.isEmpty {
                     artistButton(run.text, id: id, index: index)
                 } else if track.artistRuns.isEmpty || !run.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !["&", ",", "y", "and", "/"].contains(run.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
                     artistButton(run.text, id: nil, index: index)

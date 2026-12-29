@@ -170,7 +170,7 @@
   .list { min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding-bottom: 32px; mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
   @media (forced-colors: active) { .list { mask-image: none; } }
   .list.drop-end::after { display: block; height: 2px; margin: 0 4px; background: var(--sideb-highlight); content: ''; }
-  .row { position: relative; display: grid; grid-template-columns: 22px 46px minmax(0, 1fr) auto; box-sizing: border-box; min-width: 0; height: 46px; align-items: center; padding: 0 var(--panel-inset, 12px); border-radius: 6px; }
+  .row { position: relative; display: grid; grid-template-columns: 22px 46px minmax(0, 1fr) auto; box-sizing: border-box; min-width: 0; height: 46px; content-visibility: auto; contain-intrinsic-size: auto 46px; align-items: center; padding: 0 var(--panel-inset, 12px); border-radius: 6px; }
   .select { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
   .select:disabled { cursor: default; }
   .select::before { position: absolute; inset: 1px calc(var(--panel-inset, 12px) - 8px); border: .5px solid transparent; border-radius: 6px; content: ''; pointer-events: none; }
